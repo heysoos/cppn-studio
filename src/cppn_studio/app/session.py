@@ -1848,7 +1848,7 @@ class Session(TextOps):
                 if asset not in self.ctx.assets.ids():  # copied in another project
                     if not path.is_file():
                         raise CommandError("an image this layer uses is no longer there, so it cannot be pasted")
-                    self.ctx.assets.add_file(path)
+                    self.ctx.assets.add_file(path, asset)
             layer = copy.deepcopy(item.layer)
             layer.id, layer.name = new_id(), f"{item.layer.name} copy"
             _own_mask(layer, item.layer.id)

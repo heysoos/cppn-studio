@@ -212,38 +212,96 @@ def dab_coverage(dx: torch.Tensor, dy: torch.Tensor, radius: float, tip: Tip, in
 
 # --- a whole stroke -------------------------------------------------------------------------------
 
+_CHUNK = 1 << 21  # values of dab squares worked out at once
+
+
+def _drops(centres, radius: float, seed: int) -> list[tuple[float, float, float]]:
+    """Every spatter drop of a stroke as (x, y, size): with flow 1 each is stamped on its own."""
+    out = []
+    for i, (cx, cy) in enumerate(centres):
+        for k in range(SPATTER_DROPS):
+            turn, far = 2 * math.pi * rand(seed, i, 10 + 3 * k), 0.8 * radius * math.sqrt(rand(seed, i, 11 + 3 * k))
+            out.append((cx + far * math.cos(turn), cy + far * math.sin(turn), radius * (0.08 + 0.17 * rand(seed, i, 12 + 3 * k))))
+    return out
+
+
+def _falloff_each(d: torch.Tensor, sizes: list[float], hardness: float) -> torch.Tensor:
+    """_falloff for a batch of round dabs (along the first axis) of different sizes."""
+    shape = (len(sizes),) + (1,) * (d.dim() - 1)
+    soft = [s * (1 - hardness) for s in sizes]
+    size = torch.tensor(sizes, dtype=d.dtype, device=d.device).reshape(shape)
+    hard = ((size - d) + 0.5).clamp(0, 1)
+    if all(s <= 1.0 for s in soft):
+        return hard
+    c = ((size - d) / torch.tensor([max(s, 1e-9) for s in soft], dtype=d.dtype, device=d.device).reshape(shape)).clamp(0, 1)
+    smooth = c * c * (3 - 2 * c)
+    return torch.where(torch.tensor([s <= 1.0 for s in soft], device=d.device).reshape(shape), hard, smooth)
+
 
 def stamp_coverage(height: int, width: int, points, radius: float, tip: Tip, flow: float, seed: int = 0, device="cpu", window=None) -> torch.Tensor:
-    """(rows, cols) coverage in [0, 1] of a stroke over `window` (x0, y0, x1, y1), all of it by default."""
+    """(rows, cols) coverage in [0, 1] of a stroke over `window` (x0, y0, x1, y1), all of it by default.
+
+    Each dab touches only its own square. With flow 1 the brightest dab wins whatever their order, so
+    dabs are worked out many at a time; a round tip's coverage only falls with distance, so its
+    squares keep the nearest dab's distance and the falloff is worked out once at the end.
+    """
     x0, y0, x1, y1 = window or (0, 0, width, height)
     flow = min(1.0, max(0.0, float(flow)))
-    pad = math.ceil(radius * (1.1 if tip.shape == "spatter" else 1.0)) + 2  # a dab's square half-size
+    stack = flow >= 1
+    centres = dab_centres(points, radius, tip, seed)
+    round_ = tip.shape != "spatter" and max(tip.roundness, 0.05) >= 1
+    if tip.shape == "spatter" and stack:  # each drop on its own square: a fraction of the dab's
+        items = _drops(centres, radius, seed)
+        pad = math.ceil(max(s for _, _, s in items)) + 2
+    else:
+        items = [(cx, cy, radius) for cx, cy in centres]
+        pad = math.ceil(radius * (1.1 if tip.shape == "spatter" else 1.0)) + 2  # a dab's square half-size
     side = 2 * pad + 1
-    # the buffer has a margin a dab wide, so every dab's square fits whole
-    cover = torch.zeros((y1 - y0 + 2 * pad, x1 - x0 + 2 * pad), dtype=torch.float32, device=device)
-    grid = torch.arange(side, dtype=torch.float32, device=device)
-    for i, (cx, cy) in enumerate(dab_centres(points, radius, tip, seed)):
+    # the buffer has a margin a square wide, so every square that reaches the window fits whole
+    cover = torch.zeros((y1 - y0 + 2 * side, x1 - x0 + 2 * side), dtype=torch.float32, device=device)
+    nearest = stack and round_
+    if nearest:
+        cover.fill_(math.inf)  # squared distance to the nearest dab
+    keep = []
+    for i, (cx, cy, size) in enumerate(items):
         ix, iy = math.floor(cx) - pad, math.floor(cy) - pad  # the pixel at the square's corner
-        bx, by = ix - x0 + pad, iy - y0 + pad  # ... in the buffer
-        if bx + side <= 0 or by + side <= 0 or bx >= cover.shape[1] or by >= cover.shape[0]:
-            continue
-        dx = (grid + ix + 0.5 - cx)[None, :].expand(side, side)
-        dy = (grid + iy + 0.5 - cy)[:, None].expand(side, side)
-        c = dab_coverage(dx, dy, radius, tip, i, seed)
-        # clip the square to the buffer
-        sx0, sy0 = max(0, -bx), max(0, -by)
-        sx1, sy1 = min(side, cover.shape[1] - bx), min(side, cover.shape[0] - by)
-        c = c[sy0:sy1, sx0:sx1]
-        part = cover[by + sy0 : by + sy1, bx + sx0 : bx + sx1]
-        if flow >= 1:
-            part.copy_(torch.maximum(part, c))
+        if ix + side > x0 and iy + side > y0 and ix < x1 and iy < y1:
+            keep.append((i, cx, cy, size, ix, iy))
+    grid = torch.arange(side, dtype=torch.float32, device=device)
+    chunk = max(1, _CHUNK // (side * side))
+    for at in range(0, len(keep), chunk):
+        part = keep[at : at + chunk]
+        corner_x = torch.tensor([k[4] for k in part], dtype=torch.float32, device=device)[:, None, None]
+        corner_y = torch.tensor([k[5] for k in part], dtype=torch.float32, device=device)[:, None, None]
+        cx = torch.tensor([k[1] for k in part], dtype=torch.float32, device=device)[:, None, None]
+        cy = torch.tensor([k[2] for k in part], dtype=torch.float32, device=device)[:, None, None]
+        dx = grid[None, None, :] + corner_x + 0.5 - cx  # (n, 1, side)
+        dy = grid[None, :, None] + corner_y + 0.5 - cy  # (n, side, 1)
+        if nearest:
+            values = dx * dx + dy * dy
+        elif tip.shape == "spatter" and stack:
+            values = _falloff_each((dx * dx + dy * dy).sqrt(), [k[3] for k in part], tip.hardness)
+        elif tip.shape == "spatter":
+            values = torch.stack([dab_coverage(dx[j].expand(side, side), dy[j].expand(side, side), radius, tip, k[0], seed) for j, k in enumerate(part)])
         else:
-            part += flow * (c - part).clamp(min=0)
-    out = cover[pad : pad + y1 - y0, pad : pad + x1 - x0]
-    if tip.shape == "chalk":
-        ys = torch.arange(y0, y1, dtype=torch.float32, device=device) + 0.5
-        xs = torch.arange(x0, x1, dtype=torch.float32, device=device) + 0.5
-        py, px = torch.meshgrid(ys, xs, indexing="ij")
-        first = (float(points[0][0]), float(points[0][1]))
-        out = out * chalk_grain(px, py, first, radius, seed)
+            values = dab_coverage(dx, dy, radius, tip, 0, seed)
+        for j, k in enumerate(part):
+            bx, by = k[4] - x0 + side, k[5] - y0 + side  # the square's corner in the buffer
+            square = cover[by : by + side, bx : bx + side]
+            if nearest:
+                torch.minimum(square, values[j], out=square)
+            elif stack:
+                torch.maximum(square, values[j], out=square)
+            else:
+                square += flow * (values[j] - square).clamp(min=0)
+    out = cover[side : side + y1 - y0, side : side + x1 - x0]
+    if nearest:
+        out = _falloff(out.sqrt(), radius, tip.hardness)
+    if tip.shape == "chalk":  # the grain, only where the stroke shows
+        rows, cols = out.nonzero(as_tuple=True)
+        if len(rows):
+            first = (float(points[0][0]), float(points[0][1]))
+            grain = chalk_grain(cols.to(torch.float32) + (x0 + 0.5), rows.to(torch.float32) + (y0 + 0.5), first, radius, seed)
+            out = out.clone()
+            out[rows, cols] *= grain
     return out.contiguous()

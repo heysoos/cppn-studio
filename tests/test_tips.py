@@ -7,6 +7,8 @@ every preset tip, and both sides check themselves against it.
 """
 
 import json
+import math
+from dataclasses import replace
 import os
 from pathlib import Path
 
@@ -185,3 +187,55 @@ def test_a_tips_angle_follows_a_rotated_layer(session):
     alpha = composite_region(only, canvas_region(session.doc.canvas, 60, 40), session.ctx)[..., 3]
     assert float(alpha[20, 30 - 6]) > 0.9 and float(alpha[20, 30 + 6]) > 0.9  # wide across the canvas, as drawn
     assert float(alpha[20 - 6, 30]) < 0.1 and float(alpha[20 + 6, 30]) < 0.1  # thin up and down
+
+
+# --- the fast stamper paints what one dab at a time painted ----------------------------------
+
+
+def _one_dab_at_a_time(height, width, points, radius, tip, flow, seed=0, window=None):
+    """The original stamper: each dab's whole square, one after another."""
+    x0, y0, x1, y1 = window or (0, 0, width, height)
+    flow = min(1.0, max(0.0, float(flow)))
+    pad = math.ceil(radius * (1.1 if tip.shape == "spatter" else 1.0)) + 2
+    side = 2 * pad + 1
+    cover = torch.zeros((y1 - y0 + 2 * pad, x1 - x0 + 2 * pad), dtype=torch.float32)
+    grid = torch.arange(side, dtype=torch.float32)
+    for i, (cx, cy) in enumerate(tips.dab_centres(points, radius, tip, seed)):
+        ix, iy = math.floor(cx) - pad, math.floor(cy) - pad
+        bx, by = ix - x0 + pad, iy - y0 + pad
+        if bx + side <= 0 or by + side <= 0 or bx >= cover.shape[1] or by >= cover.shape[0]:
+            continue
+        dx = (grid + ix + 0.5 - cx)[None, :].expand(side, side)
+        dy = (grid + iy + 0.5 - cy)[:, None].expand(side, side)
+        c = tips.dab_coverage(dx, dy, radius, tip, i, seed)
+        sx0, sy0 = max(0, -bx), max(0, -by)
+        sx1, sy1 = min(side, cover.shape[1] - bx), min(side, cover.shape[0] - by)
+        c = c[sy0:sy1, sx0:sx1]
+        part = cover[by + sy0 : by + sy1, bx + sx0 : bx + sx1]
+        if flow >= 1:
+            part.copy_(torch.maximum(part, c))
+        else:
+            part += flow * (c - part).clamp(min=0)
+    out = cover[pad : pad + y1 - y0, pad : pad + x1 - x0]
+    if tip.shape == "chalk":
+        ys = torch.arange(y0, y1, dtype=torch.float32) + 0.5
+        xs = torch.arange(x0, x1, dtype=torch.float32) + 0.5
+        py, px = torch.meshgrid(ys, xs, indexing="ij")
+        out = out * tips.chalk_grain(px, py, (float(points[0][0]), float(points[0][1])), radius, seed)
+    return out
+
+
+@pytest.mark.parametrize("name", list(tips.PRESETS))
+@pytest.mark.parametrize("radius", [0.6, 3.0, 9.5, 31.0])
+def test_the_stamper_paints_what_one_dab_at_a_time_painted(name, radius):
+    p = tips.PRESETS[name]
+    # off the raster at both ends, so dabs are cut by its edges and the window's
+    points = [[p[0] * 3 - 20, p[1] * 3 - 15] for p in POLYLINE] + [[150.0, 120.0], [175.0, 60.0]]
+    height, width = 100, 160
+    for tip, flow in ((p["tip"], p["flow"]), (p["tip"], 0.3), (replace(p["tip"], angle=33.0), 1.0)):
+        window = tips.stroke_window(height, width, points, radius, tip)
+        for w in (window, None, (40, 10, 90, 70)) if flow == p["flow"] else (window,):
+            new = tips.stamp_coverage(height, width, points, radius, tip, flow, seed=5, window=w)
+            old = _one_dab_at_a_time(height, width, points, radius, tip, flow, seed=5, window=w)
+            assert new.shape == old.shape
+            assert float((new - old).abs().max()) <= 1e-4, (name, radius, flow, w)

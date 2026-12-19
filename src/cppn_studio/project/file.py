@@ -126,7 +126,7 @@ def load_project(path: Path, device, workdir: Path) -> tuple[Document, NetRegist
         assets = AssetStore(workdir)
         for name in names:
             if name.startswith("assets/") and not name.endswith("/"):
-                assets.add_bytes(z.read(name), Path(name).suffix)
+                assets.add_bytes(z.read(name), Path(name).suffix, Path(name).stem)  # under the id it was saved as
         known = set(assets.ids())
         for asset_id in sorted(referenced_assets(doc)):
             if asset_id not in known:

@@ -52,15 +52,18 @@ def sample_image(store: AssetStore, asset_id: str, xy: torch.Tensor, canvas_aspe
     y1 = max(y0 + 1, min(h, int(math.ceil(float(v_in.max()) + 0.5)) + 1))
 
     full = float(np.iinfo(arr.dtype).max)
-    crop = torch.from_numpy(arr[y0:y1, x0:x1].astype(np.float32)).to(xy.device) / full
+    if arr.dtype == np.uint8:  # moved as bytes, made floats by torch's threads (or the GPU)
+        crop = torch.from_numpy(np.ascontiguousarray(arr[y0:y1, x0:x1])).to(xy.device).float() / full
+    else:
+        crop = torch.from_numpy(arr[y0:y1, x0:x1].astype(np.float32)).to(xy.device) / full
     crop = crop.permute(2, 0, 1).unsqueeze(0)  # (1, 4, ch, cw)
     # Interpolate premultiplied colour, so whatever is stored under transparent pixels cannot bleed into edges.
-    crop = torch.cat([crop[:, :3] * crop[:, 3:4], crop[:, 3:4]], dim=1)
+    crop[:, :3] *= crop[:, 3:4]
 
     grid = torch.stack([(u - x0) / (x1 - x0) * 2.0 - 1.0, (v - y0) / (y1 - y0) * 2.0 - 1.0], dim=-1)
     grid = grid.reshape(1, -1, 1, 2)
     sampled = F.grid_sample(crop, grid, mode="bilinear", padding_mode="border", align_corners=False)
-    sampled = sampled.reshape(4, -1).T.reshape(out_shape)
-    alpha = sampled[..., 3:4]
-    rgb = torch.where(alpha > 0, sampled[..., :3] / alpha.clamp_min(1e-8), torch.zeros_like(sampled[..., :3]))
-    return torch.cat([rgb, alpha], dim=-1) * inside.unsqueeze(-1)
+    sampled = sampled.reshape(4, -1)
+    sampled[:3] /= sampled[3:4].clamp_min(1e-8)  # where alpha is 0 the premultiplied colour is 0 too
+    sampled *= inside.reshape(1, -1)
+    return sampled.T.reshape(out_shape)
