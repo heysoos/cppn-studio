@@ -6,7 +6,7 @@ import warnings
 import pytest
 import torch
 
-from cppn_maker.document.model import (
+from cppn_studio.document.model import (
     Canvas,
     CPPNLayer,
     Document,
@@ -17,10 +17,10 @@ from cppn_maker.document.model import (
     Transform,
     TrainSpec,
 )
-from cppn_maker.document.serialize import DocumentError, doc_from_json, doc_to_json, validate
-from cppn_maker.effects import registry
-from cppn_maker.effects.base import Space, resolve
-from cppn_maker.net.coords import Region
+from cppn_studio.document.serialize import DocumentError, doc_from_json, doc_to_json, validate
+from cppn_studio.effects import registry
+from cppn_studio.effects.base import Space, resolve
+from cppn_studio.net.coords import Region
 
 
 def _doc(**layer_fields) -> Document:
@@ -122,7 +122,7 @@ def test_bad_effects_entry_is_a_document_error(bad):
 
 # ------------------------------------------------------------------ commands
 
-from cppn_maker.app.session import CommandError, Session, render_key
+from cppn_studio.app.session import CommandError, Session, render_key
 
 
 @pytest.fixture
@@ -307,8 +307,8 @@ def test_examples_never_open_target_images(session, monkeypatch, kind):
 
 # ------------------------------------------------------------------ apply effects
 
-from cppn_maker.composite.compositor import layer_rgba
-from cppn_maker.net.coords import canvas_region
+from cppn_studio.composite.compositor import layer_rgba
+from cppn_studio.net.coords import canvas_region
 
 
 def _look(s, layer):
@@ -368,7 +368,7 @@ def test_apply_effects_needs_active_effects(session, setup):
 
 
 def test_rebase_params_maps_sizes_angles_and_points():
-    from cppn_maker.effects.registry import rebase_params
+    from cppn_studio.effects.registry import rebase_params
 
     t = Transform(tx=0.5, ty=0.0, rotation=0.4, scale=2.0)
     blur = rebase_params(Effect(id="b", kind="blur", params={"radius": 0.02}), t)

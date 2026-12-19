@@ -3,11 +3,11 @@ import time
 
 import httpx
 
-import cppn_maker.app.main as app_main
-from cppn_maker.app.main import Autosaver, free_port, start_server
-from cppn_maker.app.server import create_app
-from cppn_maker.app.session import Session
-from cppn_maker.cli import main
+import cppn_studio.app.main as app_main
+from cppn_studio.app.main import Autosaver, free_port, start_server
+from cppn_studio.app.server import create_app
+from cppn_studio.app.session import Session
+from cppn_studio.cli import main
 
 
 def test_free_port_can_be_bound():
@@ -59,10 +59,10 @@ def test_windowless_start_logs_to_a_file_and_reports_a_failed_start(monkeypatch,
     """Started from a shortcut there is no console: output goes to a log, and a failure is shown, not lost."""
     import sys
 
-    monkeypatch.setenv("CPPN_MAKER_HOME", str(tmp_path))
+    monkeypatch.setenv("CPPN_STUDIO_HOME", str(tmp_path))
     monkeypatch.setattr(sys, "stdout", None)
     monkeypatch.setattr(sys, "stderr", None)
-    monkeypatch.setattr(sys, "argv", ["cppn-maker-app", "some.cppn"])
+    monkeypatch.setattr(sys, "argv", ["cppn-studio-app", "some.cppn"])
     seen, shown = {}, []
 
     def fake_run(**kwargs):
@@ -83,8 +83,8 @@ def test_windowless_start_logs_to_a_file_and_reports_a_failed_start(monkeypatch,
 def test_windowless_start_returns_zero_when_the_window_closes_normally(monkeypatch, tmp_path):
     import sys
 
-    monkeypatch.setenv("CPPN_MAKER_HOME", str(tmp_path))
-    monkeypatch.setattr(sys, "argv", ["cppn-maker-app"])
+    monkeypatch.setenv("CPPN_STUDIO_HOME", str(tmp_path))
+    monkeypatch.setattr(sys, "argv", ["cppn-studio-app"])
     seen = {}
     monkeypatch.setattr(app_main, "run", lambda **kwargs: seen.update(kwargs))
     monkeypatch.setattr(app_main, "_show_error", lambda text: (_ for _ in ()).throw(AssertionError(text)))

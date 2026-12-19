@@ -6,10 +6,10 @@ import pytest
 import torch
 from PIL import Image
 
-from cppn_maker.app.session import CommandError, Session, mask_key, render_key
-from cppn_maker.composite.compositor import composite_region
-from cppn_maker.net.coords import canvas_region
-from cppn_maker.project.file import ProjectError
+from cppn_studio.app.session import CommandError, Session, mask_key, render_key
+from cppn_studio.composite.compositor import composite_region
+from cppn_studio.net.coords import canvas_region
+from cppn_studio.project.file import ProjectError
 
 
 @pytest.fixture
@@ -101,7 +101,7 @@ def test_mask_has_its_own_key_and_does_not_touch_the_render_key(session):
 
 def test_linked_mask_key_follows_the_layer_transform(session):
     layer = copy.deepcopy(_first(session))
-    from cppn_maker.document.model import Mask
+    from cppn_studio.document.model import Mask
 
     layer.mask = Mask(asset="a")
     unlinked = mask_key(layer)
@@ -340,7 +340,7 @@ def test_a_normal_exit_drops_this_runs_autosave_but_not_an_unanswered_recovery(s
 
 
 def test_a_network_that_cannot_be_built_leaves_the_document_untouched(session, monkeypatch):
-    import cppn_maker.net.cppn as cppn_module
+    import cppn_studio.net.cppn as cppn_module
 
     real = cppn_module.build_network
 

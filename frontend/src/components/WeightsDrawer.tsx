@@ -22,6 +22,7 @@ import { latestPoint, RestoreIcons, StatusChip } from "./WeightsStatus";
 import { WeightsTrace } from "./WeightsTrace";
 import { traceBand } from "../weights/trace";
 
+// Named before the app became CPPN Studio; kept so saved choices carry over.
 const HEIGHT_KEY = "cppn-maker.weights-height";
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 

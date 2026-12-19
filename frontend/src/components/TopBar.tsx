@@ -97,7 +97,7 @@ export function TopBar() {
 
   return (
     <header className="topbar">
-      <span className="brand">CPPN Maker</span>
+      <span className="brand">CPPN Studio</span>
       <Menu
         label="File"
         items={[

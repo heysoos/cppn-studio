@@ -5,9 +5,9 @@ than report that the card is full)."""
 import pytest
 import torch
 
-from cppn_maker import device as D
-from cppn_maker.document.model import Objective
-from cppn_maker.train import trainer as T
+from cppn_studio import device as D
+from cppn_studio.document.model import Objective
+from cppn_studio.train import trainer as T
 
 from test_chunked_steps import _session, _weights
 
@@ -57,7 +57,7 @@ def test_running_out_part_way_stops_with_a_smaller_resolution_to_try(tmp_path, m
 
 
 def test_the_suggested_resolution_is_one_training_accepts(tmp_path, monkeypatch):
-    from cppn_maker.document.serialize import TRAIN_RESOLUTION
+    from cppn_studio.document.serialize import TRAIN_RESOLUTION
     s, layer = _session(torch.device("cpu"), tmp_path, "a", resolution=256)
     lowest = T.step_floor(s.doc, s.doc.layers[0], TRAIN_RESOLUTION[0])
     assert T.fits_resolution(s.doc, s.doc.layers[0], lowest) == TRAIN_RESOLUTION[0]

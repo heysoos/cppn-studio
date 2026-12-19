@@ -1,6 +1,6 @@
 """The folders the file dialogs start in, and the projects opened lately."""
 
-from cppn_maker.app.places import Places
+from cppn_studio.app.places import Places
 
 
 def test_projects_and_exports_each_remember_their_own_folder(tmp_path):

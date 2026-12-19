@@ -3,11 +3,11 @@
 import pytest
 import torch
 
-from cppn_maker.app.session import CommandError, Session
-from cppn_maker.composite.compositor import layer_rgba
-from cppn_maker.document.serialize import doc_from_json, doc_to_json
-from cppn_maker.net.coords import canvas_region
-from cppn_maker.render.layer import render_layer, render_mask
+from cppn_studio.app.session import CommandError, Session
+from cppn_studio.composite.compositor import layer_rgba
+from cppn_studio.document.serialize import doc_from_json, doc_to_json
+from cppn_studio.net.coords import canvas_region
+from cppn_studio.render.layer import render_layer, render_mask
 
 
 @pytest.fixture
@@ -181,7 +181,7 @@ def test_the_mask_key_changes_with_the_sources_effects(session):
 
 
 def test_tiles_of_a_layer_masked_by_a_blurred_layer_match_the_whole(session):
-    from cppn_maker.net.coords import iter_tiles
+    from cppn_studio.net.coords import iter_tiles
 
     cppn = session.doc.layers[0]
     edge = _edge(session)

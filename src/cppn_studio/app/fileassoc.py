@@ -1,4 +1,4 @@
-"""Make double-clicking a .cppn file open it in CPPN Maker (Windows).
+"""Make double-clicking a .cppn file open it in CPPN Studio (Windows).
 
 The windowless launcher registers .cppn for the current user only (HKEY_CURRENT_USER, no admin
 rights needed) each time it starts, and writes only when something changed, such as the app
@@ -11,8 +11,8 @@ import sys
 from pathlib import Path
 from typing import Iterable, Protocol
 
-PROG_ID = "CPPNMaker.Project"
-ICON = Path(__file__).parent / "cppn-maker.ico"
+PROG_ID = "CPPNStudio.Project"
+ICON = Path(__file__).parent / "cppn-studio.ico"
 
 
 class Registry(Protocol):
@@ -24,7 +24,7 @@ def entries(exe: Path, icon: Path) -> Iterable[tuple[str, str]]:
     """Each key under HKEY_CURRENT_USER and the default value it should hold."""
     classes = r"Software\Classes"
     yield rf"{classes}\.cppn", PROG_ID
-    yield rf"{classes}\{PROG_ID}", "CPPN Maker project"
+    yield rf"{classes}\{PROG_ID}", "CPPN Studio project"
     yield rf"{classes}\{PROG_ID}\DefaultIcon", str(icon)
     yield rf"{classes}\{PROG_ID}\shell\open\command", f'"{exe}" "%1"'
 
@@ -40,11 +40,11 @@ def register(exe: Path, icon: Path, registry: Registry) -> bool:
 
 
 def launcher(argv0: str, executable: str) -> Path:
-    """The cppn-maker-app.exe to open files with: the one running, or the one beside Python."""
+    """The cppn-studio-app.exe to open files with: the one running, or the one beside Python."""
     running = Path(argv0)
-    if running.name.lower() == "cppn-maker-app.exe":
+    if running.name.lower() == "cppn-studio-app.exe":
         return running
-    return Path(executable).parent / "cppn-maker-app.exe"
+    return Path(executable).parent / "cppn-studio-app.exe"
 
 
 class WindowsRegistry:

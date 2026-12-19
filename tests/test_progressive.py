@@ -1,11 +1,11 @@
 import pytest
 import torch
 
-from cppn_maker.document.model import Canvas
-from cppn_maker.factory import new_cppn_layer, new_image_layer
-from cppn_maker.net.coords import Region, canvas_region
-from cppn_maker.render.layer import RenderCancelled, render_layer
-from cppn_maker.render.progressive import FIRST_PASS_BUDGET_S, plan_passes, render_progressive
+from cppn_studio.document.model import Canvas
+from cppn_studio.factory import new_cppn_layer, new_image_layer
+from cppn_studio.net.coords import Region, canvas_region
+from cppn_studio.render.layer import RenderCancelled, render_layer
+from cppn_studio.render.progressive import FIRST_PASS_BUDGET_S, plan_passes, render_progressive
 
 R = Region(-1, -1, 1, 1, 1600, 1000)
 

@@ -7,10 +7,10 @@ import pytest
 import torch
 from PIL import Image
 
-from cppn_maker.app.session import CommandError, Session
-from cppn_maker.composite.compositor import composite_region
-from cppn_maker.net.coords import canvas_region
-from cppn_maker.train import losses as L
+from cppn_studio.app.session import CommandError, Session
+from cppn_studio.composite.compositor import composite_region
+from cppn_studio.net.coords import canvas_region
+from cppn_studio.train import losses as L
 
 
 def _png(colour=(220, 40, 40), size=(32, 32)):
@@ -190,7 +190,7 @@ def test_images_added_together_are_one_undo_step(session):
 def test_the_original_can_be_looked_at(session):
     from fastapi.testclient import TestClient
 
-    from cppn_maker.app.server import create_app
+    from cppn_studio.app.server import create_app
 
     layer = session.doc.layers[0]
     _add_target(session)

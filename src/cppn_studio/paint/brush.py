@@ -14,7 +14,7 @@ import math
 import numpy as np
 import torch
 
-from cppn_maker.paint import tips
+from cppn_studio.paint import tips
 
 PAINT_LONG_SIDE = 2048  # long side, in pixels, of the rasters the app makes for painting
 MAX_POINTS = 4000

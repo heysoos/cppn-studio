@@ -602,7 +602,7 @@ class LocalOnly:
                 if scope["type"] == "websocket":
                     await send({"type": "websocket.close", "code": 1008})
                 else:
-                    await JSONResponse({"message": "CPPN Maker only answers this computer"}, status_code=403)(scope, receive, send)
+                    await JSONResponse({"message": "CPPN Studio only answers this computer"}, status_code=403)(scope, receive, send)
                 return
         await self.app(scope, receive, send)
 
@@ -629,7 +629,7 @@ def create_app(session: Session, static_dir: Path | None, picker=None, mads_per_
         yield
         worker.stop()
 
-    app = FastAPI(title="CPPN Maker", lifespan=lifespan, docs_url=None, redoc_url=None)
+    app = FastAPI(title="CPPN Studio", lifespan=lifespan, docs_url=None, redoc_url=None)
     app.add_middleware(LocalOnly)
     app.state.worker = worker
     app.state.engine = engine
@@ -833,7 +833,7 @@ def create_app(session: Session, static_dir: Path | None, picker=None, mads_per_
         @app.get("/")
         async def missing_ui():
             return HTMLResponse(
-                "<p>The CPPN Maker interface has not been built yet. Install from a release zip, which has it "
+                "<p>The CPPN Studio interface has not been built yet. Install from a release zip, which has it "
                 "built, or run <code>npm install</code> and <code>npm run build</code> in the "
                 "<code>frontend</code> folder, then restart.</p>"
             )

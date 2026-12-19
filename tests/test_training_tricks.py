@@ -3,10 +3,10 @@
 import pytest
 import torch
 
-from cppn_maker.app.session import CommandError
-from cppn_maker.document.model import Objective
-from cppn_maker.train import losses as L
-from cppn_maker.train.trainer import pointwise
+from cppn_studio.app.session import CommandError
+from cppn_studio.document.model import Objective
+from cppn_studio.train import losses as L
+from cppn_studio.train.trainer import pointwise
 
 from test_training import session  # noqa: F401  (the fixture: a small layer with an image goal)
 

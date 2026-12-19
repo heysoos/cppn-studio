@@ -2,7 +2,7 @@ import importlib.util
 import zipfile
 from pathlib import Path
 
-import cppn_maker
+import cppn_studio
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -22,14 +22,14 @@ def test_release_zip_has_the_source_and_the_built_ui(tmp_path):
 
     out = _release().make_release(ROOT, static, tmp_path)
 
-    top = f"cppn-maker-{cppn_maker.__version__}/"
-    assert out.name == f"cppn-maker-{cppn_maker.__version__}.zip"
+    top = f"cppn-studio-{cppn_studio.__version__}/"
+    assert out.name == f"cppn-studio-{cppn_studio.__version__}.zip"
     names = set(zipfile.ZipFile(out).namelist())
     assert top + "pyproject.toml" in names
     assert top + "uv.lock" in names
-    assert top + "src/cppn_maker/cli.py" in names
-    assert top + "src/cppn_maker/app/static/index.html" in names
-    assert top + "src/cppn_maker/app/static/assets/app.js" in names
+    assert top + "src/cppn_studio/cli.py" in names
+    assert top + "src/cppn_studio/app/static/index.html" in names
+    assert top + "src/cppn_studio/app/static/assets/app.js" in names
     assert not any(n.startswith(tuple(top + d for d in ("saves/", "target_images/", "frontend/node_modules/"))) for n in names)
 
 
@@ -52,6 +52,6 @@ def test_release_refuses_a_tag_that_is_not_the_version():
     import pytest
 
     release = _release()
-    release.check_tag(ROOT, f"v{cppn_maker.__version__}")
+    release.check_tag(ROOT, f"v{cppn_studio.__version__}")
     with pytest.raises(SystemExit):
         release.check_tag(ROOT, "v9.9.9")

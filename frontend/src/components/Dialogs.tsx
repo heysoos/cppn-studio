@@ -353,7 +353,7 @@ export function RecoveryDialog() {
       }
     >
       <p>
-        CPPN Maker closed with unsaved changes to {recovery.name}. A copy was kept from {when}.
+        CPPN Studio closed with unsaved changes to {recovery.name}. A copy was kept from {when}.
       </p>
     </Dialog>
   );

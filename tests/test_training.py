@@ -7,12 +7,12 @@ import torch
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from cppn_maker.app.server import create_app
-from cppn_maker.app.session import CommandError, Session
-from cppn_maker.composite.compositor import composite_region
-from cppn_maker.net.coords import canvas_region
-from cppn_maker.render.layer import render_layer
-from cppn_maker.train import losses as L
+from cppn_studio.app.server import create_app
+from cppn_studio.app.session import CommandError, Session
+from cppn_studio.composite.compositor import composite_region
+from cppn_studio.net.coords import canvas_region
+from cppn_studio.render.layer import render_layer
+from cppn_studio.train import losses as L
 
 
 def _png(arr):
@@ -215,7 +215,7 @@ def test_training_over_the_socket_reports_progress_and_stays_responsive(session)
 
 
 def _count_input_builds(monkeypatch):
-    from cppn_maker.train import trainer as T
+    from cppn_studio.train import trainer as T
 
     calls = []
     real = T.build_inputs

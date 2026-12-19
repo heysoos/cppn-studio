@@ -4,8 +4,8 @@ import tifffile
 import torch
 from PIL import Image
 
-from cppn_maker.assets.sample import image_extent, sample_image
-from cppn_maker.assets.store import AssetStore, decode_image
+from cppn_studio.assets.sample import image_extent, sample_image
+from cppn_studio.assets.store import AssetStore, decode_image
 
 
 def _mid_grey_image(mode, size):
@@ -244,7 +244,7 @@ def _halved_the_slow_way(arr):
 @pytest.mark.parametrize("dtype", [np.uint8, np.uint16])
 @pytest.mark.parametrize("opaque", [True, False])
 def test_a_mip_level_averages_each_block_whatever_the_size_or_depth(dtype, opaque):
-    from cppn_maker.assets.store import _halve
+    from cppn_studio.assets.store import _halve
 
     rng = np.random.default_rng(3)
     full = np.iinfo(dtype).max
@@ -260,7 +260,7 @@ def test_a_painted_mask_is_scaled_down_quickly():
     """Every brush stroke makes a new mask, whose smaller copies are built before it is shown again."""
     import time
 
-    from cppn_maker.assets.store import _halve
+    from cppn_studio.assets.store import _halve
 
     mask = np.full((1365, 2048, 4), 255, np.uint8)
     mask[400:900, 300:1500, :3] = 0

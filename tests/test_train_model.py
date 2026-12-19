@@ -2,10 +2,10 @@ import json
 
 import pytest
 
-from cppn_maker.app.session import CommandError, Session, render_key
-from cppn_maker.document.model import Objective, TrainSpec
-from cppn_maker.document.serialize import SCHEMA_VERSION, DocumentError, doc_from_json, doc_to_json, referenced_assets, validate
-from cppn_maker.factory import random_document
+from cppn_studio.app.session import CommandError, Session, render_key
+from cppn_studio.document.model import Objective, TrainSpec
+from cppn_studio.document.serialize import SCHEMA_VERSION, DocumentError, doc_from_json, doc_to_json, referenced_assets, validate
+from cppn_studio.factory import random_document
 
 
 @pytest.fixture

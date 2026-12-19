@@ -4,18 +4,18 @@ import threading
 import time
 
 import numpy as np
-import cppn_maker
+import cppn_studio
 import pytest
 import tifffile
 from fastapi.testclient import TestClient
 from PIL import Image
 
-import cppn_maker.app.server as server_module
-from cppn_maker.app.server import create_app, decode_frame, encode_frame
-from cppn_maker.app.session import Session
-from cppn_maker.composite.compositor import composite_region
-from cppn_maker.net.coords import Region, canvas_region
-from cppn_maker.render.layer import RenderCancelled, render_layer
+import cppn_studio.app.server as server_module
+from cppn_studio.app.server import create_app, decode_frame, encode_frame
+from cppn_studio.app.session import Session
+from cppn_studio.composite.compositor import composite_region
+from cppn_studio.net.coords import Region, canvas_region
+from cppn_studio.render.layer import RenderCancelled, render_layer
 
 REGION = {"x0": -1.5, "y0": -1.0, "x1": 1.5, "y1": 1.0, "width": 60, "height": 40}
 
@@ -401,7 +401,7 @@ def test_status_and_missing_ui(served):
     client, _, _ = served
     status = client.get("/api/status").json()
     assert set(status) >= {"device", "gpuName", "vramUsed", "vramTotal", "lastRenderMs", "version"}
-    assert status["version"] == cppn_maker.__version__
+    assert status["version"] == cppn_studio.__version__
     assert "not been built" in client.get("/").text
 
 
@@ -443,7 +443,7 @@ def test_hello_also_sends_app_metadata(served):
 
 def test_frames_carry_the_transform_they_were_rendered_under(served):
     client, session, _ = served
-    from cppn_maker.net.coords import compose_affine, local_affine
+    from cppn_studio.net.coords import compose_affine, local_affine
 
     layer = session.doc.layers[0]
     buf = io.BytesIO()

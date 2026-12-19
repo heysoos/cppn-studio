@@ -1,4 +1,4 @@
-// Copied from the website repo's cppn-expr package (the engine's src/cppn_maker/net/expr.py mirrors it).
+// Copied from the website repo's cppn-expr package (the engine's src/cppn_studio/net/expr.py mirrors it).
 // Group colours are theme tokens here.
 // The single table of expression ops: name, arity, group, description, the
 // JS implementation (thumbnails, range sampling, tests) and the WGSL body

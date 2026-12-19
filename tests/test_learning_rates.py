@@ -11,10 +11,10 @@ import pytest
 import torch
 from PIL import Image
 
-from cppn_maker.app.session import CommandError, Session
-from cppn_maker.document.serialize import DocumentError, doc_from_json, doc_to_json, train_spec, validate
-from cppn_maker.net.cppn import build_network
-from cppn_maker.net import weights as wview
+from cppn_studio.app.session import CommandError, Session
+from cppn_studio.document.serialize import DocumentError, doc_from_json, doc_to_json, train_spec, validate
+from cppn_studio.net.cppn import build_network
+from cppn_studio.net import weights as wview
 
 
 def _matrices(layers):

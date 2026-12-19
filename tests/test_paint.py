@@ -7,10 +7,10 @@ import pytest
 import torch
 from PIL import Image
 
-from cppn_maker.app.session import CommandError, Session
-from cppn_maker.composite.compositor import composite_region
-from cppn_maker.net.coords import canvas_region
-from cppn_maker.paint.brush import stroke_coverage
+from cppn_studio.app.session import CommandError, Session
+from cppn_studio.composite.compositor import composite_region
+from cppn_studio.net.coords import canvas_region
+from cppn_studio.paint.brush import stroke_coverage
 
 W, H = 60, 40  # the size the tests look at the 3:2 canvas in
 
@@ -137,7 +137,7 @@ def test_a_layer_clipped_to_the_one_below_shows_only_where_that_layer_does(sessi
 
 
 def test_a_document_saved_with_the_earlier_mask_flag_still_opens(session):
-    from cppn_maker.document.serialize import doc_from_json, doc_to_json
+    from cppn_studio.document.serialize import doc_from_json, doc_to_json
     import json
 
     data = json.loads(doc_to_json(session.doc))
@@ -156,7 +156,7 @@ def test_only_image_layers_take_paint_directly(session):
 def test_a_layers_mask_can_be_fetched_as_a_small_picture(session):
     from fastapi.testclient import TestClient
 
-    from cppn_maker.app.server import create_app
+    from cppn_studio.app.server import create_app
 
     layer_id = session.doc.layers[0].id
     with TestClient(create_app(session, None), base_url="http://127.0.0.1", headers={"host": "127.0.0.1"}) as client:

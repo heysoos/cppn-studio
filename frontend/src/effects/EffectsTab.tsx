@@ -262,7 +262,7 @@ export function EffectsTab({ layer }: { layer: Layer }) {
         <Chain layer={layer} raw={raw} sel={sel} onAdd={() => setPicking(true)} />
       </div>
       {effect && spec && <EffectSettings layer={layer} raw={raw} effect={effect} index={sel} spec={spec} />}
-      {effect && !spec && <p className="caption">This copy of CPPN Maker does not know the effect “{effect.kind}”; it is kept but not drawn.</p>}
+      {effect && !spec && <p className="caption">This copy of CPPN Studio does not know the effect “{effect.kind}”; it is kept but not drawn.</p>}
     </div>
   );
 }

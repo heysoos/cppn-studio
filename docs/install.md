@@ -1,7 +1,7 @@
 # Install notes
 
 The short version is in the README: install [uv](https://docs.astral.sh/uv/getting-started/installation/),
-then `uv tool install cppn-maker --torch-backend auto`.
+then `uv tool install cppn-studio --torch-backend auto`.
 
 ## Installing uv
 
@@ -11,21 +11,21 @@ then `uv tool install cppn-maker --torch-backend auto`.
 ## GPUs
 
 `--torch-backend auto` picks the PyTorch build for the NVIDIA driver it finds, or the CPU build
-without one. CPPN Maker runs on the CPU too, only slower to train. Tested on Windows and
+without one. CPPN Studio runs on the CPU too, only slower to train. Tested on Windows and
 Ubuntu 22.04 with an NVIDIA GPU; Macs run on the CPU for now.
 
 - Linux with an NVIDIA card: install the proprietary driver first (`sudo ubuntu-drivers install`).
-- Changed graphics card or driver: `uv tool install cppn-maker --torch-backend auto --reinstall`.
-- Plain pip works too (`pip install cppn-maker`), but on Windows pip gets the CPU-only PyTorch.
+- Changed graphics card or driver: `uv tool install cppn-studio --torch-backend auto --reinstall`.
+- Plain pip works too (`pip install cppn-studio`), but on Windows pip gets the CPU-only PyTorch.
 
 ## Linux
 
-`cppn-maker app --browser` opens the app in your web browser. The app's own window needs extra
+`cppn-studio app --browser` opens the app in your web browser. The app's own window needs extra
 system packages (GTK and WebKit, see [pywebview](https://pywebview.flowrl.com/guide/installation.html#linux)).
 
 ## Windows
 
-`cppn-maker shortcut` puts CPPN Maker on the Desktop and in the Start menu (`--desktop` or
+`cppn-studio shortcut` puts CPPN Studio on the Desktop and in the Start menu (`--desktop` or
 `--start-menu` for one of them). Once the app has been started from the shortcut, double-clicking a
 `.cppn` file opens it.
 
@@ -41,7 +41,7 @@ cd frontend
 npm install
 npm run build
 cd ..
-uv run cppn-maker app
+uv run cppn-studio app
 ```
 
 Tests:
@@ -57,4 +57,5 @@ The design is described in [dev/superpowers/specs](../dev/superpowers/specs/2026
 
 ## Removing it
 
-`uv tool uninstall cppn-maker`. Your settings, presets and recovery copies are in `~/.cppn-maker`.
+`uv tool uninstall cppn-studio`. Your settings, presets and recovery copies are in `~/.cppn-studio`
+(`~/.cppn-maker` if you used the app when it was called CPPN Maker).

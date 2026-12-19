@@ -8,9 +8,9 @@ import pytest
 import torch
 from PIL import Image
 
-from cppn_maker.app.session import CommandError, Session
-from cppn_maker.net.cppn import build_network
-from cppn_maker.project.file import load_project, save_project
+from cppn_studio.app.session import CommandError, Session
+from cppn_studio.net.cppn import build_network
+from cppn_studio.project.file import load_project, save_project
 
 
 def _preset(store, name):

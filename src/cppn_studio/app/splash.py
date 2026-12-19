@@ -15,7 +15,7 @@ BACKGROUND = "#1b1b1b"  # the Darkroom well, so the window never flashes white
 SPLASH_SIZE = (480, 300)  # a small card in the middle of the screen, like any launch screen
 
 _PAGE = """<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>CPPN Maker</title><style>
+<html><head><meta charset="utf-8"><title>CPPN Studio</title><style>
 html, body { margin: 0; height: 100%; overflow: hidden; background: __BG__; cursor: default; user-select: none; }
 .art { position: fixed; inset: 0; background: url("__IMG__") center / cover; animation: drift 20s ease-out both, show .4s ease-out both; }
 .shade { position: fixed; inset: 0; background: linear-gradient(to top, rgba(0,0,0,.6), rgba(0,0,0,0) 55%); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
@@ -30,7 +30,7 @@ h1 span { font-size: 11px; opacity: .55; margin-left: 10px; letter-spacing: .04e
 @keyframes show { from { opacity: 0; } to { opacity: 1; } }
 </style></head><body>
 <div class="art"></div><div class="shade"></div>
-<div class="text"><h1>CPPN Maker<span>__VERSION__</span></h1><p id="status">Starting</p></div>
+<div class="text"><h1>CPPN Studio<span>__VERSION__</span></h1><p id="status">Starting</p></div>
 <div class="bar"><i id="fill"></i></div>
 <script>
 function setStatus(text, done) {

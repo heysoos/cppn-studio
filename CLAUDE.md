@@ -1,4 +1,4 @@
-# CPPN Maker
+# CPPN Studio
 
 A desktop app for making layered CPPN art: generate, train, mask, composite and export at any
 resolution. A Python/PyTorch engine serves a React + WebGL UI in a native window.
@@ -6,7 +6,7 @@ resolution. A Python/PyTorch engine serves a React + WebGL UI in a native window
 ## Layout
 
 ```
-src/cppn_maker/
+src/cppn_studio/
   cli.py            entry point: new, info, export, app, mcp, bench
   document/         the document model (layers, masks, training settings) and its validation
   net/              the CPPN network, coordinates, input expressions, presets
@@ -47,7 +47,7 @@ dev/                internal notes: superpowers/ (design specs, plans), handoff,
 cd frontend; npx vitest run                        UI logic tests
 cd frontend; npm run check:theme                   no colour literals outside themes/
 cd frontend; npm run build                         type-check and build the UI into app/static
-.venv\Scripts\python.exe -m cppn_maker.cli app --no-window --port 8766    engine + UI in a browser
+.venv\Scripts\python.exe -m cppn_studio.cli app --no-window --port 8766    engine + UI in a browser
 ```
 
 ## How it fits together
@@ -57,7 +57,7 @@ cd frontend; npm run build                         type-check and build the UI i
 - The engine renders each layer at screen resolution for the visible region; the UI composites
   them in WebGL. Full resolution is only rendered on export.
 - All engine work runs on one worker thread (`app/worker.py`); edits jump the queue.
-- The MCP server (`cppn-maker mcp [project]`) wraps the same Session. See `docs/mcp.md`.
+- The MCP server (`cppn-studio mcp [project]`) wraps the same Session. See `docs/mcp.md`.
 
 ## Rules
 

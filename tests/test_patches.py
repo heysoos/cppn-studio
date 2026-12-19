@@ -11,13 +11,13 @@ import torch
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from cppn_maker.app.server import create_app
-from cppn_maker.app.session import CommandError, Session
-from cppn_maker.composite.compositor import composite_region
-from cppn_maker.document.model import Canvas
-from cppn_maker.net.coords import canvas_region, pixel_size, region_grid
-from cppn_maker.train import losses as L
-from cppn_maker.train import sampling as S
+from cppn_studio.app.server import create_app
+from cppn_studio.app.session import CommandError, Session
+from cppn_studio.composite.compositor import composite_region
+from cppn_studio.document.model import Canvas
+from cppn_studio.net.coords import canvas_region, pixel_size, region_grid
+from cppn_studio.train import losses as L
+from cppn_studio.train import sampling as S
 
 CANVAS = Canvas(300, 200)
 
@@ -246,7 +246,7 @@ def test_patch_settings_are_checked(session, props):
 
 
 def test_a_project_saved_with_the_first_patch_settings_still_opens(session):
-    from cppn_maker.document.serialize import doc_from_json, doc_to_json
+    from cppn_studio.document.serialize import doc_from_json, doc_to_json
     import json
 
     layer, _ = _setup(session, _place_png())
@@ -327,7 +327,7 @@ def test_a_drawn_patch_is_in_every_steps_batch_as_a_square_around_its_shape(sess
 
 
 def test_pixels_outside_a_drawn_shape_do_not_count(session, monkeypatch):
-    from cppn_maker.train.trainer import Trainer
+    from cppn_studio.train.trainer import Trainer
 
     weights = []
     real = Trainer._loss
@@ -348,7 +348,7 @@ def test_pixels_outside_a_drawn_shape_do_not_count(session, monkeypatch):
 
 @pytest.mark.parametrize("whole", [True, False])
 def test_with_whole_canvas_off_only_the_patches_are_compared(session, monkeypatch, whole):
-    from cppn_maker.train.trainer import Trainer
+    from cppn_studio.train.trainer import Trainer
 
     on_grid = []
     real = Trainer._loss
@@ -365,7 +365,7 @@ def test_with_whole_canvas_off_only_the_patches_are_compared(session, monkeypatc
 
 
 def test_drawn_patches_are_kept_in_the_project_and_shown(session):
-    from cppn_maker.document.serialize import doc_from_json, doc_to_json
+    from cppn_studio.document.serialize import doc_from_json, doc_to_json
 
     layer, _ = _setup(session, _place_png(), drawn_patches=[TALL, TRIANGLE], whole_canvas=False)
     doc = doc_from_json(doc_to_json(session.doc))
@@ -382,7 +382,7 @@ def test_drawing_a_patch_is_one_undo_step(session):
 
 
 def test_a_project_from_before_drawn_patches_opens_with_none(session):
-    from cppn_maker.document.serialize import doc_from_json, doc_to_json
+    from cppn_studio.document.serialize import doc_from_json, doc_to_json
     import json
 
     layer, _ = _setup(session, _place_png())

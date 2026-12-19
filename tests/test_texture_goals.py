@@ -4,9 +4,9 @@ colour for Detail. Old documents, which have none of these, train as before."""
 import pytest
 import torch
 
-from cppn_maker.document.model import Objective, TrainSpec
-from cppn_maker.document.serialize import _validate_train
-from cppn_maker.train import losses as L
+from cppn_studio.document.model import Objective, TrainSpec
+from cppn_studio.document.serialize import _validate_train
+from cppn_studio.train import losses as L
 
 
 def _noise(seed, h=64, w=64, device="cpu"):

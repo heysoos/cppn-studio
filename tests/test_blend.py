@@ -1,8 +1,8 @@
 import pytest
 import torch
 
-from cppn_maker.composite.blend import BLEND_FUNCS, lum
-from cppn_maker.document.model import BLEND_MODE_NAMES
+from cppn_studio.composite.blend import BLEND_FUNCS, lum
+from cppn_studio.document.model import BLEND_MODE_NAMES
 
 
 def _b(mode, cb, cs):

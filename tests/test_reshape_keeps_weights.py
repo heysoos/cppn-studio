@@ -5,9 +5,9 @@ starting settings (activation, init, frequencies) start it again."""
 import pytest
 import torch
 
-from cppn_maker.app.session import Session
-from cppn_maker.composite.compositor import composite_region
-from cppn_maker.net.coords import canvas_region
+from cppn_studio.app.session import Session
+from cppn_studio.composite.compositor import composite_region
+from cppn_studio.net.coords import canvas_region
 
 
 @pytest.fixture
@@ -90,7 +90,7 @@ def test_a_new_activation_still_starts_again(session):
 
 
 def test_an_untrained_layer_is_still_made_from_its_seed(session):
-    from cppn_maker.net.cppn import build_network
+    from cppn_studio.net.cppn import build_network
 
     after = _set(session, widths=[32, 16, 8, 8])
     fresh = build_network(session.doc.layers[0].net, "cpu").state_dict()

@@ -1,12 +1,12 @@
 """Command line: create a random project, inspect one, export it, and benchmark the GPU.
 
-    cppn-maker new PATH --width W --height H [--dpi 300] [--layers 1] [--seed 0] [--preset default]
-    cppn-maker info PATH
-    cppn-maker export PATH OUT [--width W] [--height H] [--print WxH] [--dpi D] [--format tiff16|png8|bigtiff16]
+    cppn-studio new PATH --width W --height H [--dpi 300] [--layers 1] [--seed 0] [--preset default]
+    cppn-studio info PATH
+    cppn-studio export PATH OUT [--width W] [--height H] [--print WxH] [--dpi D] [--format tiff16|png8|bigtiff16]
                                [--supersample 1|2|4] [--alpha] [--tile 1024] [--layers-dir DIR]
-    cppn-maker bench [--save]
-    cppn-maker app [PATH] [--browser] [--no-window] [--port N]
-    cppn-maker mcp [PATH]
+    cppn-studio bench [--save]
+    cppn-studio app [PATH] [--browser] [--no-window] [--port N]
+    cppn-studio mcp [PATH]
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import tempfile
 import time
 from pathlib import Path
 
-# PyTorch and the engine load inside each command, so `cppn-maker app` can open its launch screen
+# PyTorch and the engine load inside each command, so `cppn-studio app` can open its launch screen
 # before they do.
 from . import __version__
 from .document.model import CPPNLayer
@@ -149,8 +149,8 @@ def _cmd_shortcut(args) -> None:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="cppn-maker", description="Layered CPPN art from the command line.")
-    parser.add_argument("--version", action="version", version=f"cppn-maker {__version__}")
+    parser = argparse.ArgumentParser(prog="cppn-studio", description="Layered CPPN art from the command line.")
+    parser.add_argument("--version", action="version", version=f"cppn-studio {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     new = sub.add_parser("new", help="create a project of random CPPN layers")
@@ -181,7 +181,7 @@ def _parser() -> argparse.ArgumentParser:
     export.add_argument("--layers-dir", help="also export each layer as its own file into this folder")
     export.set_defaults(func=_cmd_export)
 
-    app = sub.add_parser("app", help="open the CPPN Maker window")
+    app = sub.add_parser("app", help="open the CPPN Studio window")
     app.add_argument("project", nargs="?", help="a .cppn project to open")
     app.add_argument("--browser", action="store_true", help="use the default web browser instead of a window")
     app.add_argument("--no-window", action="store_true", help="only start the engine and print its address")
@@ -192,7 +192,7 @@ def _parser() -> argparse.ArgumentParser:
     mcp.add_argument("project", nargs="?", help="a .cppn project to open")
     mcp.set_defaults(func=_cmd_mcp)
 
-    shortcut = sub.add_parser("shortcut", help="add CPPN Maker to the Desktop and Start menu (Windows)")
+    shortcut = sub.add_parser("shortcut", help="add CPPN Studio to the Desktop and Start menu (Windows)")
     shortcut.add_argument("--desktop", action="store_true", help="only on the Desktop")
     shortcut.add_argument("--start-menu", action="store_true", help="only in the Start menu")
     shortcut.set_defaults(func=_cmd_shortcut)

@@ -1,4 +1,4 @@
-"""Start the engine and show the UI: `cppn-maker app`.
+"""Start the engine and show the UI: `cppn-studio app`.
 
 The window opens first, on the launch screen (splash.py), and the engine starts behind it. So this
 module imports nothing heavy at the top: PyTorch and the server load inside `start_engine`."""
@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from .worker import Worker
 
 STATIC_DIR = Path(__file__).parent / "static"
-ICON = Path(__file__).parent / "cppn-maker.ico"
+ICON = Path(__file__).parent / "cppn-studio.ico"
 AUTOSAVE_SECONDS = 120.0
 
 
@@ -44,7 +44,7 @@ def start_server(app, port: int) -> tuple[uvicorn.Server, threading.Thread]:
     import uvicorn
 
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
-    thread = threading.Thread(target=server.run, name="cppn-maker-server", daemon=True)
+    thread = threading.Thread(target=server.run, name="cppn-studio-server", daemon=True)
     thread.start()
     deadline = time.time() + 30
     while not server.started:
@@ -58,7 +58,7 @@ class Autosaver(threading.Thread):
     """Writes the recovery file every `interval` seconds, on the worker so it never races an edit."""
 
     def __init__(self, session: Session, worker: Worker, interval: float = AUTOSAVE_SECONDS):
-        super().__init__(name="cppn-maker-autosave", daemon=True)
+        super().__init__(name="cppn-studio-autosave", daemon=True)
         self._session, self._worker, self._interval = session, worker, interval
         self._halt = threading.Event()
 
@@ -76,8 +76,8 @@ class Autosaver(threading.Thread):
 
 def _relaunch_command() -> str:
     """What a pinned taskbar button starts: the windowless launcher beside this Python."""
-    launcher = Path(sys.executable).parent / "cppn-maker-app.exe"
-    return f'"{launcher}"' if launcher.is_file() else f'"{sys.executable}" -m cppn_maker.cli app'
+    launcher = Path(sys.executable).parent / "cppn-studio-app.exe"
+    return f'"{launcher}"' if launcher.is_file() else f'"{sys.executable}" -m cppn_studio.cli app'
 
 
 # What the launch screen says, in order. Opening a project names it in place of the third.
@@ -117,7 +117,7 @@ def start_engine(
     report(STAGES[1])
     device = device if device is not None else get_device()
     report(f"Opening {Path(project).name}" if project else STAGES[2])
-    workdir = Path(tempfile.mkdtemp(prefix="cppn-maker-"))
+    workdir = Path(tempfile.mkdtemp(prefix="cppn-studio-"))
     try:
         session = Session(device, workdir, app_home())
         if project:
@@ -145,7 +145,7 @@ def _window_icon(window) -> None:
 
         def give_icon():
             form.Icon = Icon(str(ICON))
-            taskbar.set_window_identity(form.Handle.ToInt64(), ICON, _relaunch_command(), "CPPN Maker")
+            taskbar.set_window_identity(form.Handle.ToInt64(), ICON, _relaunch_command(), "CPPN Studio")
 
         form.Invoke(Action(give_icon))
     except Exception as e:  # cosmetic only; other platforms have no WinForms form
@@ -163,14 +163,14 @@ def _run_window(port: int | None, project: str | None) -> None:
     except Exception:
         pass
     card = webview.create_window(
-        "CPPN Maker", html=splash_html(__version__), width=SPLASH_SIZE[0], height=SPLASH_SIZE[1], x=x, y=y,
+        "CPPN Studio", html=splash_html(__version__), width=SPLASH_SIZE[0], height=SPLASH_SIZE[1], x=x, y=y,
         frameless=True, resizable=False, background_color=BACKGROUND,
     )  # fmt: skip
     started: dict = {}
 
     def open_main(url: str) -> None:
         window = webview.create_window(
-            "CPPN Maker", url=url, width=1500, height=950, min_size=(900, 600), hidden=True, background_color=BACKGROUND
+            "CPPN Studio", url=url, width=1500, height=950, min_size=(900, 600), hidden=True, background_color=BACKGROUND
         )
 
         def loaded():
@@ -179,7 +179,7 @@ def _run_window(port: int | None, project: str | None) -> None:
 
         def closing():
             if started["engine"].session.dirty:
-                return window.create_confirmation_dialog("CPPN Maker", "Close without saving your changes?")
+                return window.create_confirmation_dialog("CPPN Studio", "Close without saving your changes?")
             return True
 
         window.events.loaded += loaded
@@ -219,7 +219,7 @@ def run(browser: bool = False, window: bool = True, port: int | None = None, pro
         return
     engine = start_engine(port, project, report=lambda text: print(f"{text} …", flush=True))
     try:
-        print(f"CPPN Maker is running at {engine.url}  (Ctrl+C to stop)", flush=True)
+        print(f"CPPN Studio is running at {engine.url}  (Ctrl+C to stop)", flush=True)
         if browser:
             webbrowser.open(engine.url)
         while engine.thread.is_alive():
@@ -234,11 +234,11 @@ def _show_error(text: str) -> None:
     if sys.platform == "win32":
         import ctypes
 
-        ctypes.windll.user32.MessageBoxW(None, text, "CPPN Maker", 0x10)
+        ctypes.windll.user32.MessageBoxW(None, text, "CPPN Studio", 0x10)
 
 
 def main_gui() -> int:
-    """Entry point of the windowless `cppn-maker-app` launcher (shortcuts and double-clicks).
+    """Entry point of the windowless `cppn-studio-app` launcher (shortcuts and double-clicks).
 
     There is no console, so output goes to app.log in the app's home folder and a failed start is
     shown in a message box instead of vanishing."""
@@ -253,6 +253,6 @@ def main_gui() -> int:
         run(project=sys.argv[1] if len(sys.argv) > 1 else None)
     except Exception as e:
         traceback.print_exc()
-        _show_error(f"CPPN Maker could not start: {e}\n\nDetails are in {log_path}")
+        _show_error(f"CPPN Studio could not start: {e}\n\nDetails are in {log_path}")
         return 1
     return 0

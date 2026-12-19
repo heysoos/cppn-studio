@@ -13,13 +13,13 @@ import numpy as np
 import pytest
 import torch
 
-from cppn_maker.app.session import CommandError, Session
-from cppn_maker.composite.blend import lum
-from cppn_maker.composite.compositor import composite_region
-from cppn_maker.document.serialize import DocumentError, doc_from_json, doc_to_json, validate
-from cppn_maker.effects import registry
-from cppn_maker.effects.base import resolve
-from cppn_maker.net.coords import canvas_region
+from cppn_studio.app.session import CommandError, Session
+from cppn_studio.composite.blend import lum
+from cppn_studio.composite.compositor import composite_region
+from cppn_studio.document.serialize import DocumentError, doc_from_json, doc_to_json, validate
+from cppn_studio.effects import registry
+from cppn_studio.effects.base import resolve
+from cppn_studio.net.coords import canvas_region
 
 from test_effects import space_for
 
@@ -252,8 +252,8 @@ def test_the_old_command_is_one_undo_step_and_refuses_bad_values(session):
 
 
 def test_the_catalogue_lists_its_groups_in_order_colour_first():
-    from cppn_maker.effects.base import GROUPS
-    from cppn_maker.effects.registry import catalogue
+    from cppn_studio.effects.base import GROUPS
+    from cppn_studio.effects.registry import catalogue
 
     groups = [e["group"] for e in catalogue()]
     assert groups[0] == "Colour"

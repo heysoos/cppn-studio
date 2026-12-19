@@ -15,9 +15,9 @@ import pytest
 import torch
 import torch.nn.functional as F
 
-from cppn_maker.app.session import CommandError, Session
-from cppn_maker.paint import tips
-from cppn_maker.paint.brush import paint_grey, stroke_coverage
+from cppn_studio.app.session import CommandError, Session
+from cppn_studio.paint import tips
+from cppn_studio.paint.brush import paint_grey, stroke_coverage
 
 FIXTURE_PATH = Path(__file__).parent / "fixtures" / "strokes.json"
 POLYLINE = [[6.0, 20.0], [14.0, 9.0], [25.0, 8.5], [31.0, 22.0], [42.0, 25.0]]
@@ -174,8 +174,8 @@ def test_a_stroke_with_a_bad_tip_is_refused(session):
 
 
 def test_a_tips_angle_follows_a_rotated_layer(session):
-    from cppn_maker.composite.compositor import composite_region
-    from cppn_maker.net.coords import canvas_region
+    from cppn_studio.composite.compositor import composite_region
+    from cppn_studio.net.coords import canvas_region
 
     paint = session.apply({"op": "add_paint"})
     session.apply({"op": "set_layer", "id": paint, "props": {"transform": {"rotation": 1.5707963}}})

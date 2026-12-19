@@ -9,7 +9,7 @@ pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows taskbar
 
 
 def test_process_gets_the_app_id():
-    from cppn_maker.app import taskbar
+    from cppn_studio.app import taskbar
 
     taskbar.set_process_app_id()
 
@@ -17,7 +17,7 @@ def test_process_gets_the_app_id():
 
 
 def test_window_carries_id_icon_and_relaunch_command(tmp_path):
-    from cppn_maker.app import taskbar
+    from cppn_studio.app import taskbar
 
     user32 = ctypes.windll.user32
     user32.CreateWindowExW.restype = ctypes.c_void_p
@@ -29,14 +29,14 @@ def test_window_carries_id_icon_and_relaunch_command(tmp_path):
     assert hwnd
     try:
         icon = tmp_path / "app.ico"
-        taskbar.set_window_identity(hwnd, icon, '"C:\\app.exe"', "CPPN Maker")
+        taskbar.set_window_identity(hwnd, icon, '"C:\\app.exe"', "CPPN Studio")
 
         props = taskbar.window_properties(hwnd)
         assert props == {
             "id": taskbar.APP_ID,
             "relaunch_command": '"C:\\app.exe"',
             "relaunch_icon": f"{icon},0",
-            "relaunch_name": "CPPN Maker",
+            "relaunch_name": "CPPN Studio",
         }
     finally:
         user32.DestroyWindow(hwnd)

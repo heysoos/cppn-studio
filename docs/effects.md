@@ -1,6 +1,6 @@
 # Effects style guide
 
-How a layer effect is written in CPPN Maker, so a new one looks and behaves like the ones already
+How a layer effect is written in CPPN Studio, so a new one looks and behaves like the ones already
 there. An effect is one folder; adding one should touch nothing else. `docs/ui-style.md` has the
 rules for the settings controls themselves.
 
@@ -11,7 +11,7 @@ a layer has no colour settings of its own.
 ## The folder
 
 ```
-src/cppn_maker/effects/<kind>/
+src/cppn_studio/effects/<kind>/
   effect.py     SPEC, REACH and apply()
   effect.glsl   the same effect for the canvas: one or more passes, split by a //@pass line
   icon.svg      the effect's picture in the picker and the chain
@@ -148,7 +148,7 @@ help bar. Gestures never go in the help.
 
 ## Adding an effect
 
-1. Make `src/cppn_maker/effects/<kind>/` with `effect.py`, `effect.glsl` and `icon.svg`. Pick
+1. Make `src/cppn_studio/effects/<kind>/` with `effect.py`, `effect.glsl` and `icon.svg`. Pick
    `training`, `local`, `REACH` and `picture` (`split` before and after, `curve` for threshold-like
    tone, `handle` for an on-canvas point).
 2. Nothing else is registered. One parametrised test each then runs for the folder

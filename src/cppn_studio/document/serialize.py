@@ -242,7 +242,7 @@ def doc_from_json(text: str) -> Document:
         raise DocumentError("document has no schema version")
     if schema > SCHEMA_VERSION:
         raise ProjectVersionError(
-            f"document schema {schema} is newer than this version of CPPN Maker supports ({SCHEMA_VERSION})"
+            f"document schema {schema} is newer than this version of CPPN Studio supports ({SCHEMA_VERSION})"
         )
     try:
         return Document(canvas=Canvas(**data["canvas"]), layers=[_layer(d, schema) for d in data["layers"]])

@@ -1,11 +1,11 @@
 // Where each character of a text layer goes, in text pixels (the layer's own frame at scale 1: one
-// unit is one canvas pixel, y down). The same rules as the engine's src/cppn_maker/text/layout.py,
+// unit is one canvas pixel, y down). The same rules as the engine's src/cppn_studio/text/layout.py,
 // and tests/fixtures/text_layout_cases.json holds both to the same answers, so the preview puts
 // every glyph where the engine draws it. Text is indexed by code point, as Python indexes it.
 
 import type { TextProps } from "../protocol";
 
-/** A face's metrics, as /api/fonts/{id}/metrics sends them (src/cppn_maker/text/metrics.py). */
+/** A face's metrics, as /api/fonts/{id}/metrics sends them (src/cppn_studio/text/metrics.py). */
 export type Metrics = {
   upm: number;
   ascender: number;

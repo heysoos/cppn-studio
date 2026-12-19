@@ -2,7 +2,7 @@
 installing needs no Node.js.
 
     cd frontend; npm ci; npm run build; cd ..
-    python scripts/make_release.py            -> dist/cppn-maker-<version>.zip
+    python scripts/make_release.py            -> dist/cppn-studio-<version>.zip
     python scripts/make_release.py --check-tag v0.2.0   fails unless the tag is this version
     python scripts/make_release.py --notes    -> this version's CHANGELOG.md section
 """
@@ -15,11 +15,11 @@ import sys
 import zipfile
 from pathlib import Path
 
-STATIC = Path("src/cppn_maker/app/static")
+STATIC = Path("src/cppn_studio/app/static")
 
 
 def _version(root: Path) -> str:
-    text = (root / "src" / "cppn_maker" / "__init__.py").read_text(encoding="utf-8")
+    text = (root / "src" / "cppn_studio" / "__init__.py").read_text(encoding="utf-8")
     return re.search(r'__version__ = "([^"]+)"', text).group(1)
 
 
@@ -42,7 +42,7 @@ def make_release(root: Path, static: Path, out_dir: Path) -> Path:
     if not (static / "index.html").is_file():
         raise SystemExit(f"{static} has no built UI. Run `npm ci` and `npm run build` in frontend first.")
     tracked = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, check=True).stdout.decode().split("\0")
-    top = f"cppn-maker-{_version(root)}"
+    top = f"cppn-studio-{_version(root)}"
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / f"{top}.zip"
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:

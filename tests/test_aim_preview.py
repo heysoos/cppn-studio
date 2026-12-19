@@ -7,8 +7,8 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from cppn_maker.app.server import create_app
-from cppn_maker.app.session import CommandError, Session
+from cppn_studio.app.server import create_app
+from cppn_studio.app.session import CommandError, Session
 
 
 def _png(arr):

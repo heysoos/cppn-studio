@@ -56,6 +56,7 @@ function Toolbar() {
 
 // The side panel can be made wider, and the split between the layer list and the settings below
 // it moved; both are remembered. Double-click a divider to put it back.
+// Named before the app became CPPN Studio; kept so saved choices carry over.
 const LAYOUT_KEY = "cppn-maker.layout";
 const MIN_PANEL = 320; // narrower than this the controls no longer fit
 const LAYOUT_VARS = { width: "--panel-width", layers: "--layers-height" } as const;
@@ -213,7 +214,7 @@ function StatusBar() {
             </span>
           )}
           <span>Last render {Math.round(status.lastRenderMs)} ms</span>
-          <span title="CPPN Maker version">v{status.version}</span>
+          <span title="CPPN Studio version">v{status.version}</span>
         </>
       )}
     </footer>

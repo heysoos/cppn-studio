@@ -1,4 +1,4 @@
-// Brush tips, stamped exactly as the engine stamps them (src/cppn_maker/paint/tips.py): the same
+// Brush tips, stamped exactly as the engine stamps them (src/cppn_studio/paint/tips.py): the same
 // dab placement, the same random numbers and the same falloff, so what the canvas shows while a
 // stroke is drawn is what the engine paints. tests/fixtures/strokes.json holds both to it.
 

@@ -3,10 +3,10 @@
 import pytest
 import torch
 
-from cppn_maker.document.model import Transform
-from cppn_maker.effects import registry
-from cppn_maker.effects.base import Space, resolve
-from cppn_maker.net.coords import Region
+from cppn_studio.document.model import Transform
+from cppn_studio.effects import registry
+from cppn_studio.effects.base import Space, resolve
+from cppn_studio.net.coords import Region
 
 NEW = ["levels", "posterize", "gradient_map", "dither", "vignette", "grain", "emboss", "pixelate", "halftone", "chromatic_aberration"]
 

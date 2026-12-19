@@ -1,6 +1,6 @@
 // Converts the CPPN presets of the sibling `website` repo into this engine's layout.
 //   npx vite-node scripts/make-website-presets.ts
-// Writes src/cppn_maker/net/website_presets.json (recipes, latents and weights, tensor by tensor)
+// Writes src/cppn_studio/net/website_presets.json (recipes, latents and weights, tensor by tensor)
 // and tests/fixtures/website_presets.json (colours from a forward pass over the website's own flat
 // weight layout, which the engine must reproduce).
 import { writeFileSync } from "node:fs";
@@ -112,6 +112,6 @@ for (const preset of CPPN_PRESETS) {
   });
 }
 
-writeFileSync(new URL("../../src/cppn_maker/net/website_presets.json", import.meta.url), JSON.stringify(presets));
+writeFileSync(new URL("../../src/cppn_studio/net/website_presets.json", import.meta.url), JSON.stringify(presets));
 writeFileSync(new URL("../../tests/fixtures/website_presets.json", import.meta.url), JSON.stringify(fixture));
 console.log(`wrote ${presets.length} presets: ${presets.map((p) => `${p.name} [${p.net.widths}] (${p.net.inputs})`).join("; ")}`);

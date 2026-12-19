@@ -7,15 +7,15 @@ import numpy as np
 import pytest
 import torch
 
-from cppn_maker.app.session import CommandError, Session
-from cppn_maker.document.model import Canvas
-from cppn_maker.document.serialize import DocumentError, doc_from_json, doc_to_json, validate
-from cppn_maker.factory import new_cppn_layer, random_document
-from cppn_maker.net.coords import canvas_region
-from cppn_maker.net.cppn import out_channels
-from cppn_maker.net.weights import output_labels
-from cppn_maker.render import colour_space as cs
-from cppn_maker.render.layer import _gradient_colours, _hsv_to_rgb, build_inputs, render_layer, to_rgba
+from cppn_studio.app.session import CommandError, Session
+from cppn_studio.document.model import Canvas
+from cppn_studio.document.serialize import DocumentError, doc_from_json, doc_to_json, validate
+from cppn_studio.factory import new_cppn_layer, random_document
+from cppn_studio.net.coords import canvas_region
+from cppn_studio.net.cppn import out_channels
+from cppn_studio.net.weights import output_labels
+from cppn_studio.render import colour_space as cs
+from cppn_studio.render.layer import _gradient_colours, _hsv_to_rgb, build_inputs, render_layer, to_rgba
 
 CANVAS = Canvas(120, 80)
 MODELS = ("rgb", "hsv", "oklab", "mono")
@@ -66,7 +66,7 @@ def test_gradients_flow_to_the_weights_without_nan(ctx, output, alpha, loop, spa
 def test_an_rgba_file_loads_as_rgb_with_alpha_and_renders_the_same(ctx):
     layer = _layer("rgb", True)
     expected = render_layer(layer, CANVAS, canvas_region(CANVAS, 40, 30), ctx)
-    data = json.loads(doc_to_json(__import__("cppn_maker.document.model", fromlist=["Document"]).Document(CANVAS, [layer])))
+    data = json.loads(doc_to_json(__import__("cppn_studio.document.model", fromlist=["Document"]).Document(CANVAS, [layer])))
     net = data["layers"][0]["net"]
     for key in ("alpha", "gradient_loop", "gradient_space"):
         net.pop(key)
@@ -114,7 +114,7 @@ def test_bad_values_are_refused(tmp_path, device):
 
 
 def test_the_options_survive_json(ctx):
-    from cppn_maker.document.model import Document
+    from cppn_studio.document.model import Document
 
     layer = _layer("mono", True, gradient=STOPS, gradient_loop=True, gradient_space="oklab")
     doc = doc_from_json(doc_to_json(Document(CANVAS, [layer])))
@@ -311,7 +311,7 @@ def test_a_bad_gradient_colour_error_names_the_accepted_forms(tmp_path, device):
 def test_oklab_lightness_output_reads_like_an_rgb_grey():
     """A neutral OKLab output of v is the grey RGB shows for v: a fresh network, its outputs about
     0.5, is mid grey in both, not darker in OKLab."""
-    from cppn_maker.render.layer import to_rgba
+    from cppn_studio.render.layer import to_rgba
 
     for v in (0.0, 0.25, 0.5, 0.8, 1.0):
         raw = torch.tensor([[v, 0.0, 0.0]])

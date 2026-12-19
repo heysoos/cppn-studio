@@ -5,11 +5,11 @@ opacity, colour settings and target role, and is one undo step."""
 import pytest
 import torch
 
-from cppn_maker.app.session import CommandError, Session
-from cppn_maker.composite.compositor import composite_region
-from cppn_maker.document.model import ImageLayer, Transform
-from cppn_maker.factory import new_fill_layer
-from cppn_maker.net.coords import canvas_region
+from cppn_studio.app.session import CommandError, Session
+from cppn_studio.composite.compositor import composite_region
+from cppn_studio.document.model import ImageLayer, Transform
+from cppn_studio.factory import new_fill_layer
+from cppn_studio.net.coords import canvas_region
 
 @pytest.fixture
 def session(device, tmp_path):
@@ -101,7 +101,7 @@ def test_a_layer_of_pixels_has_nothing_to_rasterize(session):
 
 # ---- effects stay live through Rasterize, rebased to the baked (identity) transform
 
-from cppn_maker.document.model import Effect
+from cppn_studio.document.model import Effect
 
 _MOVED = {"tx": 0.2, "ty": -0.1, "rotation": 0.4, "scale": 1.5}
 

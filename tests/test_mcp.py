@@ -8,8 +8,8 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from cppn_maker.mcp.server import Server
-from cppn_maker.mcp.studio import Studio, StudioError
+from cppn_studio.mcp.server import Server
+from cppn_studio.mcp.studio import Studio, StudioError
 
 
 def _png_file(path, size=64):
@@ -94,7 +94,7 @@ def test_a_preset_is_applied_by_name(studio):
     names = _text(studio.call("list_presets", {}))
     assert "fourier" in names
     studio.call("apply_preset", {"layer": _layer(studio), "name": "tiny"})
-    from cppn_maker.net.presets import PRESETS
+    from cppn_studio.net.presets import PRESETS
 
     assert studio.session.doc.layers[0].net.widths == list(PRESETS["tiny"])
     with pytest.raises(StudioError, match="no preset"):
@@ -168,11 +168,11 @@ def test_the_command_starts_a_server_on_stdio(tmp_path):
         {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
     ]
     done = subprocess.run(
-        [sys.executable, "-m", "cppn_maker.cli", "mcp"],
+        [sys.executable, "-m", "cppn_studio.cli", "mcp"],
         input="".join(json.dumps(m) + "\n" for m in lines).encode(),
         capture_output=True,
         timeout=120,
-        env={**__import__("os").environ, "CPPN_MAKER_HOME": str(tmp_path / "home")},
+        env={**__import__("os").environ, "CPPN_STUDIO_HOME": str(tmp_path / "home")},
     )
     replies = [json.loads(line) for line in done.stdout.decode().splitlines() if line.strip()]
     assert [r["id"] for r in replies] == [1, 2]

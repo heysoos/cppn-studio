@@ -1,6 +1,6 @@
 # Working with Claude (MCP)
 
-`cppn-maker mcp` is a Model Context Protocol server. It gives Claude the same engine the app
+`cppn-studio mcp` is a Model Context Protocol server. It gives Claude the same engine the app
 uses: open a project, change it, train, and look at the result.
 
 It runs without a window and works on its own copy in memory. Your project file changes only when
@@ -12,7 +12,7 @@ connect to an app window that is already open.
 Claude Code:
 
 ```powershell
-claude mcp add cppn-maker -- "C:\path\to\cppn-maker\.venv\Scripts\cppn-maker.exe" mcp
+claude mcp add cppn-studio -- "C:\path\to\cppn-studio\.venv\Scripts\cppn-studio.exe" mcp
 ```
 
 Claude Desktop, in `claude_desktop_config.json`:
@@ -20,15 +20,15 @@ Claude Desktop, in `claude_desktop_config.json`:
 ```json
 {
   "mcpServers": {
-    "cppn-maker": {
-      "command": "C:\\path\\to\\cppn-maker\\.venv\\Scripts\\cppn-maker.exe",
+    "cppn-studio": {
+      "command": "C:\\path\\to\\cppn-studio\\.venv\\Scripts\\cppn-studio.exe",
       "args": ["mcp"]
     }
   }
 }
 ```
 
-On macOS and Linux the program is `.venv/bin/cppn-maker` instead. Add a project path after
+On macOS and Linux the program is `.venv/bin/cppn-studio` instead. Add a project path after
 `mcp` to open it at start.
 
 ## Ask

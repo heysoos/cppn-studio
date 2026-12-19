@@ -1,6 +1,6 @@
 import threading
 
-from cppn_maker.app.worker import BACKGROUND, FAST, Worker
+from cppn_studio.app.worker import BACKGROUND, FAST, Worker
 
 
 def test_waiting_jobs_run_by_priority_then_in_order():

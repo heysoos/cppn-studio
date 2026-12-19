@@ -31,10 +31,10 @@ jobs:
         run: |
           uv venv /tmp/try --python 3.12
           uv pip install --python /tmp/try dist/*.whl --torch-backend cpu
-          /tmp/try/bin/cppn-maker --version
-          /tmp/try/bin/python -c "import cppn_maker.app.main as m; assert (m.STATIC_DIR / 'index.html').is_file(), 'no UI in the package'"
-          /tmp/try/bin/cppn-maker new /tmp/try.cppn --width 64 --height 64
-          /tmp/try/bin/cppn-maker export /tmp/try.cppn /tmp/try.png --format png8
+          /tmp/try/bin/cppn-studio --version
+          /tmp/try/bin/python -c "import cppn_studio.app.main as m; assert (m.STATIC_DIR / 'index.html').is_file(), 'no UI in the package'"
+          /tmp/try/bin/cppn-studio new /tmp/try.cppn --width 64 --height 64
+          /tmp/try/bin/cppn-studio export /tmp/try.cppn /tmp/try.png --format png8
       - name: Pack the zip
         run: python3 scripts/make_release.py
       - uses: actions/upload-artifact@v4
@@ -95,5 +95,5 @@ jobs:
       - name: Make the release
         run: |
           python3 scripts/make_release.py --notes > notes.md
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --title "CPPN Maker ${TAG#v}" --notes-file notes.md
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --title "CPPN Studio ${TAG#v}" --notes-file notes.md
           gh release upload "$TAG" dist/* --clobber

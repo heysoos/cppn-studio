@@ -1,7 +1,7 @@
 """GLSL parity for Painterly, Outline, Drop shadow, Glow, Ripple, Polar and Repeat past their defaults."""
 
-from cppn_maker.document.model import Transform
-from cppn_maker.effects.base import Space
+from cppn_studio.document.model import Transform
+from cppn_studio.effects.base import Space
 
 from test_effects import space_for
 from test_effects_glsl import _check, ctx  # noqa: F401  (the fixture)

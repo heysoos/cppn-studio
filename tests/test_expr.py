@@ -5,9 +5,9 @@ from pathlib import Path
 import pytest
 import torch
 
-from cppn_maker.document.serialize import doc_from_json, doc_to_json
-from cppn_maker.factory import random_document
-from cppn_maker.net import expr
+from cppn_studio.document.serialize import doc_from_json, doc_to_json
+from cppn_studio.factory import random_document
+from cppn_studio.net import expr
 
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "expr.json").read_text(encoding="utf-8"))
 

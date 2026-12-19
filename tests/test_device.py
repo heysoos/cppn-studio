@@ -1,6 +1,6 @@
 import torch
 
-from cppn_maker.device import DTYPE, get_device
+from cppn_studio.device import DTYPE, get_device
 
 
 def test_device_and_dtype():

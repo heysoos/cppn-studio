@@ -3,8 +3,8 @@
 import pytest
 import torch
 
-from cppn_maker.effects import registry
-from cppn_maker.effects.base import GROUPS, resolve
+from cppn_studio.effects import registry
+from cppn_studio.effects.base import GROUPS, resolve
 
 from test_effects import space_for
 

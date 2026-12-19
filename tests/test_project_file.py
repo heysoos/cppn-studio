@@ -7,13 +7,13 @@ import safetensors.torch
 import torch
 from PIL import Image
 
-from cppn_maker.composite.compositor import composite_region
-from cppn_maker.document.model import ImageInputSpec, Mask, Transform
-from cppn_maker.document.serialize import DocumentError, ProjectVersionError, doc_to_json
-from cppn_maker.factory import new_image_layer, random_document
-from cppn_maker.net.coords import canvas_region
-from cppn_maker.project.file import ProjectError, load_project, save_project
-from cppn_maker.render.layer import RenderContext
+from cppn_studio.composite.compositor import composite_region
+from cppn_studio.document.model import ImageInputSpec, Mask, Transform
+from cppn_studio.document.serialize import DocumentError, ProjectVersionError, doc_to_json
+from cppn_studio.factory import new_image_layer, random_document
+from cppn_studio.net.coords import canvas_region
+from cppn_studio.project.file import ProjectError, load_project, save_project
+from cppn_studio.render.layer import RenderContext
 
 
 def _asset(ctx, tmp_path, name, colour):

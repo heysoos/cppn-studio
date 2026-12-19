@@ -8,13 +8,13 @@ import pytest
 import torch
 from PIL import Image
 
-from cppn_maker.app.session import CommandError, Session
-from cppn_maker.composite.compositor import composite_region
-from cppn_maker.document.model import Canvas
-from cppn_maker.net.coords import canvas_region, region_grid
-from cppn_maker.train import losses as L
-from cppn_maker.train import sampling as S
-from cppn_maker.train import trainer as trainer_module
+from cppn_studio.app.session import CommandError, Session
+from cppn_studio.composite.compositor import composite_region
+from cppn_studio.document.model import Canvas
+from cppn_studio.net.coords import canvas_region, region_grid
+from cppn_studio.train import losses as L
+from cppn_studio.train import sampling as S
+from cppn_studio.train import trainer as trainer_module
 
 CANVAS = Canvas(300, 200)
 

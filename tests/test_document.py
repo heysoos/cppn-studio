@@ -1,6 +1,6 @@
 import pytest
 
-from cppn_maker.document.model import (
+from cppn_studio.document.model import (
     BLEND_MODE_NAMES,
     Canvas,
     CPPNLayer,
@@ -13,7 +13,7 @@ from cppn_maker.document.model import (
     Transform,
     new_id,
 )
-from cppn_maker.document.serialize import (
+from cppn_studio.document.serialize import (
     DocumentError,
     ProjectVersionError,
     doc_from_json,

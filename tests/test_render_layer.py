@@ -3,12 +3,12 @@ import pytest
 import torch
 from PIL import Image
 
-from cppn_maker.document.model import Canvas, ImageInputSpec, Mask, NetworkSpec, Transform
-from cppn_maker.document.serialize import validate
-from cppn_maker.factory import new_cppn_layer, new_image_layer, random_document
-from cppn_maker.net.coords import Region, canvas_region, iter_tiles, subregion
-from cppn_maker.net.cppn import CPPNNet, seeded_z
-from cppn_maker.render.layer import (
+from cppn_studio.document.model import Canvas, ImageInputSpec, Mask, NetworkSpec, Transform
+from cppn_studio.document.serialize import validate
+from cppn_studio.factory import new_cppn_layer, new_image_layer, random_document
+from cppn_studio.net.coords import Region, canvas_region, iter_tiles, subregion
+from cppn_studio.net.cppn import CPPNNet, seeded_z
+from cppn_studio.render.layer import (
     RenderCancelled,
     build_inputs,
     render_layer,
@@ -121,7 +121,7 @@ def test_output_modes(ctx):
 
 def test_hsv_primary_colours():
     spec = NetworkSpec(output="hsv")
-    from cppn_maker.render.colour_space import HUE_SCALE
+    from cppn_studio.render.colour_space import HUE_SCALE
 
     turns = torch.tensor([0.0, 1 / 3, 2 / 3, 0.5, 1 + 1 / 3])  # the network's hue is in its own units: HUE_SCALE turns each
     raw = torch.stack([turns / HUE_SCALE, torch.tensor([1.0, 1.0, 1.0, 0.0, 1.0]), torch.tensor([1.0, 1.0, 1.0, 0.7, 1.0])], dim=1)

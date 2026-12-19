@@ -7,13 +7,13 @@ import pytest
 import torch
 from PIL import Image
 
-from cppn_maker.composite.compositor import composite_region, flatten, layer_rgba, padded, parse_hex
-from cppn_maker.document.model import Canvas, Document, Effect, Mask, Transform
-from cppn_maker.effects import registry
-from cppn_maker.effects.base import EffectSpec
-from cppn_maker.factory import new_cppn_layer, new_image_layer, random_document
-from cppn_maker.net.coords import Region, canvas_region, iter_tiles
-from cppn_maker.render.layer import RenderCancelled, render_layer
+from cppn_studio.composite.compositor import composite_region, flatten, layer_rgba, padded, parse_hex
+from cppn_studio.document.model import Canvas, Document, Effect, Mask, Transform
+from cppn_studio.effects import registry
+from cppn_studio.effects.base import EffectSpec
+from cppn_studio.factory import new_cppn_layer, new_image_layer, random_document
+from cppn_studio.net.coords import Region, canvas_region, iter_tiles
+from cppn_studio.render.layer import RenderCancelled, render_layer
 
 CANVAS = Canvas(40, 40)
 REGION = canvas_region(CANVAS)
@@ -197,7 +197,7 @@ def test_padded_measures_reach_against_the_short_side():
 
 
 def test_effects_on_a_portrait_canvas_use_its_short_side(ctx, tmp_path, monkeypatch):
-    import cppn_maker.composite.compositor as compositor_module
+    import cppn_studio.composite.compositor as compositor_module
 
     layer = _half(ctx, tmp_path)
     layer.effects = [Effect(id="b", kind="blur")]
@@ -287,8 +287,8 @@ def test_unbounded_cache_lives_on_the_cpu(ctx, tmp_path, monkeypatch):
 
 
 def test_training_unpremultiply_has_a_bounded_gradient_near_zero_alpha(monkeypatch):
-    import cppn_maker.composite.compositor as compositor_module
-    from cppn_maker.effects.base import Space
+    import cppn_studio.composite.compositor as compositor_module
+    from cppn_studio.effects.base import Space
 
     leaf = torch.tensor([[[1e-7, 2e-7, 0.0, 1e-6], [0.2, 0.1, 0.05, 0.5]]], requires_grad=True)  # premultiplied
     monkeypatch.setattr(compositor_module, "apply_stack", lambda rgba, fx, space, training=False: leaf * 1.0)

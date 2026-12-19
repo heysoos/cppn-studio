@@ -6,10 +6,10 @@ import types
 import pytest
 import torch
 
-from cppn_maker.app.session import Session
-from cppn_maker.effects import registry
-from cppn_maker.effects.base import EffectSpec
-from cppn_maker.train import trainer as T
+from cppn_studio.app.session import Session
+from cppn_studio.effects import registry
+from cppn_studio.effects.base import EffectSpec
+from cppn_studio.train import trainer as T
 
 
 def _session(tmp_path, effects=(), **props):
@@ -104,7 +104,7 @@ def test_skip_left_out(tmp_path, monkeypatch):
     monkeypatch.setitem(registry.effects(), "stub_skip", mod)  # removed again when the test ends
     seen = _spy(monkeypatch)
     s, layer = _session(tmp_path, [], sampling="scatter", points=500)
-    from cppn_maker.document.model import Effect
+    from cppn_studio.document.model import Effect
 
     s.doc.layers[0].effects.append(Effect(id="fx-stub", kind="stub_skip", params={}))
     assert not T.through(s.doc.layers[0])
@@ -147,7 +147,7 @@ def test_the_grid_notice_is_an_event_and_the_run_is_not_stopped(tmp_path):
 def test_mcp_train_with_blur_on_scatter_reports_no_stop(device, tmp_path):
     import json
 
-    from cppn_maker.mcp.studio import Studio
+    from cppn_studio.mcp.studio import Studio
 
     st = Studio(device, tmp_path / "work", presets_home=tmp_path / "home", seed=4)
     st.call("new_project", {"width": 64, "height": 64})
@@ -186,7 +186,7 @@ def test_area_sampling_with_mirror_matches_the_canvas(tmp_path, monkeypatch):
     import numpy as np
     from PIL import Image
 
-    from cppn_maker.composite.compositor import layer_rgba
+    from cppn_studio.composite.compositor import layer_rgba
 
     s, layer = _session(tmp_path, [("mirror", {})])
     a = np.zeros((64, 64, 4), np.uint8)

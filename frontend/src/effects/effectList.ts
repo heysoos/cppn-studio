@@ -8,6 +8,7 @@ import { isTextEntry, type Focused } from "../input/keys";
 /** + Effect's tiles until the user pins others. Kinds this engine does not have are left out. */
 export const DEFAULT_PINS = ["tone_curve", "hue_saturation", "invert", "blur", "sharpen", "threshold", "outline", "drop_shadow", "glow", "mirror"] as const;
 
+// Named before the app became CPPN Studio; kept so saved choices carry over.
 const KEY = "cppn-maker.effect-pins";
 
 /** The kinds + Effect shows: the saved list (or the defaults when nothing is saved), those the catalogue has. */

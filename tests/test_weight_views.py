@@ -10,8 +10,8 @@ import pytest
 import torch
 from PIL import Image
 
-from cppn_maker.app.session import CommandError, Session
-from cppn_maker.net.cppn import build_network
+from cppn_studio.app.session import CommandError, Session
+from cppn_studio.net.cppn import build_network
 
 
 def _matrices(layers):
@@ -232,8 +232,8 @@ def test_the_push_is_minus_the_averaged_gradient(session):
 def test_grads_over_http_and_watching_over_the_socket(device, tmp_path):
     from fastapi.testclient import TestClient
 
-    from cppn_maker.app.server import create_app
-    from cppn_maker.app.worker import FAST
+    from cppn_studio.app.server import create_app
+    from cppn_studio.app.worker import FAST
 
     s = Session(device, tmp_path / "work", tmp_path / "home", seed=4)
     lid = _lid(s)
@@ -326,7 +326,7 @@ def test_the_gradient_trace_is_of_the_push(session):
 
 
 def test_a_long_trace_is_thinned(session, monkeypatch):
-    from cppn_maker.train import trainer as trainer_module
+    from cppn_studio.train import trainer as trainer_module
 
     monkeypatch.setattr(trainer_module, "TRACE_POINTS", 8)
     lid = _trainable(session)

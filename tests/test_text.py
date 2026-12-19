@@ -10,17 +10,17 @@ import pytest
 import torch
 import torch.nn.functional as F
 
-from cppn_maker.app.session import CommandError, Session, render_key
-from cppn_maker.document.model import Canvas, Document, ImageLayer, TextLayer, Transform
-from cppn_maker.document.serialize import DocumentError, doc_from_json, doc_to_json, validate
-from cppn_maker.factory import new_text_layer
-from cppn_maker.net.coords import canvas_region
-from cppn_maker.render.layer import render_layer
-from cppn_maker.text import fonts as fonts_mod
-from cppn_maker.text.fonts import FontIndex, set_default_index
-from cppn_maker.text.layout import layout
-from cppn_maker.text.metrics import font_metrics, kern
-from cppn_maker.text.ops import text_name
+from cppn_studio.app.session import CommandError, Session, render_key
+from cppn_studio.document.model import Canvas, Document, ImageLayer, TextLayer, Transform
+from cppn_studio.document.serialize import DocumentError, doc_from_json, doc_to_json, validate
+from cppn_studio.factory import new_text_layer
+from cppn_studio.net.coords import canvas_region
+from cppn_studio.render.layer import render_layer
+from cppn_studio.text import fonts as fonts_mod
+from cppn_studio.text.fonts import FontIndex, set_default_index
+from cppn_studio.text.layout import layout
+from cppn_studio.text.metrics import font_metrics, kern
+from cppn_studio.text.ops import text_name
 
 SYSTEM = Path(r"C:\Windows\Fonts")
 FILES = ("arial.ttf", "arialbd.ttf", "ariali.ttf", "times.ttf")
@@ -394,7 +394,7 @@ def test_a_bigger_canvas_keeps_type_its_size_in_pixels(session):
 def test_fonts_are_served_for_the_ui(device, tmp_path, index):
     from fastapi.testclient import TestClient
 
-    from cppn_maker.app.server import create_app
+    from cppn_studio.app.server import create_app
 
     app = create_app(Session(device, tmp_path / "work", tmp_path / "home", seed=1), None, mads_per_sec=1e15)
     with TestClient(app, base_url="http://127.0.0.1", headers={"host": "127.0.0.1"}) as client:
@@ -412,7 +412,7 @@ def test_fonts_are_served_for_the_ui(device, tmp_path, index):
 
 
 def test_an_agent_can_find_fonts_and_make_text(device, tmp_path):
-    from cppn_maker.mcp.studio import Studio
+    from cppn_studio.mcp.studio import Studio
 
     studio = Studio(device, tmp_path / "work", seed=4)
     studio.call("new_project", {"width": 200, "height": 100})

@@ -1,6 +1,6 @@
 """Make Windows show the app on the taskbar as itself.
 
-Without this, Windows files the window under the launcher (`cppn-maker-app.exe`, which carries
+Without this, Windows files the window under the launcher (`cppn-studio-app.exe`, which carries
 Python's icon), so the taskbar button and any pin show Python. An app ID of its own gives the
 window its own taskbar button with the window's icon; the relaunch properties tell Windows what to
 start, and with which icon and name, when that button is pinned."""
@@ -11,7 +11,7 @@ import ctypes
 from ctypes import wintypes
 from pathlib import Path
 
-APP_ID = "Heysoos.CPPNMaker"
+APP_ID = "Heysoos.CPPNStudio"
 
 _VT_LPWSTR = 31
 

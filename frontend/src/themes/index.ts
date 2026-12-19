@@ -8,6 +8,7 @@ export const THEMES = [
   { id: "lightbox", label: "Lightbox" },
 ] as const;
 
+// Named before the app became CPPN Studio; kept so saved choices carry over.
 const KEY = "cppn-maker.theme";
 
 export function savedTheme(): string {

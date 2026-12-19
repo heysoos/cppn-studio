@@ -7,10 +7,10 @@ from pathlib import Path
 import pytest
 import torch
 
-from cppn_maker.document.model import Canvas, Document, Effect, ImageLayer, Transform, new_id
-from cppn_maker.document.serialize import doc_from_json, doc_to_json
-from cppn_maker.effects import registry
-from cppn_maker.effects.base import Space, check_params, resolve
+from cppn_studio.document.model import Canvas, Document, Effect, ImageLayer, Transform, new_id
+from cppn_studio.document.serialize import doc_from_json, doc_to_json
+from cppn_studio.effects import registry
+from cppn_studio.effects.base import Space, check_params, resolve
 
 from test_effects import ref_image, space_for
 

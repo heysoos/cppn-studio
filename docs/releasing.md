@@ -8,7 +8,7 @@ adding a section. `tests/test_version.py` and `tests/test_release.py` catch the 
 Minor for new features, patch for fixes only. The splash, status bar, `--version` and the MCP
 server all read `__version__`; nothing else holds the number.
 
-- [ ] `src/cppn_maker/__init__.py` `__version__` ✓
+- [ ] `src/cppn_studio/__init__.py` `__version__` ✓
 - [ ] `frontend/package.json` and `frontend/package-lock.json` (two places) ✓
 - [ ] `CHANGELOG.md`: a `## X.Y.Z` section ✓ (it becomes the GitHub release notes)
 
@@ -34,6 +34,6 @@ user can now do, not how. Lead with whether old projects still open.
 - [ ] Commit, then tag `vX.Y.Z` (the release workflow refuses a tag that isn't `__version__`)
 - [ ] Push `app` to `origin/app` and `origin/main`, then the tag; only when the user says so
 - [ ] The release workflow builds the package, installs and tries it, then publishes it to PyPI
-  and makes the GitHub release. Check https://pypi.org/project/cppn-maker/ has the version and
+  and makes the GitHub release. Check https://pypi.org/project/cppn-studio/ has the version and
   the release page has the notes. To try a release first: Actions -> release -> Run workflow
   publishes to TestPyPI

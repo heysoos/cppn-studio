@@ -10,9 +10,9 @@ from pathlib import Path
 import pytest
 import torch
 
-from cppn_maker.app.session import Session
-from cppn_maker.composite.adjust import check_curves, curve_lut, tone
-from cppn_maker.document.serialize import doc_from_json, doc_to_json
+from cppn_studio.app.session import Session
+from cppn_studio.composite.adjust import check_curves, curve_lut, tone
+from cppn_studio.document.serialize import doc_from_json, doc_to_json
 
 FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "curves.json").read_text())
 

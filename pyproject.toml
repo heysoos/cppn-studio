@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "cppn-maker"
+name = "cppn-studio"
 dynamic = ["version"]
 description = "Layered CPPN art: generate, train, composite and export at any resolution."
 readme = "README.md"
@@ -41,11 +41,11 @@ Issues = "https://github.com/heysoos/cppn-maker/issues"
 Changelog = "https://github.com/heysoos/cppn-maker/blob/main/CHANGELOG.md"
 
 [project.scripts]
-cppn-maker = "cppn_maker.cli:main"
+cppn-studio = "cppn_studio.cli:main"
 
-# Windowless launcher: what the desktop shortcut runs (`cppn-maker shortcut`).
+# Windowless launcher: what the desktop shortcut runs (`cppn-studio shortcut`).
 [project.gui-scripts]
-cppn-maker-app = "cppn_maker.app.main:main_gui"
+cppn-studio-app = "cppn_studio.app.main:main_gui"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "httpx>=0.27", "moderngl>=5.10"]
@@ -61,17 +61,17 @@ url = "https://download.pytorch.org/whl/cu129"
 explicit = true
 
 [tool.hatch.version]
-path = "src/cppn_maker/__init__.py"
+path = "src/cppn_studio/__init__.py"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/cppn_maker"]
+packages = ["src/cppn_studio"]
 # the built UI is git-ignored (npm run build makes it), so name it to ship it; no source maps
-artifacts = ["src/cppn_maker/app/static/**", "!*.map"]
+artifacts = ["src/cppn_studio/app/static/**", "!*.map"]
 exclude = ["**/*.map", "**/__pycache__"]
 
 [tool.hatch.build.targets.sdist]
 exclude = ["/frontend/node_modules", "/out", "/saves", "/target_images", "/.claude", "/dev", "**/*.map"]
-artifacts = ["src/cppn_maker/app/static/**", "!*.map"]
+artifacts = ["src/cppn_studio/app/static/**", "!*.map"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

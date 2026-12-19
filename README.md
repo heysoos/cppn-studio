@@ -1,11 +1,11 @@
 <p align="center"><img src="https://raw.githubusercontent.com/heysoos/cppn-maker/main/docs/images/logo.png" width="96" alt=""></p>
-<h1 align="center">CPPN Maker</h1>
+<h1 align="center">CPPN Studio</h1>
 <p align="center">Layered generative art from small neural networks, at any resolution.</p>
 
-![The CPPN Maker window](https://raw.githubusercontent.com/heysoos/cppn-maker/main/docs/images/app.png)
+![The CPPN Studio window](https://raw.githubusercontent.com/heysoos/cppn-maker/main/docs/images/app.png)
 
 A CPPN is a small network that turns a position into a colour, so its picture has no fixed size:
-the same layer renders as a thumbnail or a 36-inch print. CPPN Maker stacks these networks as
+the same layer renders as a thumbnail or a 36-inch print. CPPN Studio stacks these networks as
 layers with blend modes, masks and paint, trains them toward images, and exports 16-bit TIFF.
 
 ## Install
@@ -13,19 +13,19 @@ layers with blend modes, masks and paint, trains them toward images, and exports
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then in a new terminal:
 
 ```bash
-uv tool install cppn-maker --torch-backend auto
-cppn-maker app
+uv tool install cppn-studio --torch-backend auto
+cppn-studio app
 ```
 
 uv fetches Python and the PyTorch that suits your computer (NVIDIA or CPU). Update with
-`uv tool upgrade cppn-maker`. On Windows, `cppn-maker shortcut` adds it to the Desktop and Start
+`uv tool upgrade cppn-studio`. On Windows, `cppn-studio shortcut` adds it to the Desktop and Start
 menu. GPUs, Linux and building from source: [install notes](https://github.com/heysoos/cppn-maker/blob/main/docs/install.md).
 
 ## Use
 
 ```bash
-cppn-maker app                # add a .cppn path to open a project
-cppn-maker app --browser      # in your web browser instead of a window
+cppn-studio app                # add a .cppn path to open a project
+cppn-studio app --browser      # in your web browser instead of a window
 ```
 
 - **Layers**: CPPN, image, paint and text layers (brush, marquee, fill with a colour or gradient) with blend modes, opacity, masks and clipping.
@@ -39,17 +39,17 @@ Controls and shortcuts are in the [guide](https://github.com/heysoos/cppn-maker/
 ### Command line
 
 ```bash
-cppn-maker new print.cppn --width 7200 --height 10800 --layers 3 --seed 11
-cppn-maker info print.cppn
-cppn-maker export print.cppn print.tif --supersample 2
-cppn-maker export print.cppn small.png --width 1200 --format png8
+cppn-studio new print.cppn --width 7200 --height 10800 --layers 3 --seed 11
+cppn-studio info print.cppn
+cppn-studio export print.cppn print.tif --supersample 2
+cppn-studio export print.cppn small.png --width 1200 --format png8
 ```
 
-`cppn-maker <command> --help` lists every option.
+`cppn-studio <command> --help` lists every option.
 
 ### With Claude
 
-`cppn-maker mcp` serves the engine to Claude over the Model Context Protocol: it can open a
+`cppn-studio mcp` serves the engine to Claude over the Model Context Protocol: it can open a
 project, try variations, train, look at the results and save candidates. See the
 [MCP guide](https://github.com/heysoos/cppn-maker/blob/main/docs/mcp.md).
 

@@ -4,13 +4,13 @@ import json
 import subprocess
 import sys
 
-import cppn_maker.app.main as app_main
-from cppn_maker.app.splash import SPLASH_IMAGE, Splash, splash_html
+import cppn_studio.app.main as app_main
+from cppn_studio.app.splash import SPLASH_IMAGE, Splash, splash_html
 
 
 def test_the_launcher_module_loads_without_pytorch():
     """The splash can only appear quickly if the launcher imports nothing heavy before showing it."""
-    for module in ("cppn_maker.app.main", "cppn_maker.cli"):  # the shortcut's launcher, and `cppn-maker app`
+    for module in ("cppn_studio.app.main", "cppn_studio.cli"):  # the shortcut's launcher, and `cppn-studio app`
         code = f"import sys, {module}; print('torch' in sys.modules, 'uvicorn' in sys.modules)"
         out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.split()
         assert out == ["False", "False"], module
@@ -52,7 +52,7 @@ def test_a_closed_splash_does_not_stop_the_start():
 
 
 def test_engine_start_reports_each_stage(device, tmp_path, monkeypatch):
-    monkeypatch.setenv("CPPN_MAKER_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("CPPN_STUDIO_HOME", str(tmp_path / "home"))
     monkeypatch.setattr(app_main, "get_device", lambda: device, raising=False)
     seen = []
     engine = app_main.start_engine(report=seen.append, device=device)

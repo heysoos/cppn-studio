@@ -121,7 +121,7 @@ wheels = [
 ]
 
 [[package]]
-name = "cppn-maker"
+name = "cppn-studio"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },

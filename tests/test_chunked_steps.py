@@ -10,10 +10,10 @@ import pytest
 import torch
 from PIL import Image
 
-from cppn_maker.app.session import Session
-from cppn_maker.app.worker import BACKGROUND, FAST, RENDER, Worker
-from cppn_maker.document.model import NetworkSpec
-from cppn_maker.train import trainer as T
+from cppn_studio.app.session import Session
+from cppn_studio.app.worker import BACKGROUND, FAST, RENDER, Worker
+from cppn_studio.document.model import NetworkSpec
+from cppn_studio.train import trainer as T
 
 
 def _png(w=120, h=80):

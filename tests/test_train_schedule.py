@@ -5,11 +5,11 @@ import json
 import pytest
 import torch
 
-from cppn_maker.app.session import Session
-from cppn_maker.document.model import TrainSpec
-from cppn_maker.document.serialize import DocumentError, doc_from_json, doc_to_json, validate
-from cppn_maker.factory import random_document
-from cppn_maker.train.trainer import learning_rate, slow_parameters
+from cppn_studio.app.session import Session
+from cppn_studio.document.model import TrainSpec
+from cppn_studio.document.serialize import DocumentError, doc_from_json, doc_to_json, validate
+from cppn_studio.factory import random_document
+from cppn_studio.train.trainer import learning_rate, slow_parameters
 
 from test_training import _steps, _target_png
 

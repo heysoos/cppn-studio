@@ -5,10 +5,10 @@ import numpy as np
 import pytest
 import torch
 
-from cppn_maker.app.session import CommandError, Session
-from cppn_maker.composite.compositor import composite_region
-from cppn_maker.document.model import ImageLayer
-from cppn_maker.net.coords import canvas_region
+from cppn_studio.app.session import CommandError, Session
+from cppn_studio.composite.compositor import composite_region
+from cppn_studio.document.model import ImageLayer
+from cppn_studio.net.coords import canvas_region
 
 
 @pytest.fixture

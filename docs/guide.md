@@ -3,12 +3,12 @@
 ## Starting
 
 ```powershell
-uv run cppn-maker app [project.cppn]
+uv run cppn-studio app [project.cppn]
 ```
 
 `--browser` opens the UI in your web browser instead of a window. `--no-window --port 8765` only
 starts the engine, which answers this computer only. If the app cannot start, the reason is shown
-and written to `.cppn-maker/app.log` in your home folder. Unsaved work is autosaved every two minutes
+and written to `.cppn-studio/app.log` in your home folder. Unsaved work is autosaved every two minutes
 and offered back after a crash.
 
 ## Values

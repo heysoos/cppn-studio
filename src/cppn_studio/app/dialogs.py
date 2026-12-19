@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-PROJECT_TYPES = [("CPPN Maker project", "*.cppn")]
+PROJECT_TYPES = [("CPPN Studio project", "*.cppn")]
 EXPORT_TYPES = [("TIFF image", "*.tif"), ("PNG image", "*.png")]
 
 

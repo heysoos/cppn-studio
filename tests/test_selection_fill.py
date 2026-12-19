@@ -3,8 +3,8 @@
 import numpy as np
 import pytest
 
-from cppn_maker.app.session import CommandError, Session
-from cppn_maker.paint.selection import coverage, parse_selection
+from cppn_studio.app.session import CommandError, Session
+from cppn_studio.paint.selection import coverage, parse_selection
 
 
 @pytest.fixture

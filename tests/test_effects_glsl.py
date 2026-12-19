@@ -6,10 +6,10 @@ import numpy as np
 import pytest
 import torch
 
-from cppn_maker.document.model import Transform
-from cppn_maker.effects import registry
-from cppn_maker.effects.base import Space, resolve
-from cppn_maker.net.coords import Region
+from cppn_studio.document.model import Transform
+from cppn_studio.effects import registry
+from cppn_studio.effects.base import Space, resolve
+from cppn_studio.net.coords import Region
 
 from test_effects import KINDS, ref_image, space_for
 
@@ -102,7 +102,7 @@ def run_glsl(ctx, passes: list[str], rgba: np.ndarray, uniforms: dict) -> np.nda
 def curves_uniforms(name: str, curves: dict) -> dict:
     """A curves param as the UI sends it: a 257 x 2 lookup table (row 0 the r, g, b, a curves,
     row 1 the All curve in red) and the exposure, contrast and on/off of each channel."""
-    from cppn_maker.composite.adjust import LUT_SIZE, curve_lut
+    from cppn_studio.composite.adjust import LUT_SIZE, curve_lut
 
     lut = np.zeros((2, LUT_SIZE, 4), dtype="f4")
     lut[1, :, 0] = np.linspace(0, 1, LUT_SIZE)

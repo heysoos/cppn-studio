@@ -8,8 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from cppn_maker.app.server import create_app
-from cppn_maker.app.session import CommandError, Session
+from cppn_studio.app.server import create_app
+from cppn_studio.app.session import CommandError, Session
 
 
 def _left_third():
@@ -112,7 +112,7 @@ def test_a_layer_not_set_up_to_train_shows_the_default_grid(device, tmp_path):
 
 
 def test_the_trainer_gives_a_steps_points_in_document_coordinates(session):
-    from cppn_maker.train.trainer import Trainer
+    from cppn_studio.train.trainer import Trainer
 
     layer = session.doc.layers[0]
     layer = session.doc.layers[0]

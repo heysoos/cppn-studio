@@ -12,7 +12,7 @@ from .studio import TOOLS, Studio, StudioError
 
 PROTOCOL_VERSION = "2025-06-18"
 INSTRUCTIONS = (
-    "CPPN Maker: layered generative art from small neural networks. Open or start a project, read it with "
+    "CPPN Studio: layered generative art from small neural networks. Open or start a project, read it with "
     "get_document, change it with apply (engine commands) and apply_preset, and look at the result with render. "
     "try_variations compares alternatives on one sheet without changing anything. Nothing is written to disk "
     "until save_project or export."
@@ -33,7 +33,7 @@ class Server:
             result = {
                 "protocolVersion": asked if isinstance(asked, str) else PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "cppn-maker", "version": __version__},
+                "serverInfo": {"name": "cppn-studio", "version": __version__},
                 "instructions": INSTRUCTIONS,
             }
         elif method == "ping":
@@ -59,7 +59,7 @@ def serve(project: str | None = None) -> None:
     from ..render.bench import app_home
 
     out, sys.stdout = sys.stdout.buffer, sys.stderr
-    with tempfile.TemporaryDirectory(prefix="cppn-maker-mcp-", ignore_cleanup_errors=True) as work:
+    with tempfile.TemporaryDirectory(prefix="cppn-studio-mcp-", ignore_cleanup_errors=True) as work:
         studio = Studio(get_device(), Path(work), presets_home=app_home())
         if project:
             studio.session.open(Path(project))

@@ -1,8 +1,8 @@
 import pytest
 import torch
 
-from cppn_maker.document.model import CPPNLayer, ImageInputSpec, NetworkSpec, new_id
-from cppn_maker.net.cppn import (
+from cppn_studio.document.model import CPPNLayer, ImageInputSpec, NetworkSpec, new_id
+from cppn_studio.net.cppn import (
     NetRegistry,
     build_network,
     n_inputs,
@@ -10,7 +10,7 @@ from cppn_maker.net.cppn import (
     seeded_z,
     shape_signature,
 )
-from cppn_maker.net.presets import PRESETS
+from cppn_studio.net.presets import PRESETS
 
 SMALL = dict(widths=[32, 16, 8], z_dim=4)
 

@@ -3,8 +3,8 @@ import math
 import pytest
 import torch
 
-from cppn_maker.document.model import Canvas, Transform
-from cppn_maker.net.coords import (
+from cppn_studio.document.model import Canvas, Transform
+from cppn_studio.net.coords import (
     Region,
     canvas_region,
     iter_tiles,
@@ -82,7 +82,7 @@ def test_to_layer_space_keeps_grid_shape(device):
 
 
 def test_local_affine_matches_to_layer_space_and_composes():
-    from cppn_maker.net.coords import compose_affine, local_affine
+    from cppn_studio.net.coords import compose_affine, local_affine
 
     t = Transform(tx=1.0, ty=0.0, rotation=math.pi / 2, scale=2.0)
     a, b, c, d, e, f = local_affine(t)

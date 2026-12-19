@@ -6,12 +6,12 @@ from pathlib import Path
 import pytest
 import torch
 
-from cppn_maker.app.presets import PresetStore
-from cppn_maker.app.session import CommandError, Session
-from cppn_maker.document.model import NetworkSpec
-from cppn_maker.document.serialize import doc_from_json, doc_to_json
-from cppn_maker.net.cppn import CPPNNet, build_network, load_matching
-from cppn_maker.render.layer import build_inputs
+from cppn_studio.app.presets import PresetStore
+from cppn_studio.app.session import CommandError, Session
+from cppn_studio.document.model import NetworkSpec
+from cppn_studio.document.serialize import doc_from_json, doc_to_json
+from cppn_studio.net.cppn import CPPNNet, build_network, load_matching
+from cppn_studio.render.layer import build_inputs
 
 REFERENCE = json.loads((Path(__file__).parent / "fixtures" / "website_presets.json").read_text())
 

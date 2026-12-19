@@ -9,9 +9,9 @@ import torch
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from cppn_maker.app.server import create_app
-from cppn_maker.app.session import CommandError, Session
-from cppn_maker.train import losses as L
+from cppn_studio.app.server import create_app
+from cppn_studio.app.session import CommandError, Session
+from cppn_studio.train import losses as L
 
 
 def _png(arr):
@@ -94,7 +94,7 @@ def test_a_style_goal_charts_both_palettes(session, monkeypatch):
 
 
 def test_style_gaps_are_shares_from_same_to_far(session):
-    from cppn_maker.train.trainer import style_gaps
+    from cppn_studio.train.trainer import style_gaps
 
     g = torch.eye(4)
     assert style_gaps([g, g], [g, g * 3]) == [0.0, pytest.approx(4 / 13, abs=1e-4)]  # the loss, 16/36, as a share: 0 is the same texture, never 1

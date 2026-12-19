@@ -6,12 +6,12 @@ import math
 import pytest
 import torch
 
-from cppn_maker.document.model import NetworkSpec
+from cppn_studio.document.model import NetworkSpec
 import json
 
-from cppn_maker.document.serialize import DocumentError, doc_from_json, doc_to_json, validate
-from cppn_maker.net.cppn import FOURIER_MODES, SPAN, build_network, n_inputs, seeded_z, shape_signature
-from cppn_maker.train.trainer import slow_parameters
+from cppn_studio.document.serialize import DocumentError, doc_from_json, doc_to_json, validate
+from cppn_studio.net.cppn import FOURIER_MODES, SPAN, build_network, n_inputs, seeded_z, shape_signature
+from cppn_studio.train.trainer import slow_parameters
 
 NEW = [m for m in FOURIER_MODES if m != "classic"]
 
@@ -81,7 +81,7 @@ def test_the_waves_learn_with_the_slow_group():
 
 
 def test_an_unknown_mode_is_refused_and_a_known_one_round_trips():
-    from cppn_maker.document.model import Canvas, CPPNLayer, Document, new_id
+    from cppn_studio.document.model import Canvas, CPPNLayer, Document, new_id
 
     doc = Document(canvas=Canvas(100, 50), layers=[CPPNLayer(id=new_id(), name="c", net=_spec("octaves"), z=[0.0] * 4)])
     validate(doc)
@@ -96,7 +96,7 @@ def test_an_unknown_mode_is_refused_and_a_known_one_round_trips():
 
 # ---- coarse to fine: the finer waves fade in over the first steps (BARF) ----
 
-from cppn_maker.net.cppn import fourier_window  # noqa: E402
+from cppn_studio.net.cppn import fourier_window  # noqa: E402
 from test_train_schedule import session  # noqa: E402,F401  (the fixture)
 from test_training import _steps  # noqa: E402
 
@@ -139,7 +139,7 @@ def test_training_anneals_the_waves_and_ends_with_all_of_them(session):
 
 
 def test_annealing_must_be_a_whole_number_of_steps():
-    from cppn_maker.document.model import TrainSpec
+    from cppn_studio.document.model import TrainSpec
 
     doc = _anneal_doc(TrainSpec(fourier_anneal=-5))
     with pytest.raises(DocumentError, match="anneal"):
@@ -148,6 +148,6 @@ def test_annealing_must_be_a_whole_number_of_steps():
 
 
 def _anneal_doc(train):
-    from cppn_maker.document.model import Canvas, CPPNLayer, Document, new_id
+    from cppn_studio.document.model import Canvas, CPPNLayer, Document, new_id
 
     return Document(canvas=Canvas(100, 50), layers=[CPPNLayer(id=new_id(), name="c", net=_spec("gaussian"), z=[0.0] * 4, train=train)])

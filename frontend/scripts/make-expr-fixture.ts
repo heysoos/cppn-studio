@@ -1,5 +1,5 @@
 // Writes tests/fixtures/expr.json: values of sample expressions from the TypeScript evaluator,
-// which the engine's Python port (src/cppn_maker/net/expr.py) must reproduce.
+// which the engine's Python port (src/cppn_studio/net/expr.py) must reproduce.
 //   npx vite-node scripts/make-expr-fixture.ts
 import { writeFileSync } from "node:fs";
 import { compile } from "../src/expr/compile";

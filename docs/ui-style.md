@@ -1,6 +1,6 @@
 # UI style guide
 
-How settings look in CPPN Maker, so a new one looks like the ones already there. The controls live
+How settings look in CPPN Studio, so a new one looks like the ones already there. The controls live
 in `frontend/src/kit/`; the gallery shows them all (open the app with `?kit`, e.g.
 `http://localhost:8766/?kit`).
 

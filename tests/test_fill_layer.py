@@ -5,12 +5,12 @@ import math
 
 import pytest
 
-from cppn_maker.document.model import Canvas, Document
-from cppn_maker.document.serialize import DocumentError, doc_from_json, doc_to_json, referenced_assets, validate
-from cppn_maker.factory import new_fill_layer
-from cppn_maker.net.coords import canvas_region
-from cppn_maker.render.layer import render_layer
-from cppn_maker.render.progressive import render_progressive
+from cppn_studio.document.model import Canvas, Document
+from cppn_studio.document.serialize import DocumentError, doc_from_json, doc_to_json, referenced_assets, validate
+from cppn_studio.factory import new_fill_layer
+from cppn_studio.net.coords import canvas_region
+from cppn_studio.render.layer import render_layer
+from cppn_studio.render.progressive import render_progressive
 
 WIDE = Canvas(300, 200)
 SQUARE = Canvas(100, 100)

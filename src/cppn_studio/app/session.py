@@ -1778,7 +1778,7 @@ class Session(TextOps):
         try:
             if kind not in effect_registry.effects():
                 raise ImportError(kind)
-            module = importlib.import_module(f"cppn_maker.effects.{kind}.example")
+            module = importlib.import_module(f"cppn_studio.effects.{kind}.example")
         except ImportError as e:
             raise CommandError(f"there is no example for {kind!r}") from e
         commands = module.example(self.doc, above, lambda data, name: self.import_asset(data, name)["id"])

@@ -6,11 +6,11 @@ import random
 import pytest
 import torch
 
-from cppn_maker.app.session import Session
-from cppn_maker.effects import registry
-from cppn_maker.effects.base import Space
-from cppn_maker.net.coords import canvas_region, region_grid, to_layer_space
-from cppn_maker.train import trainer as T
+from cppn_studio.app.session import Session
+from cppn_studio.effects import registry
+from cppn_studio.effects.base import Space
+from cppn_studio.net.coords import canvas_region, region_grid, to_layer_space
+from cppn_studio.train import trainer as T
 
 
 def _session(tmp_path, effects=(), **props):
@@ -79,7 +79,7 @@ def test_coordinate_path_matches_the_pixel_path(tmp_path, monkeypatch, name):
 def test_warp_points_match_apply_on_a_grid():
     """warp() at the pixel centres reads exactly where apply() reads."""
     region = canvas_region(type("C", (), {"width_px": 40, "height_px": 30})(), 40, 30)
-    from cppn_maker.document.model import Effect, Transform
+    from cppn_studio.document.model import Effect, Transform
 
     space = Space(region, Transform(tx=0.1, ty=-0.2, rotation=0.3, scale=1.2), short=2.0)
     torch.manual_seed(1)
@@ -87,13 +87,13 @@ def test_warp_points_match_apply_on_a_grid():
     for kind, params in CASES.values():
         e = Effect(id="e", kind=kind, params=params)
         mod = registry.effects()[kind]
-        from cppn_maker.effects.base import resolve
+        from cppn_studio.effects.base import resolve
 
         px = mod.apply(img, resolve(mod.SPEC, params, space))
         xy = region_grid(region, "cpu")
         moved = registry.warp_points(xy, [e], space, region)
         # read the image at the moved document points, as apply would
-        from cppn_maker.effects.base import sample_at
+        from cppn_studio.effects.base import sample_at
 
         cols = (moved[..., 0] - region.x0) / ((region.x1 - region.x0) / region.width)
         rows = (moved[..., 1] - region.y0) / ((region.y1 - region.y0) / region.height)

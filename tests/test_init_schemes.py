@@ -8,10 +8,10 @@ import json
 import pytest
 import torch
 
-from cppn_maker.document.model import NetworkSpec
-from cppn_maker.document.serialize import DocumentError, doc_from_json, doc_to_json, validate
-from cppn_maker.factory import random_document
-from cppn_maker.net.cppn import INITS, build_network, shape_signature
+from cppn_studio.document.model import NetworkSpec
+from cppn_studio.document.serialize import DocumentError, doc_from_json, doc_to_json, validate
+from cppn_studio.factory import random_document
+from cppn_studio.net.cppn import INITS, build_network, shape_signature
 
 SCHEMES = [s for s in INITS if s != "classic"]
 

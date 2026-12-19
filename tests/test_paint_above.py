@@ -1,7 +1,7 @@
 """A brush stroke or fill on a live layer paints a new layer above it: the UI names that layer, so the
 layer and the stroke are one undo step."""
 
-from cppn_maker.app.session import Session
+from cppn_studio.app.session import Session
 
 
 def test_a_paint_layer_can_be_named_and_painted_in_one_step(device, tmp_path):

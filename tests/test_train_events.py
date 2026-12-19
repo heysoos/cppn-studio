@@ -4,8 +4,8 @@ import copy
 
 import pytest
 
-from cppn_maker.app.events import changes, describe
-from cppn_maker.app.session import Session
+from cppn_studio.app.events import changes, describe
+from cppn_studio.app.session import Session
 
 
 def _doc():

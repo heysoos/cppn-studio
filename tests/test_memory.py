@@ -8,10 +8,10 @@ import pytest
 import torch
 from PIL import Image
 
-from cppn_maker.app.server import create_app
-from cppn_maker.app.session import Session
-from cppn_maker.app.worker import Worker
-from cppn_maker.device import release
+from cppn_studio.app.server import create_app
+from cppn_studio.app.session import Session
+from cppn_studio.app.worker import Worker
+from cppn_studio.device import release
 
 
 def _png(w=150, h=100):
@@ -136,7 +136,7 @@ def test_training_carries_on_from_a_run_whose_memory_was_given_back(session):
 
 def test_releasing_gives_the_cards_memory_back(session, monkeypatch):
     released = []
-    monkeypatch.setattr("cppn_maker.app.session.release", lambda device: released.append(device))
+    monkeypatch.setattr("cppn_studio.app.session.release", lambda device: released.append(device))
     session.release_memory()
     assert released == [session.device]
 
@@ -149,6 +149,6 @@ def test_the_app_gives_memory_back_when_the_engine_goes_quiet(session, monkeypat
             made.append(kwargs)
             super().__init__(*args, **kwargs)
 
-    monkeypatch.setattr("cppn_maker.app.server.Worker", Spy)
+    monkeypatch.setattr("cppn_studio.app.server.Worker", Spy)
     create_app(session, None)
     assert made and made[0].get("on_idle") == session.release_memory

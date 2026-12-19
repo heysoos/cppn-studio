@@ -114,12 +114,12 @@ def load_project(path: Path, device, workdir: Path) -> tuple[Document, NetRegist
     try:
         archive = zipfile.ZipFile(path)
     except zipfile.BadZipFile as e:
-        raise ProjectError(f"{path.name} is not a CPPN Maker project file") from e
+        raise ProjectError(f"{path.name} is not a CPPN Studio project file") from e
 
     with archive as z:
         names = set(z.namelist())
         if "document.json" not in names:
-            raise ProjectError(f"{path.name} is not a CPPN Maker project file (no document.json)")
+            raise ProjectError(f"{path.name} is not a CPPN Studio project file (no document.json)")
         doc = doc_from_json(z.read("document.json").decode("utf-8"))
         validate(doc)
 

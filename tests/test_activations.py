@@ -5,9 +5,9 @@ import math
 import pytest
 import torch
 
-from cppn_maker.document.model import Canvas, CPPNLayer, Document, NetworkSpec, new_id
-from cppn_maker.document.serialize import LAYER_ACTIVATIONS, doc_from_json, doc_to_json, validate
-from cppn_maker.net.cppn import _ACTS, build_network
+from cppn_studio.document.model import Canvas, CPPNLayer, Document, NetworkSpec, new_id
+from cppn_studio.document.serialize import LAYER_ACTIVATIONS, doc_from_json, doc_to_json, validate
+from cppn_studio.net.cppn import _ACTS, build_network
 
 X = torch.linspace(-3, 3, 61)
 

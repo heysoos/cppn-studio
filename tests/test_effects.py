@@ -8,10 +8,10 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from cppn_maker.document.model import Transform
-from cppn_maker.effects import registry
-from cppn_maker.effects.base import Space, reach_of, resolve
-from cppn_maker.net.coords import Region
+from cppn_studio.document.model import Transform
+from cppn_studio.effects import registry
+from cppn_studio.effects.base import Space, reach_of, resolve
+from cppn_studio.net.coords import Region
 
 KINDS = sorted(registry.effects())
 FIXTURE = Path(__file__).parent / "fixtures" / "effect_space.json"
@@ -133,9 +133,9 @@ def test_space_fixture():
 
 
 def test_sizes_are_shares_of_the_short_side():
-    from cppn_maker.document.model import Canvas
-    from cppn_maker.effects.base import short_side
-    from cppn_maker.net.coords import canvas_region
+    from cppn_studio.document.model import Canvas
+    from cppn_studio.effects.base import short_side
+    from cppn_studio.net.coords import canvas_region
 
     for canvas in (Canvas(100, 200), Canvas(200, 100), Canvas(150, 150)):
         space = Space(canvas_region(canvas), Transform(), short_side(canvas))
@@ -164,7 +164,7 @@ def test_catalogue():
 
 
 def test_resolve_converts():
-    from cppn_maker.effects.base import EffectSpec, Param
+    from cppn_studio.effects.base import EffectSpec, Param
 
     spec = EffectSpec(
         "x", "X", "Tone", "Help.",

@@ -8,7 +8,8 @@ dist/
 *.part
 *.tmp
 .superpowers/
-/src/cppn_maker/app/static/
+/src/cppn_studio/app/static/
+/CPPN Studio.lnk
 /CPPN Maker.lnk
 /saves/
 /target_images/

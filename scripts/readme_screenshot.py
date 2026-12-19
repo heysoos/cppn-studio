@@ -33,7 +33,7 @@ STEPS = [f"{CLICK}('Metal Flower')", f"{CLICK}('Show weights')", f"{CLICK}('Effe
 
 
 def make_project(folder: Path) -> Path:
-    from cppn_maker.mcp.studio import Studio
+    from cppn_studio.mcp.studio import Studio
 
     st = Studio("cpu", folder / "work", seed=7)
     st.call("new_project", {"width": 3000, "height": 2000, "dpi": 300})
@@ -93,8 +93,8 @@ def main() -> None:
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         folder = Path(tmp)
         project = make_project(folder)
-        env = {**os.environ, "CUDA_VISIBLE_DEVICES": "-1", "CPPN_MAKER_HOME": str(folder / "home")}
-        app = subprocess.Popen([sys.executable, "-m", "cppn_maker.cli", "app", "--no-window", "--port", str(PORT), str(project)], env=env)
+        env = {**os.environ, "CUDA_VISIBLE_DEVICES": "-1", "CPPN_STUDIO_HOME": str(folder / "home")}
+        app = subprocess.Popen([sys.executable, "-m", "cppn_studio.cli", "app", "--no-window", "--port", str(PORT), str(project)], env=env)
         try:
             for _ in range(300):
                 try:

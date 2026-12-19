@@ -7,8 +7,8 @@ import numpy as np
 import pytest
 import torch
 
-from cppn_maker.app.session import CommandError, Session
-from cppn_maker.net.cppn import build_network
+from cppn_studio.app.session import CommandError, Session
+from cppn_studio.net.cppn import build_network
 
 
 @pytest.fixture

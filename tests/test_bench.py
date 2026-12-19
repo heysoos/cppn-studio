@@ -1,7 +1,7 @@
 import pytest
 
-from cppn_maker.document.model import ImageInputSpec, NetworkSpec
-from cppn_maker.render.bench import (
+from cppn_studio.document.model import ImageInputSpec, NetworkSpec
+from cppn_studio.render.bench import (
     BENCH_SHAPES,
     DEFAULT_MADS_PER_SEC,
     app_home,
@@ -68,7 +68,29 @@ def test_corrupt_calibration_is_ignored(tmp_path):
 
 
 def test_app_home_honours_env(monkeypatch, tmp_path):
-    monkeypatch.setenv("CPPN_MAKER_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("CPPN_STUDIO_HOME", str(tmp_path / "home"))
     assert app_home() == tmp_path / "home"
-    monkeypatch.delenv("CPPN_MAKER_HOME")
-    assert app_home().name == ".cppn-maker"
+
+
+def test_app_home_is_cppn_studio(monkeypatch, tmp_path):
+    monkeypatch.delenv("CPPN_STUDIO_HOME")
+    monkeypatch.delenv("CPPN_MAKER_HOME", raising=False)
+    monkeypatch.setattr("pathlib.Path.home", lambda: tmp_path)
+    assert app_home() == tmp_path / ".cppn-studio"
+
+
+def test_app_home_keeps_the_old_cppn_maker_folder(monkeypatch, tmp_path):
+    """Settings, presets and recovery copies from before the rename stay where they are."""
+    monkeypatch.delenv("CPPN_STUDIO_HOME")
+    monkeypatch.delenv("CPPN_MAKER_HOME", raising=False)
+    monkeypatch.setattr("pathlib.Path.home", lambda: tmp_path)
+    (tmp_path / ".cppn-maker").mkdir()
+    assert app_home() == tmp_path / ".cppn-maker"
+    (tmp_path / ".cppn-studio").mkdir()
+    assert app_home() == tmp_path / ".cppn-studio"
+
+
+def test_app_home_honours_the_old_env(monkeypatch, tmp_path):
+    monkeypatch.delenv("CPPN_STUDIO_HOME")
+    monkeypatch.setenv("CPPN_MAKER_HOME", str(tmp_path / "old"))
+    assert app_home() == tmp_path / "old"

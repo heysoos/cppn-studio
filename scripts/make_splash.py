@@ -1,4 +1,4 @@
-"""Draw the launch screen's background, src/cppn_maker/app/splash.jpg, from the first website preset.
+"""Draw the launch screen's background, src/cppn_studio/app/splash.jpg, from the first website preset.
 
 The picture is drawn once here and shipped, because the splash has to appear before PyTorch loads.
 
@@ -13,11 +13,11 @@ from pathlib import Path
 
 from PIL import Image
 
-from cppn_maker.app.presets import _website
-from cppn_maker.device import get_device
-from cppn_maker.mcp.studio import Studio
+from cppn_studio.app.presets import _website
+from cppn_studio.device import get_device
+from cppn_studio.mcp.studio import Studio
 
-OUT = Path(__file__).resolve().parent.parent / "src" / "cppn_maker" / "app" / "splash.jpg"
+OUT = Path(__file__).resolve().parent.parent / "src" / "cppn_studio" / "app" / "splash.jpg"
 WIDTH, HEIGHT = 960, 600  # twice the card (splash.SPLASH_SIZE), sharp on high-DPI screens
 
 

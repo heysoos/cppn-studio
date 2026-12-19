@@ -7,11 +7,11 @@ import torch
 import torch.nn.functional as F
 from PIL import Image
 
-import cppn_maker.export.export as export_module
-from cppn_maker.composite.compositor import composite_region, flatten
-from cppn_maker.document.model import Canvas, Document
-from cppn_maker.export.export import export_document, export_layers
-from cppn_maker.export.options import (
+import cppn_studio.export.export as export_module
+from cppn_studio.composite.compositor import composite_region, flatten
+from cppn_studio.document.model import Canvas, Document
+from cppn_studio.export.export import export_document, export_layers
+from cppn_studio.export.options import (
     PNG_LIMIT_BYTES,
     TIFF_LIMIT_BYTES,
     ExportCancelled,
@@ -21,9 +21,9 @@ from cppn_maker.export.options import (
     estimate_bytes,
     size_from_print,
 )
-from cppn_maker.export.writer import srgb_icc
-from cppn_maker.factory import new_image_layer, random_document
-from cppn_maker.net.coords import canvas_region
+from cppn_studio.export.writer import srgb_icc
+from cppn_studio.factory import new_image_layer, random_document
+from cppn_studio.net.coords import canvas_region
 
 
 def DOC():
@@ -228,7 +228,7 @@ def test_export_layers_as_png_and_skips_hidden_layers(ctx, tmp_path):
 
 
 def test_export_layers_bakes_the_mask_into_alpha(ctx, tmp_path):
-    from cppn_maker.document.model import Mask, Transform
+    from cppn_studio.document.model import Mask, Transform
 
     half = np.zeros((40, 60), np.uint8)
     half[:, 30:] = 255
@@ -252,7 +252,7 @@ def test_cancelled_layer_export_leaves_no_files(ctx, tmp_path):
 
 
 def _blurred_doc(ctx, tmp_path):
-    from cppn_maker.document.model import Effect
+    from cppn_studio.document.model import Effect
 
     px = np.zeros((4, 4, 4), np.uint8)
     px[:, :2] = (255, 0, 0, 255)
@@ -275,10 +275,10 @@ def test_tiles_match_whole(ctx, tmp_path):
 def test_unbounded_reach_rendered_once(ctx, tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    import cppn_maker.composite.compositor as compositor_module
-    from cppn_maker.document.model import Effect
-    from cppn_maker.effects import registry
-    from cppn_maker.effects.base import EffectSpec
+    import cppn_studio.composite.compositor as compositor_module
+    from cppn_studio.document.model import Effect
+    from cppn_studio.effects import registry
+    from cppn_studio.effects.base import EffectSpec
 
     spec = EffectSpec(kind="mirror", label="m", group="Distort", help="", params=(), training="exact", local=False, picture="split")
     stubs = {**registry.effects(), "mirror": SimpleNamespace(SPEC=spec, REACH="inf", apply=lambda rgba, p, soft=False: rgba.flip(1))}
@@ -301,9 +301,9 @@ def test_unbounded_reach_rendered_once(ctx, tmp_path, monkeypatch):
 def test_unbounded_reach_with_non_square_pixels(ctx, tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    from cppn_maker.document.model import Effect
-    from cppn_maker.effects import registry
-    from cppn_maker.effects.base import EffectSpec
+    from cppn_studio.document.model import Effect
+    from cppn_studio.effects import registry
+    from cppn_studio.effects.base import EffectSpec
 
     spec = EffectSpec(kind="mirror2", label="m", group="Distort", help="", params=(), training="exact", local=False, picture="split")
     stubs = {**registry.effects(), "mirror2": SimpleNamespace(SPEC=spec, REACH="inf", apply=lambda rgba, p, soft=False: rgba.flip(0, 1))}
@@ -321,8 +321,8 @@ def test_unbounded_reach_with_non_square_pixels(ctx, tmp_path, monkeypatch):
 
 def test_large_finite_reach_renders_the_canvas_once(ctx, tmp_path, monkeypatch):
     """A default Twirl reaches a whole short side, so each tile's padding takes in most of the canvas: one shared render."""
-    import cppn_maker.composite.compositor as compositor_module
-    from cppn_maker.document.model import Effect
+    import cppn_studio.composite.compositor as compositor_module
+    from cppn_studio.document.model import Effect
 
     doc = _blurred_doc(ctx, tmp_path)
     doc.canvas = Canvas(300, 200)
@@ -340,7 +340,7 @@ def test_large_finite_reach_renders_the_canvas_once(ctx, tmp_path, monkeypatch):
 
 
 def test_small_reach_tiles_stay_tile_sized(ctx, tmp_path, monkeypatch):
-    import cppn_maker.composite.compositor as compositor_module
+    import cppn_studio.composite.compositor as compositor_module
 
     doc = _blurred_doc(ctx, tmp_path)  # blur 0.05: padding of a few pixels, never the whole canvas
     doc.canvas = Canvas(400, 400)
@@ -352,8 +352,8 @@ def test_small_reach_tiles_stay_tile_sized(ctx, tmp_path, monkeypatch):
 
 
 def test_whole_canvas_effects_fall_back_to_the_cpu_when_out_of_memory(ctx, tmp_path, monkeypatch):
-    import cppn_maker.composite.compositor as compositor_module
-    from cppn_maker.document.model import Effect
+    import cppn_studio.composite.compositor as compositor_module
+    from cppn_studio.document.model import Effect
 
     doc = _blurred_doc(ctx, tmp_path)
     doc.layers[0].effects = [Effect(id="t", kind="twirl")]

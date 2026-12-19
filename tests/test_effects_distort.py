@@ -2,9 +2,9 @@ import math
 
 import torch
 
-from cppn_maker.document.model import Transform
-from cppn_maker.effects import registry
-from cppn_maker.effects.base import Space, resolve
+from cppn_studio.document.model import Transform
+from cppn_studio.effects import registry
+from cppn_studio.effects.base import Space, resolve
 
 from test_effects import ref_image, space_for
 

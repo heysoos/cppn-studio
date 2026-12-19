@@ -5,12 +5,12 @@ import pytest
 import torch
 from PIL import Image
 
-from cppn_maker.app.session import CommandError, Session
-from cppn_maker.document.model import ImageInputSpec
-from cppn_maker.document.serialize import doc_from_json, doc_to_json, referenced_assets
-from cppn_maker.net.coords import canvas_region, region_grid
-from cppn_maker.net.cppn import n_inputs
-from cppn_maker.render.layer import build_inputs
+from cppn_studio.app.session import CommandError, Session
+from cppn_studio.document.model import ImageInputSpec
+from cppn_studio.document.serialize import doc_from_json, doc_to_json, referenced_assets
+from cppn_studio.net.coords import canvas_region, region_grid
+from cppn_studio.net.cppn import n_inputs
+from cppn_studio.render.layer import build_inputs
 
 
 @pytest.fixture

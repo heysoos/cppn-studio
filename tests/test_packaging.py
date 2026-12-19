@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-STATIC = ROOT / "src" / "cppn_maker" / "app" / "static"
+STATIC = ROOT / "src" / "cppn_studio" / "app" / "static"
 
 
 @pytest.fixture(scope="module")
@@ -26,14 +26,14 @@ def wheel(tmp_path_factory):
 
 
 def test_the_wheel_carries_the_built_ui_without_source_maps(wheel):
-    assert "cppn_maker/app/static/index.html" in wheel
-    assert any(n.startswith("cppn_maker/app/static/assets/") and n.endswith(".js") for n in wheel)
+    assert "cppn_studio/app/static/index.html" in wheel
+    assert any(n.startswith("cppn_studio/app/static/assets/") and n.endswith(".js") for n in wheel)
     assert not any(n.endswith(".map") for n in wheel)
 
 
 def test_the_wheel_carries_the_apps_own_files(wheel):
-    for name in ("cppn_maker/app/cppn-maker.ico", "cppn_maker/app/splash.jpg", "cppn_maker/net/website_presets.json",
-                 "cppn_maker/effects/blur/effect.glsl", "cppn_maker/effects/blur/icon.svg"):
+    for name in ("cppn_studio/app/cppn-studio.ico", "cppn_studio/app/splash.jpg", "cppn_studio/net/website_presets.json",
+                 "cppn_studio/effects/blur/effect.glsl", "cppn_studio/effects/blur/icon.svg"):
         assert name in wheel
     assert any(n.endswith("/LICENSE") or n.endswith("licenses/LICENSE") for n in wheel)
 
