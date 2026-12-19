@@ -43,7 +43,7 @@ Changelog = "https://github.com/heysoos/cppn-maker/blob/main/CHANGELOG.md"
 [project.scripts]
 cppn-maker = "cppn_maker.cli:main"
 
-# Windowless launcher: what the desktop shortcut runs (scripts/make-shortcut.ps1).
+# Windowless launcher: what the desktop shortcut runs (`cppn-maker shortcut`).
 [project.gui-scripts]
 cppn-maker-app = "cppn_maker.app.main:main_gui"
 

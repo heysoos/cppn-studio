@@ -141,6 +141,13 @@ def _cmd_mcp(args) -> None:
     serve(args.project)
 
 
+def _cmd_shortcut(args) -> None:
+    from .app.shortcut import command
+
+    for link in command(args.desktop, args.start_menu):
+        print(f"made {link}")
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="cppn-maker", description="Layered CPPN art from the command line.")
     parser.add_argument("--version", action="version", version=f"cppn-maker {__version__}")
@@ -184,6 +191,11 @@ def _parser() -> argparse.ArgumentParser:
     mcp = sub.add_parser("mcp", help="serve the engine to an MCP client such as Claude, over stdio")
     mcp.add_argument("project", nargs="?", help="a .cppn project to open")
     mcp.set_defaults(func=_cmd_mcp)
+
+    shortcut = sub.add_parser("shortcut", help="add CPPN Maker to the Desktop and Start menu (Windows)")
+    shortcut.add_argument("--desktop", action="store_true", help="only on the Desktop")
+    shortcut.add_argument("--start-menu", action="store_true", help="only in the Start menu")
+    shortcut.set_defaults(func=_cmd_shortcut)
 
     bench = sub.add_parser("bench", help="measure render speed on this machine")
     bench.add_argument("--save", action="store_true", help="store the result for the app to use")
