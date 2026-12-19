@@ -214,12 +214,6 @@ export const CloseIcon = () => (
     <path d="M4 4l8 8M12 4l-8 8" />
   </Icon>
 );
-/** The previous or next one. */
-export const StepIcon = ({ back }: { back?: boolean }) => (
-  <Icon>
-    <path d={back ? "M10 3.500 5.500 8 10 12.500" : "M6 3.500 10.500 8 6 12.500"} />
-  </Icon>
-);
 
 /** Compare by style: a brush stroke across a swatch. */
 export const StyleIcon = () => (

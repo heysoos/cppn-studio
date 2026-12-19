@@ -93,10 +93,6 @@ class FontIndex:
                 self._faces = self._scan()
             return self._faces
 
-    @property
-    def scanned(self) -> bool:
-        return self._faces is not None
-
     def _scan(self) -> list[FontFace]:
         known = self._read_cache()
         seen: dict[str, dict] = {}

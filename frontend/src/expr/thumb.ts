@@ -57,10 +57,3 @@ export function paintThumb(canvas: HTMLCanvasElement, src: string, opts: ThumbOp
   g.putImageData(img, 0, 0);
 }
 
-/** A square canvas of `size` device pixels painted with the expression. */
-export function makeThumb(src: string, size: number, opts: ThumbOpts): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = size; c.height = size;
-  paintThumb(c, src, opts);
-  return c;
-}

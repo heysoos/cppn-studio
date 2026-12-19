@@ -896,9 +896,6 @@ class Session(TextOps):
             return None
         return trainer.grads(self.ctx.nets.get(layer))
 
-    def train_info(self) -> dict | None:
-        return self.trainer.info() if self.trainer is not None else None
-
     def undo(self) -> bool:
         self.train_stop()
         if not self._undo:
@@ -1898,9 +1895,6 @@ class Session(TextOps):
         earlier crash that the user has not answered yet is kept."""
         if self._recovery is None:
             self._discard_recovery()
-
-    def recovery_info(self) -> dict | None:
-        return self._recovery
 
     def recover(self, accept: bool) -> None:
         meta, self._recovery = self._recovery, None
