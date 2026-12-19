@@ -2,7 +2,7 @@
 // masks, order, effects and in-flight transforms are all resolved from what is cached.
 import { layerGroups } from "../targetView";
 import type { Affine, Doc, EffectSpec, Frame, Layer, Region } from "../protocol";
-import { canvasRect, fillsGaps, keepWhole, showWhole, type Cached, type View } from "../render/scheduler";
+import { canvasRect, fillsGaps, hidesBelow, keepWhole, showWhole, type Cached, type View } from "../render/scheduler";
 import { invert, layerLookup, localAffine, maskLookup, toMat3 } from "./affine";
 import { EffectFailed, EffectRunner, effectKey, planPasses } from "../effects/runner";
 import { shortSide } from "../effects/space";
@@ -228,6 +228,12 @@ export class Compositor {
     }
   }
 
+  /** The raster on show for a layer, rough or not. */
+  shown(id: string): Cached | undefined {
+    const raster = this.layers.get(id);
+    return raster && { key: raster.key, region: raster.region };
+  }
+
   cached(): { layers: Map<string, Cached>; masks: Map<string, Cached> } {
     const pick = (map: Map<string, Raster>) => new Map([...map].filter(([, r]) => r.final).map(([id, r]) => [id, { key: r.key, region: r.region }]));
     return { layers: pick(this.layers), masks: pick(this.masks) };
@@ -449,7 +455,10 @@ export class Compositor {
     this.window = view;
     this.short = shortSide(doc.canvas);
     gl.useProgram(this.layerProgram.program);
-    for (const { base, clipped } of layerGroups(doc.layers)) {
+    // nothing under the top layer that hides all below it (and is on hand) is drawn: it would not show
+    let from = 0;
+    if (!this.maskOnly) for (let i = doc.layers.length - 1; i > 0 && !from; i--) if (hidesBelow(doc.layers[i]) && this.layers.has(doc.layers[i].id)) from = i;
+    for (const { base, clipped } of layerGroups(doc.layers.slice(from))) {
       const baseRaster = this.rasterFor(base, doc, live);
       const draw = (layer: Layer, clip: WebGLTexture | null) => {
         const raster = this.rasterFor(layer, doc, live);

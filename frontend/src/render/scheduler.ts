@@ -1,7 +1,7 @@
 // Decides which layer rasters to ask the engine for. A raster is reused until its render key
 // changes or it no longer covers what is on screen at a useful resolution.
 import { shortSide } from "../effects/space";
-import type { Doc, Region } from "../protocol";
+import type { Doc, Layer, Region } from "../protocol";
 
 export type View = { cx: number; cy: number; zoom: number; width: number; height: number; dpr: number };
 export type Rect = { x0: number; y0: number; x1: number; y1: number };
@@ -141,6 +141,45 @@ export function showWhole(shown: Cached | undefined, whole: Cached | undefined, 
   return share < STAND_IN_BELOW;
 }
 
+/**
+ * Whether a layer hides everything under it wherever it is drawn: a network without an alpha
+ * output fills the whole plane opaquely, and here it is drawn exactly so (fully opaque, normal
+ * blend, no mask, not clipped, not a target, no effect that might change its alpha). Anything
+ * less, and the layers under it still show somewhere.
+ */
+export function hidesBelow(layer: Layer): boolean {
+  if (!layer.visible || layer.opacity < 1 || layer.blend !== "normal" || layer.mask || layer.clip || layer.target) return false;
+  if (layer.effects_on && layer.effects.some((e) => e.enabled)) return false;
+  return layer.kind === "cppn" && !layer.net.alpha;
+}
+
+/** The layers the canvas will show any of, top first: those under one that hides everything below are left out. */
+export function showing(layers: Layer[]): Layer[] {
+  const out: Layer[] = [];
+  for (let i = layers.length - 1; i >= 0; i--) {
+    const layer = layers[i];
+    if (!layer.visible) continue;
+    out.push(layer);
+    // a clipped layer above was drawn inside this one; a layer that hides all below ends the list
+    if (hidesBelow(layer)) break;
+  }
+  return out;
+}
+
+/**
+ * Whether a rough first pass of a layer should take the place of the picture on show: not when
+ * that picture is of the same layer as it is now, still holds everything on screen and is at least
+ * as sharp. Then the pass would only blur the screen until the sharp one comes.
+ */
+export function passServes(shown: Cached | undefined, key: string, incoming: Region, doc: Doc, view: View): boolean {
+  if (!shown || shown.key !== key) return true;
+  const vis = visibleCanvas(doc, view);
+  if (!vis || !contains(shown.region, vis)) return true;
+  const have = shown.region.width / (shown.region.x1 - shown.region.x0);
+  const offered = incoming.width / (incoming.x1 - incoming.x0);
+  return offered > have;
+}
+
 export type PlanInput = {
   doc: Doc;
   renderKeys: Record<string, string>;
@@ -150,14 +189,21 @@ export type PlanInput = {
   view: View;
   /** Each layer's effect reach (canvas units, its scale included); none means 0. */
   reach?: Record<string, number>;
+  /** What the canvas draws (solo and target view applied): layers it does not show, or shows
+   *  under one that hides everything below, are not asked for. Without it, every visible layer is. */
+  drawn?: Doc;
+  /** Asked for first (the selected layer); the rest go from the top down. */
+  first?: string | null;
 };
 
 /** Ids of the visible layers whose raster, or mask raster, needs to be rendered. */
 export function plan(input: PlanInput): { layers: string[]; masks: string[] } {
   const out = { layers: [] as string[], masks: [] as string[] };
   if (!wantedRegion(input.doc, input.view)) return out;
-  for (const layer of input.doc.layers) {
-    if (!layer.visible) continue;
+  const layers = input.drawn ? showing(input.drawn.layers) : [...input.doc.layers].reverse().filter((l) => l.visible);
+  const first = layers.findIndex((l) => l.id === input.first);
+  if (first > 0) layers.unshift(...layers.splice(first, 1));
+  for (const layer of layers) {
     const key = input.renderKeys[layer.id];
     if (key && !isFresh(input.layers.get(layer.id), key, input.doc, input.view, input.reach?.[layer.id] ?? 0)) out.layers.push(layer.id);
     const maskKey = input.maskKeys[layer.id];

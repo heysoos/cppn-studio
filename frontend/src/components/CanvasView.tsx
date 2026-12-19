@@ -7,7 +7,7 @@ import { Compositor, type Chrome } from "../gl/compositor";
 import { describe as describeTarget, isTextEntry } from "../input/keys";
 import { onFrame, onMessage, send } from "../net/socket";
 import type { Command, Doc, Frame, Layer, Region } from "../protocol";
-import { fitView, paddedRegion, plan, RequestLedger, wantedRegion, type View } from "../render/scheduler";
+import { fitView, paddedRegion, passServes, plan, RequestLedger, wantedRegion, type View } from "../render/scheduler";
 import { layerReach } from "../effects/space";
 import { PendingStrokes } from "../render/strokes";
 import { timings } from "../render/timing";
@@ -387,7 +387,10 @@ export function CanvasView() {
       ledger.keep(new Set(state.doc.layers.map((l) => l.id)));
       // a layer whose effects read around each pixel is rendered that much wider, so they show no seams
       const reach = Object.fromEntries(state.doc.layers.map((l) => [l.id, layerReach(l, state.effectCatalogue)]));
-      const needed = plan({ doc: soloDoc(state.doc, state.solo), renderKeys: state.renderKeys, maskKeys: state.maskKeys, view, reach, ...compositor.cached() });
+      // only what the canvas shows: nothing under a layer that hides all below it; the selected layer first
+      const maskOnly = state.maskView && state.doc.layers.some((l) => l.id === state.maskView);
+      const drawn = maskOnly ? undefined : isSoloing(state.doc, state.solo) ? soloDoc(state.doc, state.solo) : shownDoc(state.doc, state.targetView);
+      const needed = plan({ doc: soloDoc(state.doc, state.solo), drawn, first: state.selectedId, renderKeys: state.renderKeys, maskKeys: state.maskKeys, view, reach, ...compositor.cached() });
       const request = (id: string, kind: "layer" | "mask", key: string) => {
         const wanted = kind === "layer" ? paddedRegion(region, reach[id] ?? 0, state.doc!) : region;
         const req = ledger.want(`${kind}:${id}`, key, JSON.stringify(wanted));
@@ -405,6 +408,8 @@ export function CanvasView() {
       const doc = useApp.getState().doc;
       if (!doc || !settles("layer", frame)) return;
       if (holdFrame(frame)) return; // a text layer drawn in the page until the engine catches up
+      // a rough first pass does not blur a sharp picture of the same thing that still fills the screen
+      if (!frame.header.final && frame.header.region && !passServes(compositor.shown(frame.header.layer), frame.header.key ?? "", frame.header.region, doc, currentView())) return;
       timings.add({ what: "frame", layer: frame.header.layer, kind: "layer", n: frame.header.width * frame.header.height, note: frame.header.final ? "final" : "pass" });
       timings.time("upload", () => compositor.setLayerFrame(frame, doc), { layer: frame.header.layer, kind: "layer" });
       checkLanded();
