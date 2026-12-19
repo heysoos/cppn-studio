@@ -131,3 +131,8 @@ npm run check:theme
 ```
 
 The design is described in [docs/superpowers/specs](docs/superpowers/specs/2026-12-13-cppn-maker-design.md).
+
+## License
+
+Free to use, change and share, and what you make with it is yours to sell. Selling the app
+itself, or software built from it, is not allowed. MIT with the Commons Clause: see [LICENSE](LICENSE).
