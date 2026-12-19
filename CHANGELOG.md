@@ -1,5 +1,39 @@
 # Changes
 
+## 0.3.0
+
+CPPN Maker is now **CPPN Studio**. Projects from 0.2.2 open and look the same, and your settings,
+presets and recovery copies stay where they were.
+
+### Install
+
+- **Install from PyPI** with one command: install [uv](https://docs.astral.sh/uv/), then
+  `uv tool install cppn-studio --torch-backend auto`. It picks the right PyTorch for your graphics
+  card. Update later with `uv tool upgrade cppn-studio`.
+- **Shortcuts**: on Windows, the first launch puts CPPN Studio on the Desktop and in the Start
+  menu; `cppn-studio shortcut` makes them again.
+- New install notes cover GPUs, Linux, building from source and uninstalling.
+
+### Name
+
+- The command is `cppn-studio` (was `cppn-maker`), the Python package `cppn_studio`, and the
+  GitHub repository `heysoos/cppn-studio` (old links redirect).
+- New settings go in `~/.cppn-studio`; an existing `~/.cppn-maker` keeps being used, as does
+  `CPPN_MAKER_HOME`. Window layout, theme and pinned effects carry over.
+- With Claude: the MCP server is now `cppn-studio mcp`; re-add it under the new command.
+
+### App
+
+- **Autosave failures** now show a message (once until an autosave works again), not only a line
+  in app.log.
+- **Examples**: `examples/screenshot.cppn`, the project in the README's screenshot.
+- The Show switch (Artwork, Both, Targets) centres its icons and labels.
+
+### License
+
+- MIT with the Commons Clause: free to use, change and share; what you make with it is yours to
+  sell, the software itself is not.
+
 ## 0.2.2
 
 Projects from 0.2.1 open and look the same.

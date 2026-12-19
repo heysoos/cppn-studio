@@ -12,7 +12,7 @@ connect to an app window that is already open.
 Claude Code:
 
 ```powershell
-claude mcp add cppn-studio -- "C:\path\to\cppn-studio\.venv\Scripts\cppn-studio.exe" mcp
+claude mcp add cppn-studio -- cppn-studio mcp
 ```
 
 Claude Desktop, in `claude_desktop_config.json`:
@@ -21,15 +21,16 @@ Claude Desktop, in `claude_desktop_config.json`:
 {
   "mcpServers": {
     "cppn-studio": {
-      "command": "C:\\path\\to\\cppn-studio\\.venv\\Scripts\\cppn-studio.exe",
+      "command": "cppn-studio",
       "args": ["mcp"]
     }
   }
 }
 ```
 
-On macOS and Linux the program is `.venv/bin/cppn-studio` instead. Add a project path after
-`mcp` to open it at start.
+This works once the app is installed with `uv tool install` (see the README). From a source
+checkout, use the full path to `.venv\Scripts\cppn-studio.exe` (`.venv/bin/cppn-studio` on
+macOS and Linux). Add a project path after `mcp` to open it at start.
 
 ## Ask
 
