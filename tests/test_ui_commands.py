@@ -92,7 +92,7 @@ def _build(device, tmp_path):
     s.apply({"op": "set_mask", "id": masked, "mask": {"layer": a, "channel": "luma"}})
     p = s.apply({"op": "add_paint"})
     s.apply({"op": "fill", "id": p, "on": "layer", "colour": "#0000ff"})  # something for clear to empty
-    s.apply({"op": "set_rate", "id": a, "column": 0, "scale": 2.0})  # and for reset_rates to put back
+    s.apply({"op": "set_rate", "id": a, "column": 1, "scale": 2.0})  # and for reset_rates to put back
     t = s.apply({"op": "add_text", "props": {"text": "Hi"}})
     fx_layer = s.apply({"op": "add_cppn", "seed": 6})
     fx = s.apply({"op": "add_effect", "id": fx_layer, "kind": "blur", "params": {"radius": 0.01}})
