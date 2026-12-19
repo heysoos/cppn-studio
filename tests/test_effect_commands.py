@@ -311,48 +311,56 @@ from cppn_studio.composite.compositor import layer_rgba
 from cppn_studio.net.coords import canvas_region
 
 
+@pytest.fixture
+def small(session):
+    """The session on a small canvas, so baking and comparing pictures is cheap."""
+    session.apply({"op": "set_canvas", "props": {"width_px": 96, "height_px": 64}})
+    session.new_history()
+    return session
+
+
 def _look(s, layer):
     canvas = s.doc.canvas
     region = canvas_region(canvas, canvas.width_px, canvas.height_px)
     return layer_rgba(layer, canvas, region, s.ctx, bake_opacity=False)
 
 
-def test_apply_effects_bakes_a_blurred_layer(session):
-    session.apply({"op": "set_layer", "id": _layer(session).id, "props": {"adjust": {"contrast": 0.3}, "opacity": 0.5}})  # the old command: a Tone curve
-    _add(session, params={"radius": 0.03})
-    before = _look(session, _layer(session))
-    session.apply({"op": "apply_effects", "id": _layer(session).id})
-    layer = _layer(session)
+def test_apply_effects_bakes_a_blurred_layer(small):
+    small.apply({"op": "set_layer", "id": _layer(small).id, "props": {"adjust": {"contrast": 0.3}, "opacity": 0.5}})  # the old command: a Tone curve
+    _add(small, params={"radius": 0.03})
+    before = _look(small, _layer(small))
+    small.apply({"op": "apply_effects", "id": _layer(small).id})
+    layer = _layer(small)
     assert isinstance(layer, ImageLayer) and layer.paint
     assert layer.effects == []
     assert layer.opacity == 0.5
-    assert (_look(session, layer) - before).abs().max() <= 1 / 255 + 1e-6
-    assert session.state()["undo"]["undoLabel"] == "Apply effects"
+    assert (_look(small, layer) - before).abs().max() <= 1 / 255 + 1e-6
+    assert small.state()["undo"]["undoLabel"] == "Apply effects"
 
 
-def test_apply_effects_undo_restores_the_cppn_layer(session):
-    _add(session)
-    session.apply({"op": "apply_effects", "id": _layer(session).id})
-    assert session.undo()
-    layer = _layer(session)
+def test_apply_effects_undo_restores_the_cppn_layer(small):
+    _add(small)
+    small.apply({"op": "apply_effects", "id": _layer(small).id})
+    assert small.undo()
+    layer = _layer(small)
     assert isinstance(layer, CPPNLayer) and len(layer.effects) == 1
 
 
-def test_apply_effects_drops_disabled_effects_too(session):
-    on, off = _add(session), _add(session)
-    session.apply({"op": "set_effect", "id": _layer(session).id, "effect": off, "props": {"enabled": False}})
-    session.apply({"op": "apply_effects", "id": _layer(session).id})
-    assert _layer(session).effects == []
+def test_apply_effects_drops_disabled_effects_too(small):
+    on, off = _add(small), _add(small)
+    small.apply({"op": "set_effect", "id": _layer(small).id, "effect": off, "props": {"enabled": False}})
+    small.apply({"op": "apply_effects", "id": _layer(small).id})
+    assert _layer(small).effects == []
 
 
-def test_apply_effects_works_on_an_image_layer_with_effects(session):
-    _add(session)
-    session.apply({"op": "apply_effects", "id": _layer(session).id})
-    _add(session)
-    before = _look(session, _layer(session))
-    session.apply({"op": "apply_effects", "id": _layer(session).id})
-    assert _layer(session).effects == []
-    assert (_look(session, _layer(session)) - before).abs().max() <= 1 / 255 + 1e-6
+def test_apply_effects_works_on_an_image_layer_with_effects(small):
+    _add(small)
+    small.apply({"op": "apply_effects", "id": _layer(small).id})
+    _add(small)
+    before = _look(small, _layer(small))
+    small.apply({"op": "apply_effects", "id": _layer(small).id})
+    assert _layer(small).effects == []
+    assert (_look(small, _layer(small)) - before).abs().max() <= 1 / 255 + 1e-6
 
 
 @pytest.mark.parametrize("setup", ["none", "switched_off", "all_disabled"])
@@ -385,12 +393,12 @@ def test_rebase_params_maps_sizes_angles_and_points():
     assert rebase_params(odd, t) == odd
 
 
-def test_apply_effects_on_a_transformed_layer_looks_the_same(session):
-    session.apply({"op": "set_layer", "id": _layer(session).id, "props": {"transform": {"tx": 0.2, "rotation": 0.4, "scale": 1.5}}})
-    _add(session, kind="mirror", params={"centre": [0.3, 0.1], "angle": 0.5})
-    before = _look(session, _layer(session))
-    session.apply({"op": "apply_effects", "id": _layer(session).id})
-    assert (_look(session, _layer(session)) - before).abs().max() <= 1 / 255 + 1e-6
+def test_apply_effects_on_a_transformed_layer_looks_the_same(small):
+    small.apply({"op": "set_layer", "id": _layer(small).id, "props": {"transform": {"tx": 0.2, "rotation": 0.4, "scale": 1.5}}})
+    _add(small, kind="mirror", params={"centre": [0.3, 0.1], "angle": 0.5})
+    before = _look(small, _layer(small))
+    small.apply({"op": "apply_effects", "id": _layer(small).id})
+    assert (_look(small, _layer(small)) - before).abs().max() <= 1 / 255 + 1e-6
 
 
 # ------------------------------------------------------------------ param values
@@ -413,9 +421,11 @@ BAD_PARAMS = [
 
 @pytest.mark.parametrize("kind,params", BAD_PARAMS)
 def test_add_effect_rejects_bad_values(session, kind, params):
+    label = session.state()["undo"]["undoLabel"]
     with pytest.raises(CommandError, match=next(iter(params))):
         _add(session, kind=kind, params=params)
-    assert _layer(session).effects == [] and session.state()["undo"]["undoLabel"] is None or "Add" not in str(session.state()["undo"]["undoLabel"])
+    assert _layer(session).effects == []
+    assert session.state()["undo"]["undoLabel"] == label
 
 
 @pytest.mark.parametrize("kind,params", BAD_PARAMS)
@@ -426,7 +436,6 @@ def test_set_effect_rejects_bad_values_without_an_undo_step(session, kind, param
         session.apply({"op": "set_effect", "id": _layer(session).id, "effect": fx, "props": {"params": params}})
     assert _layer(session).effects[0].params == {}
     assert session.state()["undo"]["undoLabel"] == label
-    session.thumbnail(_layer(session).id) if hasattr(session, "thumbnail") else None
 
 
 @pytest.mark.parametrize("kind,params", BAD_PARAMS)
