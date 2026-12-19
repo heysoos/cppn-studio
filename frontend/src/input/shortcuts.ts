@@ -1,5 +1,6 @@
 // Keyboard shortcuts. Typing in a field never triggers one.
-import { copySelected, deleteSelected, duplicateSelected, newProject, nudgeSelected, openProject, pasteLayers, redo, saveProject, saveProjectAs, undo, useUi } from "../actions";
+import { clearInside, copySelected, cutSelected, deleteSelected, duplicateSelected, newProject, nudgeSelected, openProject, redo, saveProject, saveProjectAs, undo, useUi } from "../actions";
+import { pasteSoon } from "./clipboard";
 import { brushTarget } from "../layers/kinds";
 import { brushKey, type Brush } from "../state/brush";
 import { invertSelection, moveSelection } from "../state/selection";
@@ -20,15 +21,6 @@ function onMask(state: AppState): boolean {
   return !!layer && brushTarget(layer, state.brush.on) === "mask";
 }
 
-/** Delete with a selection: empty it on the selected layer, its pixels or its mask as the brush is set. */
-function clearSelection(state: AppState): void {
-  const layer = selectedLayer(state);
-  if (!layer || !state.selection) return;
-  const target = brushTarget(layer, state.brush.on);
-  if (target === "locked") state.notify(`${layer.name} is a live layer: Rasterize it to clear part of it.`, "info");
-  else state.sendCmd({ op: "clear", id: layer.id, on: target, selection: state.selection });
-}
-
 export function onShortcut(event: KeyboardEvent): void {
   const ui = useUi.getState();
   const state = useApp.getState();
@@ -37,6 +29,7 @@ export function onShortcut(event: KeyboardEvent): void {
   const mod = event.ctrlKey || event.metaKey;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   let handled = true;
+  let native = false; // copy, cut and paste let the browser's clipboard event follow (input/clipboard.ts)
   let change: Partial<Brush> | null = null;
 
   if (mod && key === "z") (event.shiftKey ? redo : undo)();
@@ -58,10 +51,18 @@ export function onShortcut(event: KeyboardEvent): void {
   else if (!mod && key === "Escape" && state.eyedropper) state.setEyedropper(null);
   else if (!mod && key === "Escape" && state.selection) state.setSelection(null);
   else if (!mod && key === "Escape" && state.solo.length) state.setSolo([]);
-  else if (mod && key === "c") copySelected();
-  else if (mod && key === "v") pasteLayers();
+  else if (mod && key === "c") {
+    copySelected(event.shiftKey);
+    native = true;
+  } else if (mod && key === "x") {
+    cutSelected();
+    native = true;
+  } else if (mod && key === "v") {
+    pasteSoon();
+    native = true;
+  }
   else if (mod && key === "0") state.requestFit();
-  else if (!mod && (key === "Delete" || key === "Backspace") && state.selection) clearSelection(state);
+  else if (!mod && (key === "Delete" || key === "Backspace") && state.selection) clearInside(state);
   else if (!mod && (key === "Delete" || key === "Backspace")) deleteSelected();
   else if (!mod && TOOLS[key]) state.setTool(TOOLS[key]);
   else if (!mod && state.tool === "fill" && key === "x") state.setBrush(onMask(state) ? { erase: !state.brush.erase } : { colour: state.brush.background, background: state.brush.colour });
@@ -79,5 +80,5 @@ export function onShortcut(event: KeyboardEvent): void {
     nudgeSelected(ARROWS[key][0] * step, ARROWS[key][1] * step, state.transformEdit?.gesture ?? nudge.gesture);
   } else handled = false;
 
-  if (handled) event.preventDefault();
+  if (handled && !native) event.preventDefault();
 }

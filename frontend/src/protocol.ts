@@ -389,7 +389,7 @@ export type Command =
   | { op: "set_mask"; id: string; mask: (Partial<Mask> & ({ asset: string } | { layer: string })) | null }
   | { op: "set_mask_props"; id: string; props: Partial<Omit<Mask, "transform">> & { transform?: Partial<Transform> } }
   | { op: "add_cppn"; seed?: number; preset?: string }
-  | { op: "add_image"; asset: string }
+  | { op: "add_image"; asset: string; above?: string }
   | { op: "remove_layer"; id: string }
   | { op: "duplicate_layer"; id: string }
   | { op: "rasterize_layer"; id: string }

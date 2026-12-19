@@ -29,7 +29,7 @@ from ..assets.sample import image_extent
 from ..assets.store import AssetStore, decode_image
 from ..color import parse_hex, parse_hex_alpha
 from ..device import limit_memory, release
-from ..composite.compositor import effected, layer_rgba, thumbnail
+from ..composite.compositor import composite_region, effected, layer_rgba, thumbnail
 from ..effects.base import Space, check_params, short_side
 from ..document.model import (
     Canvas,
@@ -60,7 +60,7 @@ from ..net.presets import PRESETS
 from . import events
 from .presets import PresetStore
 from ..project.file import load_project, save_project
-from ..net.coords import canvas_region, compose, inverse, pixel_size, region_grid, to_layer_space
+from ..net.coords import canvas_region, compose, inverse, pixel_size, region_grid, subregion, to_layer_space
 from ..paint import brush, selection as marquee, tips
 from ..render.layer import MAX_MASK_DEPTH, RenderContext, build_inputs, render_layer, render_mask, to_rgba
 from ..text.ops import TextOps, text_key
@@ -136,6 +136,16 @@ class _Copied:
     training: dict | None  # where its training left off
     images: dict[str, Path]  # the image files it uses, to bring along into another project
     marks: dict = field(default_factory=dict)  # its restore points
+
+
+@dataclass
+class _CopiedPixels:
+    """Pixels copied from inside a selection, and where on the canvas they were."""
+
+    rgba: np.ndarray  # (h, w, 4) uint8, straight alpha, at the canvas's resolution
+    centre: tuple[float, float]  # in document coordinates
+    half: tuple[float, float]  # half its width and height in document coordinates
+    name: str
 
 
 @dataclass
@@ -276,7 +286,7 @@ class Session(TextOps):
         )
         self.presets = PresetStore(self.home)
         self.doc = Document(Canvas(3000, 2000, 300.0), [new_cppn_layer("Layer 1", self._seed(seed))])
-        self._clipboard: list[_Copied] = []  # outlives undo, and opening another project
+        self._clipboard: list[_Copied] | _CopiedPixels = []  # outlives undo, and opening another project
         self._originals: dict[str, dict] = {}  # for the edit being applied: new layer id -> its original weights
         self._edits: dict[str, dict] = {}  # and layer id -> its weights edited by hand (training carries on)
         self._trainings: dict[str, dict] = {}  # and new layer id -> where the layer it copies left off training
@@ -1537,12 +1547,14 @@ class Session(TextOps):
         return "Fill", None, {}
 
     def _op_clear(self, doc, cmd):
-        """Delete inside a selection: clears a layer's pixels, or hides that part of its mask."""
+        """Delete inside a selection: clears a layer's pixels, or hides that part of its mask (always, for
+        a layer with no pixels of its own: a CPPN, text, an imported image), so a live layer stays live."""
         layer, chosen, on = _find(doc, cmd["id"]), self._selection(cmd), cmd.get("on", "layer")
         if chosen is None:
             raise CommandError("clearing needs a selection")
         aspect = doc.canvas.width_px / doc.canvas.height_px
-        if on == "mask":
+        live = not (isinstance(layer, ImageLayer) and layer.paint)
+        if on == "mask" or live:  # a live layer has no pixels to remove: it is hidden there by its mask
             grey, transforms = self._mask_pixels(doc, layer)
             cover = marquee.coverage(chosen, grey.shape[1], grey.shape[0], aspect, transforms, self.device)
             layer.mask.asset = self.ctx.assets.add_array(marquee.clear_grey(grey, cover))
@@ -1574,7 +1586,8 @@ class Session(TextOps):
     def _op_add_image(self, doc, cmd):
         layer = new_image_layer(f"Image {len(doc.layers) + 1}", cmd["asset"])
         self._own_id(doc, layer, cmd)
-        doc.layers.append(layer)
+        index = doc.layers.index(_find(doc, cmd["above"])) + 1 if cmd.get("above") else len(doc.layers)
+        doc.layers.insert(index, layer)
         return "Add image", layer.id, {}
 
     def _op_rasterize_layer(self, doc, cmd):
@@ -1687,12 +1700,71 @@ class Session(TextOps):
             self._clipboard = copied
         return len(copied)
 
+    def copy_pixels(self, layer_id: str, selection, on: str = "layer", merged: bool = False) -> int:
+        """Remember the pixels inside `selection`, for `paste_layers`: the layer as it looks (its
+        effects and mask, not its opacity), its mask as grey (`on="mask"`), or with `merged` all
+        that shows. At the canvas's resolution, trimmed to what is there. Returns 1; raises when
+        nothing is selected or there is nothing there, keeping what was copied before."""
+        layer = _find(self.doc, layer_id)
+        chosen = self._selection({"selection": selection})
+        if chosen is None:
+            raise CommandError("copying pixels needs a selection")
+        canvas = self.doc.canvas
+        width, height, aspect = canvas.width_px, canvas.height_px, canvas.width_px / canvas.height_px
+        box = marquee.bounds(chosen)
+        px0, py0, px1, py1 = 0, 0, width, height
+        if box is not None:  # the pixels the selection's box touches, on the canvas
+            to_x = lambda x: (x + aspect) / (2 * aspect) * width  # noqa: E731
+            to_y = lambda y: (y + 1.0) / 2.0 * height  # noqa: E731
+            px0, px1 = max(0, math.floor(to_x(box[0]))), min(width, math.ceil(to_x(box[2])))
+            py0, py1 = max(0, math.floor(to_y(box[1]))), min(height, math.ceil(to_y(box[3])))
+        if px1 <= px0 or py1 <= py0:
+            raise CommandError("nothing to copy: the selection is off the canvas")
+        window = (px0, py0, px1 - px0, py1 - py0)
+        cover = torch.from_numpy(marquee.window_coverage(chosen, width, height, aspect, window, self.device))
+        region = subregion(canvas_region(canvas), *window)
+        self._keep_training()
+        with torch.no_grad():
+            if merged:
+                rgba, name = composite_region(self.doc, region, self.ctx), "Merged"
+            elif on == "mask":
+                grey = render_mask(layer, canvas, region, self.ctx)
+                grey = torch.ones(region.height, region.width, device=self.ctx.device) if grey is None else grey
+                rgba, name = torch.stack([grey, grey, grey, torch.ones_like(grey)], dim=-1), f"{layer.name} mask"
+            else:
+                rgba, name = layer_rgba(layer, canvas, region, self.ctx, bake_opacity=False), layer.name
+        rgba = rgba.detach().float().cpu().clone()
+        rgba[..., 3] *= cover
+        pixels = (rgba.clamp(0, 1) * 255.0).round().to(torch.uint8).numpy()
+        rows, cols = np.nonzero(pixels[..., 3].any(axis=1))[0], np.nonzero(pixels[..., 3].any(axis=0))[0]
+        if not len(rows):
+            raise CommandError(f"nothing to copy: the selected area of {name} is empty")
+        (r0, r1), (c0, c1) = (int(rows[0]), int(rows[-1]) + 1), (int(cols[0]), int(cols[-1]) + 1)
+        pixels = np.ascontiguousarray(pixels[r0:r1, c0:c1])
+        x0, x1 = -aspect + (px0 + c0) / width * 2 * aspect, -aspect + (px0 + c1) / width * 2 * aspect
+        y0, y1 = -1.0 + (py0 + r0) / height * 2.0, -1.0 + (py0 + r1) / height * 2.0
+        self._clipboard = _CopiedPixels(pixels, ((x0 + x1) / 2, (y0 + y1) / 2), ((x1 - x0) / 2, (y1 - y0) / 2), name)
+        return 1
+
+    def _paste_pixels(self, doc, at: int):
+        """A new layer of pixels holding what `copy_pixels` remembered, where it was."""
+        item = self._clipboard
+        h, w = item.rgba.shape[:2]
+        ex, _ = image_extent(w, h, doc.canvas.width_px / doc.canvas.height_px)
+        layer = new_image_layer(f"{item.name} copy" if item.name != "Merged" else "Merged", self.ctx.assets.add_array(item.rgba))
+        layer.paint = True
+        layer.transform = Transform(tx=item.centre[0], ty=item.centre[1], scale=item.half[0] / ex)
+        doc.layers.insert(at, layer)
+        return "Paste", layer.id, {}
+
     def _op_paste_layers(self, doc, cmd):
         """Add what `copy_layers` remembered as new layers, above the layer `above` (default: on top)."""
         if not self._clipboard:
             raise CommandError("nothing to paste: copy a layer first (Ctrl+C)")
         above = cmd.get("above")
         at = doc.layers.index(_find(doc, above)) + 1 if above else len(doc.layers)
+        if isinstance(self._clipboard, _CopiedPixels):
+            return self._paste_pixels(doc, at)
         weights, created = {}, None
         for item in self._clipboard:
             for asset, path in item.images.items():
