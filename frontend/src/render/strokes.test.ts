@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PendingStrokes } from "../render/strokes";
+import { PendingStrokes, drawsBlank } from "../render/strokes";
 import { setSender, useApp } from "../state/store";
 import { cppn, doc, stateMsg } from "../testDocs";
 
@@ -83,5 +83,19 @@ describe("strokes the engine will never draw", () => {
   it("lets go when the stroke was undone or refused, since the picture on screen is already the right one", () => {
     expect(waiting().nothingComing(3, "k0", "k0")).toBe(true);
     expect(waiting().nothingComing(3, null, undefined)).toBe(true); // undone back to no mask at all
+  });
+});
+
+describe("a stroke on a layer the engine has not drawn yet", () => {
+  const waiting = (layer: string, kind: "mask" | "layer") => new PendingStrokes(layer, kind, 1, 1);
+  it("is drawn on clear pixels: a new paint layer shows its first stroke from the first dab", () => {
+    expect(drawsBlank("p", { layer: "p", mode: 2 }, null)).toBe(true);
+    expect(drawsBlank("p", { layer: "p", mode: 3 }, null)).toBe(true);
+    expect(drawsBlank("p", null, waiting("p", "layer"))).toBe(true);
+  });
+  it("is not needed for other layers, or for mask strokes (the layer's own picture is what shows)", () => {
+    expect(drawsBlank("q", { layer: "p", mode: 2 }, waiting("p", "layer"))).toBe(false);
+    expect(drawsBlank("p", { layer: "p", mode: 1 }, waiting("p", "mask"))).toBe(false);
+    expect(drawsBlank("p", null, null)).toBe(false);
   });
 });

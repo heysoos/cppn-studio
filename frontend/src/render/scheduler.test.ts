@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { fitView, isFresh, keepWhole, plan, RequestLedger, showWhole, visibleCanvas, wantedRegion, type View } from "../render/scheduler";
+import { fitView, hidesBelow, isFresh, keepWhole, passServes, plan, RequestLedger, showWhole, visibleCanvas, wantedRegion, type View } from "../render/scheduler";
 import { applyLocal } from "../state/applyCmd";
 import { T0, cppn, doc } from "../testDocs";
+import type { CPPNLayer } from "../protocol";
 
 describe("render scheduling", () => {
   const d = doc(cppn("a"), cppn("b"));
@@ -27,7 +28,7 @@ describe("render scheduling", () => {
 
   it("requests every visible layer when nothing is cached, and nothing when all are fresh", () => {
     const empty = { doc: d, renderKeys: keys, maskKeys: noMasks, layers: new Map(), masks: new Map(), view };
-    expect(plan(empty)).toEqual({ layers: ["a", "b"], masks: [] });
+    expect(plan(empty)).toEqual({ layers: ["b", "a"], masks: [] }); // the top first: it decides most of what shows
     const layers = new Map([
       ["a", { ...full(), key: "ka" }],
       ["b", { ...full(), key: "kb" }],
@@ -50,7 +51,7 @@ describe("render scheduling", () => {
     const hidden = applyLocal(d, { op: "set_layer", id: "a", props: { visible: false } });
     const base = { doc: hidden, renderKeys: keys, maskKeys: noMasks, layers: new Map(), masks: new Map(), view };
     expect(plan(base).layers).toEqual(["b"]);
-    expect(plan({ ...base, doc: d }).layers).toEqual(["a", "b"]);
+    expect(plan({ ...base, doc: d }).layers).toEqual(["b", "a"]);
   });
 
   it("keeps a raster through a small pan or zoom-out but replaces it when zooming in past its resolution", () => {
@@ -169,5 +170,89 @@ describe("the picture of the whole canvas kept for zooming back out", () => {
   it("does not replace a sharp close-up that still covers most of the screen", () => {
     const nudged: View = { ...close, cx: 0.06 }; // a small pan past the close-up's edge
     expect(showWhole(detail, whole, "k", d, nudged)).toBe(false);
+  });
+});
+
+describe("wasted renders", () => {
+  const view: View = { cx: 0, cy: 0, zoom: 200, width: 800, height: 600, dpr: 1 };
+  const keys = { a: "ka", b: "kb", c: "kc" };
+  const none = { a: null, b: null, c: null };
+  const ask = (d: ReturnType<typeof doc>, extra = {}) => plan({ doc: d, drawn: d, renderKeys: keys, maskKeys: none, layers: new Map(), masks: new Map(), view, ...extra });
+  const see = (top: Partial<CPPNLayer>) => ask(doc(cppn("a"), cppn("b"), cppn("c", top))).layers;
+
+  it("does not ask for layers hidden under an opaque layer that is drawn as it is", () => {
+    expect(see({})).toEqual(["c"]);
+    expect(hidesBelow(cppn("c"))).toBe(true);
+  });
+
+  it("asks for them when the layer on top lets anything through (down to the next one that hides all below)", () => {
+    expect(see({ opacity: 0.99 })).toEqual(["c", "b"]);
+    expect(see({ blend: "multiply" })).toEqual(["c", "b"]);
+    expect(see({ mask: { asset: "m", transform: { ...T0 }, invert: false, linked: true, channel: "luma" } })).toEqual(["c", "b"]);
+    expect(see({ clip: true })).toEqual(["c", "b"]);
+    expect(see({ target: true })).toEqual(["c", "b"]);
+    expect(see({ net: { ...cppn("c").net, alpha: true } })).toEqual(["c", "b"]);
+    expect(see({ effects: [{ id: "e", kind: "blur", enabled: true, params: {} }] })).toEqual(["c", "b"]);
+    expect(see({ visible: false })).toEqual(["b"]); // and then the next one down decides
+  });
+
+  it("counts a switched-off effect as no effect", () => {
+    expect(see({ effects: [{ id: "e", kind: "blur", enabled: false, params: {} }] })).toEqual(["c"]);
+    expect(see({ effects: [{ id: "e", kind: "blur", enabled: true, params: {} }], effects_on: false })).toEqual(["c"]);
+  });
+
+  it("only hides by what the canvas draws: none of it while one layer's mask is shown alone", () => {
+    const d = doc(cppn("a"), cppn("b"), cppn("c"));
+    expect(plan({ doc: d, renderKeys: keys, maskKeys: none, layers: new Map(), masks: new Map(), view }).layers).toEqual(["c", "b", "a"]);
+    const soloA = { ...d, layers: d.layers.map((l) => ({ ...l, visible: l.id === "a" })) };
+    expect(ask(d, { drawn: soloA }).layers).toEqual(["a"]);
+  });
+
+  it("does not ask for the masks of hidden layers either", () => {
+    const m = { asset: "m", transform: { ...T0 }, invert: false, linked: true, channel: "luma" as const };
+    const d = doc(cppn("a", { mask: m }), cppn("b"));
+    expect(plan({ doc: d, drawn: d, renderKeys: keys, maskKeys: { a: "ma", b: null }, layers: new Map(), masks: new Map(), view })).toEqual({ layers: ["b"], masks: [] });
+  });
+
+  it("asks for the selected layer first, then from the top down", () => {
+    const d = doc(cppn("a", { opacity: 0.5 }), cppn("b", { opacity: 0.5 }), cppn("c", { opacity: 0.5 }));
+    expect(ask(d, { first: "a" }).layers).toEqual(["a", "c", "b"]);
+    expect(ask(doc(cppn("a"), cppn("b")), { first: "a" }).layers).toEqual(["b"]); // a hidden one is not asked for even when selected
+  });
+
+  it("does not ask again for a layer that has not changed when the view pans within what it holds", () => {
+    const d = doc(cppn("a"));
+    const layers = new Map([["a", { key: "ka", region: wantedRegion(d, { ...view, zoom: 800 })! }]]);
+    const zoomed: View = { ...view, zoom: 800 };
+    expect(plan({ doc: d, renderKeys: keys, maskKeys: none, layers, masks: new Map(), view: { ...zoomed, cx: 0.02 } }).layers).toEqual([]);
+  });
+});
+
+describe("rough first passes", () => {
+  const d = doc(cppn("a"));
+  const view: View = { cx: 0, cy: 0, zoom: 200, width: 800, height: 600, dpr: 1 };
+  const sharp = { key: "k", region: wantedRegion(d, view)! };
+  const rough = { ...sharp.region, width: sharp.region.width / 8, height: sharp.region.height / 8 };
+
+  it("do not replace a sharper picture of the same layer that still covers the screen", () => {
+    expect(passServes(sharp, "k", rough, d, { ...view, cx: 0.05 })).toBe(false);
+  });
+
+  it("are shown when the layer changed, nothing is shown yet, or what is shown no longer covers the screen", () => {
+    expect(passServes(sharp, "k2", rough, d, view)).toBe(true);
+    expect(passServes(undefined, "k", rough, d, view)).toBe(true);
+    const closeView: View = { ...view, zoom: 800 };
+    const close = { key: "k", region: wantedRegion(d, closeView)! };
+    expect(passServes(close, "k", rough, d, { ...closeView, cx: 1 })).toBe(true);
+  });
+});
+
+describe("outdated requests", () => {
+  it("drop the frames of a request a newer zoom replaced", () => {
+    const ledger = new RequestLedger();
+    const first = ledger.want("layer:a", "k", "zoom 1")!;
+    const second = ledger.want("layer:a", "k", "zoom 2")!;
+    expect(ledger.accepts("layer:a", first, true)).toBe(false);
+    expect(ledger.accepts("layer:a", second, true)).toBe(true);
   });
 });
