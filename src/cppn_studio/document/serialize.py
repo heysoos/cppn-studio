@@ -127,7 +127,7 @@ LEGACY_TRAIN = {"warmup": 0, "schedule": "step", "clip_norm": 0.0, "first_lr": 1
 def train_spec(d: dict | None) -> TrainSpec | None:
     if d is None:
         return None
-    d = {**LEGACY_TRAIN, **{k: v for k, v in d.items() if k != "patch_zoom"}}  # patch_zoom: a short-lived earlier way of sizing patches
+    d = {**LEGACY_TRAIN, **{k: v for k, v in d.items() if k != "patch_zoom"}}  # a `patch_zoom` key in a file is ignored: no setting reads it
     return TrainSpec(**{**d, "objectives": [Objective(**o) for o in d.get("objectives", [])]})
 
 
@@ -207,7 +207,7 @@ def _repaired(effect: Effect) -> Effect:
 def _layer(d: dict, schema: int = SCHEMA_VERSION) -> Layer:
     from .colour import migrate_layer
 
-    d = {k: v for k, v in d.items() if k != "mask_below"}  # a short-lived earlier form of clipping
+    d = {k: v for k, v in d.items() if k != "mask_below"}  # a `mask_below` key in a file is dropped: clipping is the layer's `clip` setting
     try:
         d = migrate_layer(d)  # colour settings from before schema 4 become effects
     except ValueError as e:

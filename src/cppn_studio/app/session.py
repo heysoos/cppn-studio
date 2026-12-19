@@ -923,7 +923,7 @@ class Session(TextOps):
                 raise CommandError(f"unknown layer property {key!r}")
             if key == "clip" and value and doc.layers.index(layer) == 0:
                 raise CommandError("there is no layer below this one to clip to")
-            if key == "adjust":  # the old colour settings: now effects at the start of the chain
+            if key == "adjust":  # `adjust` (exposure, contrast, ...) is applied as effects at the start of the chain
                 try:
                     apply_adjust_props(layer, value, lambda kind, params: self._checked_params(effect_registry.effects()[kind], params))
                 except ValueError as e:
@@ -1825,7 +1825,7 @@ class Session(TextOps):
         self.ctx = RenderContext(self.device, assets, nets, self.ctx.chunk_px, find_layer=self.find_layer, picture_key=self.picture_key)
         self._read_events()
         self._adopt_painted(doc)
-        # fill layers are no longer a kind: an older project's become layers of pixels
+        # a project file with fill layers opens with them as layers of pixels
         doc.layers = [self._rasterized(doc, l, self._drawn(doc, l)) if isinstance(l, FillLayer) else l for l in doc.layers]
         self.path = Path(path)
         # keep versions moving forward so keys never repeat an earlier document's
