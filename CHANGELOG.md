@@ -34,6 +34,25 @@ presets and recovery copies stay where they were.
   keeps the brush round, and masks stay put when a stretched, turned layer is linked, unlinked or
   rasterized.
 - Turned text exports exactly as it shows.
+- Ctrl+T works with any tool active: it switches to Move while transforming (a drag on the box
+  used to paint, fill or select) and gives the old tool back after.
+- **Colours**: one colour pair at the foot of the tool bar, shared by the brush, fill, gradients
+  and new text. Click a swatch for the colour window; X swaps, D resets to white over black. On a
+  mask they show Reveal and Hide. A **Recent** row in the colour and palette windows keeps the
+  colours you painted with.
+- **Gradients**: click the Fill bar's strip for the gradient window (presets, harmonies, up to 16
+  stops). Fill has its own bucket cursor.
+- **Copy and paste pixels**: with a selection, Ctrl+C copies the selected layer's pixels inside it
+  (Ctrl+Shift+C everything that shows), Ctrl+V pastes them as a new paint layer in place, Ctrl+X
+  cuts. Works on every layer kind; live layers are hidden through their mask, not rasterized.
+  Images copied in other apps paste as image layers.
+- **Text**: the font menu previews a font on hover and steps with the arrow keys, also when closed.
+  Bold, italic, underline, subscript and superscript work on any font.
+- **Brush**: the first stroke on a live layer shows from its first dab.
+- **Speed**: the canvas renders only the layers that show (not those under an opaque layer), the
+  top and selected ones first, and keeps the sharp picture while zooming until the new one is
+  ready.
+- Training tests check that training works, not how far the loss falls.
 
 ### License
 
