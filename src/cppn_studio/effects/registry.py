@@ -68,7 +68,8 @@ def rebase_params(effect: Effect, transform: Transform) -> Effect:
             params[p.name] = clamp_amount(p, turned)
         elif p.kind == "point":
             x, y = float(v[0]), float(v[1])
-            params[p.name] = [transform.tx + transform.scale * (c * x - s * y), transform.ty + transform.scale * (s * x + c * y)]
+            sx, sy = transform.scale_x, transform.scale_y
+            params[p.name] = [transform.tx + c * sx * x - s * sy * y, transform.ty + s * sx * x + c * sy * y]
     return Effect(id=effect.id, kind=effect.kind, enabled=effect.enabled, params=params)
 
 

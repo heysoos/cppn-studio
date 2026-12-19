@@ -94,8 +94,8 @@ class Space:
         """A layer-space point to (col, row) of the region's pixels."""
         t, r = self.transform, self.region
         c, s = math.cos(t.rotation), math.sin(t.rotation)
-        x = t.tx + t.scale * (c * xy[0] - s * xy[1])
-        y = t.ty + t.scale * (s * xy[0] + c * xy[1])
+        x = t.tx + c * t.scale_x * xy[0] - s * t.scale_y * xy[1]
+        y = t.ty + s * t.scale_x * xy[0] + c * t.scale_y * xy[1]
         dx = (r.x1 - r.x0) / r.width
         dy = (r.y1 - r.y0) / r.height
         return ((x - r.x0) / dx, (y - r.y0) / dy)

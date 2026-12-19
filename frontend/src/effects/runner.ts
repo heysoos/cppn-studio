@@ -3,7 +3,7 @@
 // previous pass as uIn and the effect's input as uOrig. Row 0 of every texture here is row 0 of
 // the engine's raster (the region's y0): vPx is (column, row) + 0.5, as in the engine's tensors.
 import type { Affine, Effect, EffectSpec, Layer, Region, Transform } from "../protocol";
-import { invert } from "../gl/affine";
+import { fromAffine, invert } from "../gl/affine";
 import { resolveParams, type Lut, type Uniforms } from "./space";
 
 export type PassStep = { kind: string; pass: number };
@@ -22,8 +22,7 @@ export function planPasses(stack: Effect[], catalogue: Record<string, EffectSpec
 
 /** The layer placement a raster was rendered under, from its document -> layer affine. */
 export function transformOf(toLocal: Affine): Transform {
-  const [a, b, , , tx, ty] = invert(toLocal); // layer -> document: scale * rotation, then the offset
-  return { tx, ty, scale: Math.hypot(a, b), rotation: Math.atan2(b, a) };
+  return fromAffine(invert(toLocal)); // layer -> document: rotation * stretch, then the offset
 }
 
 /**

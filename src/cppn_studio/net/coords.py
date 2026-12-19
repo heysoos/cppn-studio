@@ -77,37 +77,93 @@ def region_grid(region: Region, device) -> torch.Tensor:
 
 
 def to_layer_space(xy: torch.Tensor, t: Transform) -> torch.Tensor:
-    """Inverse of the layer transform: R(-rotation) @ ((xy - (tx, ty)) / scale)."""
-    if t.tx == 0.0 and t.ty == 0.0 and t.rotation == 0.0 and t.scale == 1.0:
+    """Inverse of the layer transform: diag(1/scale_x, 1/scale_y) @ R(-rotation) @ (xy - (tx, ty))."""
+    sx, sy = t.scale_x, t.scale_y
+    if t.tx == 0.0 and t.ty == 0.0 and t.rotation == 0.0 and sx == 1.0 and sy == 1.0:
         return xy
-    x = (xy[..., 0] - t.tx) / t.scale
-    y = (xy[..., 1] - t.ty) / t.scale
-    if t.rotation == 0.0:
-        return torch.stack([x, y], dim=-1)
-    c, s = math.cos(-t.rotation), math.sin(-t.rotation)
-    return torch.stack([c * x - s * y, s * x + c * y], dim=-1)
+    x = xy[..., 0] - t.tx
+    y = xy[..., 1] - t.ty
+    if t.rotation != 0.0:
+        c, s = math.cos(-t.rotation), math.sin(-t.rotation)
+        x, y = c * x - s * y, s * x + c * y
+    return torch.stack([x / sx, y / sy], dim=-1)
+
+
+def from_layer_space(xy: torch.Tensor, t: Transform) -> torch.Tensor:
+    """The layer transform itself: layer points (..., 2) to document points."""
+    x, y = xy[..., 0] * t.scale_x, xy[..., 1] * t.scale_y
+    if t.rotation != 0.0:
+        c, s = math.cos(t.rotation), math.sin(t.rotation)
+        x, y = c * x - s * y, s * x + c * y
+    return torch.stack([x + t.tx, y + t.ty], dim=-1)
+
+
+def place_affine(t: Transform) -> list[float]:
+    """Layer point -> document point, as [a, b, c, d, e, f]: x' = a x + c y + e, y' = b x + d y + f."""
+    c, s = math.cos(t.rotation), math.sin(t.rotation)
+    return [c * t.scale_x, s * t.scale_x, -s * t.scale_y, c * t.scale_y, t.tx, t.ty]
+
+
+def invert_affine(m: list[float]) -> list[float]:
+    a, b, c, d, e, f = m
+    det = a * d - b * c
+    return [d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det]
+
+
+def from_affine(m: list[float]) -> tuple[Transform, bool]:
+    """The transform nearest a layer -> document affine, and whether it is that affine exactly (an
+    affine that shears, as a stretch then a turn then another stretch can, has no transform)."""
+    a, b, c, d, e, f = m
+    sx = math.hypot(a, b)
+    rotation = math.atan2(b, a)
+    cr, sr = math.cos(rotation), math.sin(rotation)
+    sy = -sr * c + cr * d  # the second column in the turned frame: (shear, sy)
+    shear = cr * c + sr * d
+    t = Transform(tx=e, ty=f, rotation=rotation, scale_x=sx, scale_y=sy)
+    size = max(abs(sx), abs(sy), 1e-300)
+    return t, abs(shear) <= 1e-9 * size
 
 
 def compose(outer: Transform, inner: Transform) -> Transform:
-    """The placement that applies `inner` first, then `outer`."""
-    c, s = math.cos(outer.rotation), math.sin(outer.rotation)
-    return Transform(
-        tx=outer.tx + outer.scale * (c * inner.tx - s * inner.ty),
-        ty=outer.ty + outer.scale * (s * inner.tx + c * inner.ty),
-        rotation=outer.rotation + inner.rotation,
-        scale=outer.scale * inner.scale,
-    )
+    """The placement that applies `inner` first, then `outer` (the nearest one when they shear)."""
+    if outer.uniform and inner.uniform:
+        # a turn and a size each: the long-standing exact formula, so similarity documents are untouched
+        c, s = math.cos(outer.rotation), math.sin(outer.rotation)
+        k = outer.scale_x
+        return Transform(
+            tx=outer.tx + k * (c * inner.tx - s * inner.ty),
+            ty=outer.ty + k * (s * inner.tx + c * inner.ty),
+            rotation=outer.rotation + inner.rotation,
+            scale_x=k * inner.scale_x,
+            scale_y=k * inner.scale_y,
+        )
+    return from_affine(compose_affine(place_affine(outer), place_affine(inner)))[0]
+
+
+def composes_exactly(outer: Transform, inner: Transform) -> bool:
+    """Whether compose(outer, inner) is exact (no shear lost)."""
+    return (outer.uniform and inner.uniform) or from_affine(compose_affine(place_affine(outer), place_affine(inner)))[1]
 
 
 def inverse(t: Transform) -> Transform:
-    """The placement that undoes `t`."""
-    c, s = math.cos(-t.rotation), math.sin(-t.rotation)
-    return Transform(tx=-(c * t.tx - s * t.ty) / t.scale, ty=-(s * t.tx + c * t.ty) / t.scale, rotation=-t.rotation, scale=1.0 / t.scale)
+    """The placement that undoes `t` (the nearest one when a stretched, turned `t` has none)."""
+    if t.uniform:
+        k = t.scale_x
+        c, s = math.cos(-t.rotation), math.sin(-t.rotation)
+        return Transform(tx=-(c * t.tx - s * t.ty) / k, ty=-(s * t.tx + c * t.ty) / k, rotation=-t.rotation, scale_x=1.0 / k, scale_y=1.0 / k)
+    return from_affine(invert_affine(place_affine(t)))[0]
+
+
+def invertible(t: Transform) -> bool:
+    """Whether inverse(t) is exact."""
+    return t.uniform or from_affine(invert_affine(place_affine(t)))[1]
 
 
 def local_affine(t: Transform) -> list[float]:
     """The same mapping as to_layer_space, as [a, b, c, d, e, f]: x' = a x + c y + e, y' = b x + d y + f."""
-    c, s = math.cos(-t.rotation) / t.scale, math.sin(-t.rotation) / t.scale
+    if not t.uniform:
+        return invert_affine(place_affine(t))
+    c, s = math.cos(-t.rotation) / t.scale_x, math.sin(-t.rotation) / t.scale_x
     return [c, s, -s, c, -(c * t.tx - s * t.ty), -(s * t.tx + c * t.ty)]
 
 

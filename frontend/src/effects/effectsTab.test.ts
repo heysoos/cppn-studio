@@ -137,7 +137,7 @@ describe("a picker tile's picture", () => {
 });
 
 describe("the centre pad", () => {
-  const t = { tx: 0, ty: 0, rotation: 0, scale: 1 };
+  const t = { tx: 0, ty: 0, rotation: 0, scale_x: 1, scale_y: 1 };
   it("maps a layer point to the pad and back, over the canvas's rectangle", () => {
     const rect = { x0: -1.5, y0: -1, x1: 1.5, y1: 1 };
     expect(pointToPad([0, 0], t, rect)).toEqual([0.5, 0.5]);
@@ -148,7 +148,7 @@ describe("the centre pad", () => {
   });
 
   it("follows the layer's placement: the dot sits where the point shows on the canvas", () => {
-    const moved = { tx: 0.5, ty: 0, rotation: Math.PI / 2, scale: 2 };
+    const moved = { tx: 0.5, ty: 0, rotation: Math.PI / 2, scale_x: 2, scale_y: 2 };
     const rect = { x0: -1, y0: -1, x1: 1, y1: 1 };
     const [u, v] = pointToPad([0.1, 0], moved, rect); // canvas: (0.5, 0.2)
     expect(u).toBeCloseTo(0.75, 9);

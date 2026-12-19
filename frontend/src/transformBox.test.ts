@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contentExtent, cursorFor, grabAt, layerBox, scalePivot } from "./transformBox";
+import { contentExtent, cursorFor, grabAt, layerBox, scalePivot, stretchAt } from "./transformBox";
 import { useApp } from "./state/store";
 import { T0 } from "./testDocs";
 
@@ -14,7 +14,7 @@ describe("the transform box", () => {
   });
 
   it("follows the layer when it is moved, scaled and turned", () => {
-    const box = layerBox({ tx: 1, ty: 0.5, rotation: Math.PI / 2, scale: 0.5 }, aspect);
+    const box = layerBox({ tx: 1, ty: 0.5, rotation: Math.PI / 2, scale_x: 0.5, scale_y: 0.5 }, aspect);
     near(box.centre, [1, 0.5]);
     near(box.corners[0], [1.5, -0.25]); // the top-left corner, a quarter turn on and at half size
     near(box.corners[2], [0.5, 1.25]);
@@ -72,5 +72,63 @@ describe("the transform box", () => {
     expect(useApp.getState().transforming).toBe(true);
     useApp.getState().setTool("rotate");
     expect(useApp.getState().transforming).toBe(false);
+  });
+});
+
+describe("stretching with the box's handles", () => {
+  const aspect = 1.5;
+  const box = layerBox(T0, aspect); // corners (-1.5,-1) (1.5,-1) (1.5,1) (-1.5,1)
+  const near = (got: number, want: number) => expect(got).toBeCloseTo(want, 9);
+
+  it("a side handle stretches its own axis only, about the opposite side", () => {
+    const right = stretchAt(box, 5, 3, 0.4, 0, false, false);
+    expect(right.pivot).toEqual([-1.5, 0]);
+    near(right.fx, 1.5);
+    near(right.fy, 1);
+    const bottom = stretchAt(box, 6, 0.7, 2, 0, false, false);
+    near(bottom.fx, 1);
+    near(bottom.fy, 1.5);
+  });
+
+  it("a corner stretches both axes freely", () => {
+    const s = stretchAt(box, 2, 3, 0, 0, false, false);
+    expect(s.pivot).toEqual([-1.5, -1]);
+    near(s.fx, 1.5);
+    near(s.fy, 0.5);
+  });
+
+  it("Shift on a corner keeps the aspect", () => {
+    const s = stretchAt(box, 2, 3, 0, 0, true, false);
+    near(s.fx, s.fy);
+    near(s.fx, (4.5 * 3 + 1 * 2) / (9 + 4));
+  });
+
+  it("Alt stretches about the centre", () => {
+    const s = stretchAt(box, 5, 3, 0, 0, false, true);
+    expect(s.pivot).toEqual([0, 0]);
+    near(s.fx, 2);
+  });
+
+  it("dragging past the pivot flips", () => {
+    const s = stretchAt(box, 5, -3, 0, 0, false, false);
+    near(s.fx, -0.5);
+    near(s.fy, 1);
+  });
+
+  it("stretches along a turned layer's own axes", () => {
+    const t = { ...T0, rotation: Math.PI / 2 };
+    const turned = layerBox(t, aspect);
+    // the layer's right edge points down the screen after a quarter turn
+    const [hx, hy] = [turned.corners[1][0] / 2 + turned.corners[2][0] / 2, turned.corners[1][1] / 2 + turned.corners[2][1] / 2];
+    near(hx, 0);
+    near(hy, 1.5);
+    const s = stretchAt(turned, 5, 0.3, 3, t.rotation, false, false);
+    near(s.fx, 1.5);
+    near(s.fy, 1);
+  });
+
+  it("never reaches a zero size", () => {
+    const s = stretchAt(box, 5, -1.5, 0, 0, false, false);
+    expect(Math.abs(s.fx)).toBeGreaterThan(0);
   });
 });

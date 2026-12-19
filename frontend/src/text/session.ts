@@ -111,7 +111,7 @@ export function bakeTextScales(ids: string[], gesture: string): void {
     const out = bakeScale(layer);
     if (!out) continue;
     app.sendCmd({ op: "set_text", id, props: out.props }, gesture);
-    app.sendCmd({ op: "set_layer", id, props: { transform: { scale: out.transform.scale } } }, gesture);
+    app.sendCmd({ op: "set_layer", id, props: { transform: { scale_x: out.transform.scale_x, scale_y: out.transform.scale_y } } }, gesture);
   }
 }
 
@@ -119,6 +119,9 @@ export function bakeTextScales(ids: string[], gesture: string): void {
 // every layer is back where it started and nothing is baked
 useApp.subscribe((s, p) => {
   if (!p.transforming || s.transforming || !p.transformEdit) return;
-  const changed = p.transformEdit.starts.filter((start) => s.doc?.layers.find((l) => l.id === start.id)?.transform.scale !== start.transform.scale);
+  const changed = p.transformEdit.starts.filter((start) => {
+    const now = s.doc?.layers.find((l) => l.id === start.id)?.transform;
+    return now && (now.scale_x !== start.transform.scale_x || now.scale_y !== start.transform.scale_y);
+  });
   bakeTextScales(changed.map((c) => c.id), p.transformEdit.gesture);
 });

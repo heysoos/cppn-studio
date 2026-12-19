@@ -3,7 +3,7 @@
 // field, so the app's shortcuts stay out of the way.
 import { useEffect, useRef, useState } from "react";
 import type { Affine, TextLayer, TextProps } from "../protocol";
-import { apply } from "../gl/affine";
+import { apply, sizeOf } from "../gl/affine";
 import { layerBox, type Box } from "../transformBox";
 import { redo, undo } from "../actions";
 import { newGestureId, selectedLayer, useApp } from "../state/store";
@@ -67,7 +67,7 @@ function textAt(x: number, y: number, slack: number): { layer: TextLayer; lay: L
     if (!lay) continue;
     const unit = unitOf(doc.canvas);
     const [tx, ty] = apply(docToText(layer.transform, unit), x, y);
-    const s = (slack * unit) / layer.transform.scale;
+    const s = (slack * unit) / sizeOf(layer.transform);
     const [x0, y0, x1, y1] = lay.bounds;
     if (tx >= x0 - s && tx <= x1 + s && ty >= y0 - s && ty <= y1 + s) return { layer, lay, place: hit(lay, tx, ty) };
   }
@@ -224,7 +224,7 @@ export function TextOverlay() {
     const ed = useTextEdit.getState().editing;
     if (ed && layer && lay) {
       const [tx, ty] = apply(docToText(layer.transform, unit), x, y);
-      const s = (slack * unit) / layer.transform.scale;
+      const s = (slack * unit) / sizeOf(layer.transform);
       const [x0, y0, x1, y1] = lay.bounds;
       if (tx >= x0 - s && tx <= x1 + s && ty >= y0 - s && ty <= y1 + s) {
         input.current?.focus({ preventScroll: true });
@@ -303,7 +303,7 @@ export function TextOverlay() {
     const state = useApp.getState();
     if (!state.doc) return;
     const u = unitOf(state.doc.canvas);
-    if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < CLICK_PX) startText({ tx: d.from[0], ty: d.from[1], rotation: 0, scale: 1 }, null);
+    if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < CLICK_PX) startText({ tx: d.from[0], ty: d.from[1], rotation: 0, scale_x: 1, scale_y: 1 }, null);
     else {
       const made = boxFromDrag(d.from, d.to, u);
       startText(made.transform, made.box);

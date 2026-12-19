@@ -38,9 +38,9 @@ describe("resolveParams matches the engine's Space", () => {
 
   it("gives the document's origin in the region's pixels, as the engine does", () => {
     const region = { x0: -1.5, y0: -1, x1: 1.5, y1: 1, width: 96, height: 64 };
-    const out = resolveParams(spec([]), {}, region, { tx: 0, ty: 0, scale: 1, rotation: 0 }, 2);
+    const out = resolveParams(spec([]), {}, region, { tx: 0, ty: 0, rotation: 0, scale_x: 1, scale_y: 1 }, 2);
     expect(out.p_doc_origin).toEqual([48, 32]);
-    const panned = resolveParams(spec([]), {}, { ...region, x0: -1.5 + 7 / 32, width: 89 }, { tx: 0, ty: 0, scale: 1, rotation: 0 }, 2);
+    const panned = resolveParams(spec([]), {}, { ...region, x0: -1.5 + 7 / 32, width: 89 }, { tx: 0, ty: 0, rotation: 0, scale_x: 1, scale_y: 1 }, 2);
     expect(panned.p_doc_origin).toEqual([41, 32]);
   });
 
@@ -73,7 +73,7 @@ describe("a curves setting", () => {
   const lift = [[0, 0, T, T, 1, 1], [0.5, 0.75, T, T, 0, 0], [1, 1, T, T, 1, 1]];
   const s = spec([param({ name: "curves", kind: "curves", default: {} as never })]);
   const region = { x0: -1, y0: -1, x1: 1, y1: 1, width: 4, height: 4 };
-  const plain = { tx: 0, ty: 0, rotation: 0, scale: 1 };
+  const plain = { tx: 0, ty: 0, rotation: 0, scale_x: 1, scale_y: 1 };
 
   it("becomes a lookup table and each channel's tone, as tone_curve/effect.glsl reads them", () => {
     const curves = { all: { exposure: 1, contrast: 0.3, points: lift }, r: { exposure: -1 }, g: { contrast: 0.5, levels: [0, 1, 0.5, 0, 1] }, a: { points: lift } };

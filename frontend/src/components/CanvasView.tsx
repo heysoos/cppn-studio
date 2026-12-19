@@ -14,7 +14,8 @@ import { timings } from "../render/timing";
 import { placeGroup, type GroupMove } from "../multi";
 import { rememberColours } from "../state/recent";
 import { toolCursor } from "../cursors";
-import { contentExtent, cursorFor, grabAt, handles, layerBox, scalePivot, type Box } from "../transformBox";
+import { contentExtent, cursorFor, grabAt, handles, layerBox, stretchAt, type Box } from "../transformBox";
+import { sizeOf } from "../gl/affine";
 import { marks, newGestureId, paints, selectedLayer, selectedLayers, useApp, type Brush, type Eyedropper } from "../state/store";
 import { strokeCommand } from "../state/brush";
 import { dragMode, fillCommand, fillStops, snapAngle, marqueeResult, paintSelection, tracePath, type Selection, type SelectionOp } from "../state/selection";
@@ -674,16 +675,13 @@ export function CanvasView() {
         if (event.shiftKey) rotation = Math.round(rotation / (Math.PI / 12)) * (Math.PI / 12);
         how = { kind: "rotate", pivot, angle: rotation - t.rotation };
       } else if (drag.box && drag.handle !== undefined) {
-        // a handle of the transform box: the opposite one stays put, or the centre with Alt
-        const about = scalePivot(drag.box, drag.handle, event.altKey);
-        const [cx, cy] = handles(drag.box)[drag.handle];
-        // how far the pointer has gone along the line from the pivot through the handle
-        const [ux, uy] = [cx - about[0], cy - about[1]];
-        const along = ((x - about[0]) * ux + (y - about[1]) * uy) / (ux * ux + uy * uy || 1e-12);
-        how = { kind: "scale", pivot: about, factor: Math.max(0.01 / t.scale, along) };
+        // a handle of the transform box: a side stretches its axis, a corner both (Shift keeps the
+        // proportions); the opposite handle stays put, or the centre with Alt
+        const { pivot: about, fx, fy } = stretchAt(drag.box, drag.handle, x, y, t.rotation, event.shiftKey, event.altKey);
+        how = { kind: "stretch", pivot: about, rotation: t.rotation, fx, fy };
       } else {
         const from = Math.hypot(drag.startX - t.tx, drag.startY - t.ty) || 1e-6;
-        how = { kind: "scale", pivot, factor: Math.max(0.01 / t.scale, Math.hypot(x - t.tx, y - t.ty) / from) };
+        how = { kind: "scale", pivot, factor: Math.max(0.01 / sizeOf(t), Math.hypot(x - t.tx, y - t.ty) / from) };
       }
       for (const placed of placeGroup(drag.starts ?? [{ id: drag.id!, transform: t }], how)) state.sendCmd({ op: "set_layer", id: placed.id, props: { transform: placed.transform } }, drag.gesture);
     };

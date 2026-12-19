@@ -16,13 +16,35 @@ describe("store reconciliation", () => {
     const state = useApp.getState();
     state.setTransforming(true);
     const gesture = useApp.getState().transformEdit!.gesture;
-    state.sendCmd({ op: "set_layer", id: "b", props: { transform: { tx: 0.4, scale: 2 } } }, gesture);
+    state.sendCmd({ op: "set_layer", id: "b", props: { transform: { tx: 0.4, scale_x: 2, scale_y: 2 } } }, gesture);
     useApp.getState().cancelTransform();
     expect(useApp.getState().transforming).toBe(false);
     expect(useApp.getState().transformEdit).toBeNull();
     const last = sent[sent.length - 1];
     expect(last).toMatchObject({ gesture, cmd: { op: "set_layer", id: "b", props: { transform: T0 } } });
     expect(useApp.getState().doc!.layers[1].transform).toEqual(T0);
+  });
+
+  it("Ctrl+T from the brush, fill, marquee or text tool transforms, then gives the tool back", () => {
+    for (const tool of ["brush", "eraser", "fill", "marquee", "text"] as const) {
+      useApp.getState().setTool(tool);
+      useApp.getState().setTransforming(true);
+      expect(useApp.getState().tool).toBe("move"); // a press on the canvas grabs the box, not paints
+      expect(useApp.getState().transforming).toBe(true);
+      useApp.getState().setTransforming(false);
+      expect(useApp.getState().tool).toBe(tool);
+      useApp.getState().setTransforming(true);
+      useApp.getState().cancelTransform();
+      expect(useApp.getState().tool).toBe(tool);
+    }
+    useApp.getState().setTool("rotate");
+    useApp.getState().setTransforming(true);
+    expect(useApp.getState().tool).toBe("rotate");
+    useApp.getState().setTool("brush");
+    useApp.getState().setTransforming(true);
+    useApp.getState().setTool("scale"); // picking a tool leaves transform mode with that tool
+    expect(useApp.getState().transforming).toBe(false);
+    expect(useApp.getState().tool).toBe("scale");
   });
 
   it("selects a layer the engine made even when its reply arrives behind a newer edit", () => {

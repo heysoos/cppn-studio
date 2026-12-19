@@ -17,7 +17,7 @@ import torch
 from ..assets.sample import image_extent
 from ..color import parse_hex_alpha
 from ..document.model import Transform
-from ..net.coords import inverse, to_layer_space
+from ..net.coords import from_layer_space
 
 SHAPES = ("rect", "ellipse")
 OPS = ("add", "subtract")
@@ -112,7 +112,7 @@ def doc_coords(width: int, height: int, aspect: float, transforms: tuple[Transfo
     ys = (torch.arange(height * sub, dtype=torch.float32, device=device) + 0.5) / (height * sub) * 2 * hy - hy
     xy = torch.stack(torch.meshgrid(xs, ys, indexing="xy"), dim=-1)
     for t in reversed(transforms):
-        xy = to_layer_space(xy, inverse(t))
+        xy = from_layer_space(xy, t)
     return xy
 
 

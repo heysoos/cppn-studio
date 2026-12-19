@@ -31,7 +31,7 @@ def test_training_settings_round_trip_through_json():
     doc = _doc_with_training()
     again = doc_from_json(doc_to_json(doc))
     assert again == doc and isinstance(again.layers[0].train.objectives[0], Objective)
-    assert json.loads(doc_to_json(doc))["schema"] == SCHEMA_VERSION == 7
+    assert json.loads(doc_to_json(doc))["schema"] == SCHEMA_VERSION == 8
     assert referenced_assets(doc) == {"abc"}
 
 

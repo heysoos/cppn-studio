@@ -9,7 +9,7 @@ vi.mock("../effects/offscreen", () => ({
 }));
 
 const fx = (id: string, radius = 0.02, enabled = true): Effect => ({ id, kind: "blur", enabled, params: { radius } });
-const look = (effects: Effect[], tx = 0): Look => ({ effects, effects_on: true, transform: { tx, ty: 0, scale: 1, rotation: 0 } });
+const look = (effects: Effect[], tx = 0): Look => ({ effects, effects_on: true, transform: { tx, ty: 0, scale_x: 1, scale_y: 1, rotation: 0 } });
 
 describe("a step picture's key", () => {
   const before = look([fx("a"), fx("b"), fx("c")]);

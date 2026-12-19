@@ -3,12 +3,44 @@ import type { Affine, Layer, Region, Transform } from "../protocol";
 
 export const IDENTITY: Affine = [1, 0, 0, 1, 0, 0];
 
+/** Layer point -> document point (the engine's place_affine). */
+export function placeAffine(t: Transform): Affine {
+  const c = Math.cos(t.rotation);
+  const s = Math.sin(t.rotation);
+  return [c * t.scale_x, s * t.scale_x, -s * t.scale_y, c * t.scale_y, t.tx, t.ty];
+}
+
 /** Document point -> layer-space point (the engine's to_layer_space). */
 export function localAffine(t: Transform): Affine {
-  const c = Math.cos(-t.rotation) / t.scale;
-  const s = Math.sin(-t.rotation) / t.scale;
-  return [c, s, -s, c, -(c * t.tx - s * t.ty), -(s * t.tx + c * t.ty)];
+  if (t.scale_x === t.scale_y) {
+    const c = Math.cos(-t.rotation) / t.scale_x;
+    const s = Math.sin(-t.rotation) / t.scale_x;
+    return [c, s, -s, c, -(c * t.tx - s * t.ty), -(s * t.tx + c * t.ty)];
+  }
+  return invert(placeAffine(t));
 }
+
+/** The layer's overall size: the geometric mean of its two scales (what the Scale setting shows). */
+export function sizeOf(t: Transform): number {
+  return Math.sqrt(Math.abs(t.scale_x * t.scale_y));
+}
+
+/** `t` resized to an overall size of `size`, its stretch and flips kept. */
+export function withSize(t: Transform, size: number): Transform {
+  const k = size / (sizeOf(t) || 1);
+  return { ...t, scale_x: t.scale_x * k, scale_y: t.scale_y * k };
+}
+
+/** The transform of a layer -> document affine (the engine's from_affine; a shear is dropped). */
+export function fromAffine(m: Affine): Transform {
+  const [a, b, c, d, e, f] = m;
+  const rotation = Math.atan2(b, a);
+  const [cr, sr] = [Math.cos(rotation), Math.sin(rotation)];
+  return { tx: e, ty: f, rotation, scale_x: Math.hypot(a, b), scale_y: -sr * c + cr * d };
+}
+
+/** The identity placement. */
+export const PLACED: Transform = { tx: 0, ty: 0, rotation: 0, scale_x: 1, scale_y: 1 };
 
 /** The affine that applies `inner` first, then `outer`. */
 export function compose(outer: Affine, inner: Affine): Affine {

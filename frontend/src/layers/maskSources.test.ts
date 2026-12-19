@@ -3,7 +3,7 @@ import type { Layer } from "../protocol";
 import { maskSource, maskSources } from "./maskSources";
 
 const layer = (id: string, mask: Layer["mask"] = null) => ({ id, name: `L${id}`, mask }) as unknown as Layer;
-const imageMask = { asset: "x", transform: { tx: 0, ty: 0, rotation: 0, scale: 1 }, invert: false, linked: true, channel: "luma" } as const;
+const imageMask = { asset: "x", transform: { tx: 0, ty: 0, rotation: 0, scale_x: 1, scale_y: 1 }, invert: false, linked: true, channel: "luma" } as const;
 
 describe("mask sources", () => {
   it("offers nothing, an image, this layer, then the others top first", () => {

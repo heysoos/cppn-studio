@@ -28,6 +28,12 @@ presets and recovery copies stay where they were.
   in app.log.
 - **Examples**: `examples/screenshot.cppn`, the project in the README's screenshot.
 - The Show switch (Artwork, Both, Targets) centres its icons and labels.
+- **Free transform** (Ctrl+T) stretches: a side handle stretches one way, a corner both (Shift
+  keeps the proportions), and dragging past the opposite side flips. Layers keep a scale for each
+  axis; older projects open with their one scale on both. Painting on a stretched paint layer
+  keeps the brush round, and masks stay put when a stretched, turned layer is linked, unlinked or
+  rasterized.
+- Turned text exports exactly as it shows.
 
 ### License
 

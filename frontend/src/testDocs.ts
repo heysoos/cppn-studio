@@ -1,7 +1,7 @@
 import type { CPPNLayer, Doc, Layer, StateMessage, Transform } from "./protocol";
 
 // Builders shared by the UI logic tests.
-export const T0: Transform = { tx: 0, ty: 0, rotation: 0, scale: 1 };
+export const T0: Transform = { tx: 0, ty: 0, rotation: 0, scale_x: 1, scale_y: 1 };
 
 export function cppn(id: string, extra: Partial<CPPNLayer> = {}): CPPNLayer {
   return {

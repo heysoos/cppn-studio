@@ -267,11 +267,11 @@ def render_text(layer, canvas, region: Region, device, index: FontIndex | None =
     dx = (region.x1 - region.x0) / region.width
     dy = (region.y1 - region.y0) / region.height
     c, s = math.cos(t.rotation), math.sin(t.rotation)
-    a = t.scale / unit
+    ax, ay = t.scale_x / unit, t.scale_y / unit
     # text pixels -> output pixel coordinates (pixel edges at whole numbers)
-    m = np.array([[a * c / dx, -a * s / dx, (t.tx - region.x0) / dx], [a * s / dy, a * c / dy, (t.ty - region.y0) / dy]])
-    f = a / dx  # output pixels per text pixel
-    straight = abs(s) < 1e-9 and c > 0 and abs(dx - dy) <= 1e-9 * abs(dx) and layer.hscale == layer.vscale
+    m = np.array([[ax * c / dx, -ay * s / dx, (t.tx - region.x0) / dx], [ax * s / dy, ay * c / dy, (t.ty - region.y0) / dy]])
+    f = t.scale / unit / dx  # output pixels per text pixel (the mean of the two axes when stretched)
+    straight = abs(s) < 1e-9 and c > 0 and t.scale_x == t.scale_y > 0 and abs(dx - dy) <= 1e-9 * abs(dx) and layer.hscale == layer.vscale
 
     if straight:
         fill, band = _draw(
@@ -292,14 +292,18 @@ def render_text(layer, canvas, region: Region, device, index: FontIndex | None =
     bx1, by1 = min(bx1 + reach, seen[:, 0].max()), min(by1 + reach, seen[:, 1].max())
     if bx0 >= bx1 or by0 >= by1:
         return torch.zeros(*shape, 4, device=device)
-    density = 2.0 * abs(f) * max(1.0, layer.hscale / layer.vscale)  # texels per text pixel, down
+    density = 2.0 * max(abs(t.scale_x), abs(t.scale_y)) / unit / dx * max(1.0, layer.hscale / layer.vscale)  # texels per text pixel, down: enough for the more stretched axis
     fyt = density
     fxt = density * layer.vscale / layer.hscale
     texels = (bx1 - bx0) * fxt * (by1 - by0) * fyt
     if texels > MAX_TEXELS:
         shrink = math.sqrt(MAX_TEXELS / texels)
         fxt, fyt = fxt * shrink, fyt * shrink
-    tw, th = max(1, math.ceil((bx1 - bx0) * fxt)), max(1, math.ceil((by1 - by0) * fyt))
+    # the texels on one lattice from the text's origin, whatever part of it this region sees: the
+    # tiles of an export then draw exactly what one render of the whole canvas does
+    bx0, by0 = math.floor(bx0 * fxt) / fxt, math.floor(by0 * fyt) / fyt
+    bx1, by1 = math.ceil(bx1 * fxt) / fxt, math.ceil(by1 * fyt) / fyt
+    tw, th = max(1, round((bx1 - bx0) * fxt)), max(1, round((by1 - by0) * fyt))
     fill, band = _draw(
         lay, face.path, face.index, lay.size * layer.vscale * fyt,
         lambda x, y: ((x - bx0) * fxt, (y - by0) * fyt), (th, tw), stroke_radius(layer, fyt), layer.bold, layer.italic,

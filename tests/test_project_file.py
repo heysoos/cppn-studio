@@ -115,7 +115,7 @@ def _rewrite(src, dst, replace=None, drop=()):
 def test_newer_schema_is_rejected(ctx, tmp_path, device):
     doc = random_document(60, 40, 1, seed=2, preset="tiny")
     save_project(tmp_path / "p.cppn", doc, ctx.nets, ctx.assets)
-    _rewrite(tmp_path / "p.cppn", tmp_path / "new.cppn", replace={"document.json": lambda b: b.replace(b'"schema": 7', b'"schema": 99')})
+    _rewrite(tmp_path / "p.cppn", tmp_path / "new.cppn", replace={"document.json": lambda b: b.replace(b'"schema": 8', b'"schema": 99')})
     with pytest.raises(ProjectVersionError):
         load_project(tmp_path / "new.cppn", device, tmp_path / "work")
 

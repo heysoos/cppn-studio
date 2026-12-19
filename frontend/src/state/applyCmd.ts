@@ -82,7 +82,7 @@ export function applyLocal(doc: Doc, cmd: Command): Doc {
         visible: true,
         opacity: 1,
         blend: "normal",
-        transform: { tx: 0, ty: 0, rotation: 0, scale: 1 },
+        transform: { tx: 0, ty: 0, rotation: 0, scale_x: 1, scale_y: 1 },
         mask: null,
         target: false,
         clip: false,

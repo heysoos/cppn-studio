@@ -126,7 +126,7 @@ describe("effectKey", () => {
   const layer = {
     id: "a", name: "A", visible: true, opacity: 1, blend: "normal", mask: null,
     effects: [fx("blur")], effects_on: true,
-    transform: { tx: 0, ty: 0, rotation: 0, scale: 1 },
+    transform: { tx: 0, ty: 0, rotation: 0, scale_x: 1, scale_y: 1 },
   } as unknown as Layer;
   const base = effectKey(layer, 1, null);
 
@@ -139,7 +139,7 @@ describe("effectKey", () => {
   });
 
   it("ignores what is applied after the effects", () => {
-    for (const change of [{ name: "B" }, { opacity: 0.5 }, { blend: "multiply" }, { visible: false }, { mask: { id: "m" } }, { transform: { tx: 1, ty: 0, rotation: 0, scale: 1 } }]) {
+    for (const change of [{ name: "B" }, { opacity: 0.5 }, { blend: "multiply" }, { visible: false }, { mask: { id: "m" } }, { transform: { tx: 1, ty: 0, rotation: 0, scale_x: 1, scale_y: 1 } }]) {
       expect(effectKey({ ...layer, ...change } as unknown as Layer, 1, null)).toBe(base);
     }
   });
@@ -163,7 +163,7 @@ describe("stackReach", () => {
   });
 
   it("counts a layer's active effects at its scale", () => {
-    const layer = { effects: [fx("blur")], effects_on: true, transform: { tx: 0, ty: 0, rotation: 0, scale: 2 } } as unknown as Layer;
+    const layer = { effects: [fx("blur")], effects_on: true, transform: { tx: 0, ty: 0, rotation: 0, scale_x: 2, scale_y: 2 } } as unknown as Layer;
     expect(layerReach(layer, { blur })).toBeCloseTo(0.06, 12);
     expect(layerReach({ ...layer, effects_on: false }, { blur })).toBe(0);
   });

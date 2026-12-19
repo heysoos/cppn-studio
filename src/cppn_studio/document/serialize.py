@@ -41,7 +41,7 @@ from .model import (
 #    default to no change, and Edges keeps the layer under its lines: older effects keep the
 #    defaults they were made with (LEGACY_EFFECT_DEFAULTS).
 # 7: text layers (kind "text").
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8  # 8: a transform's scale_x and scale_y (stretch and flip) in place of one scale
 
 ACTIVATIONS = ("tanh", "sine", "mfn")
 FOURIER_MODES = ("classic", "gaussian", "uniform", "grid", "octaves")  # as in net/cppn.py
@@ -332,8 +332,8 @@ def _finite(*values) -> bool:
 
 
 def _validate_transform(t: Transform, what: str, fail) -> None:
-    if not _finite(t.scale) or t.scale <= 0:
-        fail(f"{what} scale must be a number greater than 0")
+    if not _finite(t.scale_x, t.scale_y) or t.scale_x == 0 or t.scale_y == 0:
+        fail(f"{what} scale must be a number other than 0 (negative flips)")
     if not _finite(t.tx, t.ty, t.rotation):
         fail(f"{what} position and rotation must be finite numbers")
 
