@@ -403,6 +403,9 @@ export type Command =
   | { op: "remove_effect"; id: string; effect: string }
   | { op: "set_canvas"; props: Partial<Canvas>; layers?: "fit" | "keep" };
 
+/** Asks the engine to add an effect's example scene above a layer (or on top). */
+export type PlaceExampleMessage = { type: "place_example"; kind: string; above?: string | null };
+
 /** A network recipe: everything but the seed. What it leaves out is at its default (see presets.ts).
  *  The website's presets also carry a latent, and weights the engine keeps (`weights: true`). */
 export type Preset = { name: string; builtin: boolean; net: Partial<Omit<NetworkSpec, "seed" | "image_inputs">>; z?: number[]; weights?: boolean };
@@ -434,6 +437,8 @@ export type ServerMessage =
   | ({ type: "train_status"; history: HistoryRow[]; reset: boolean; events?: TrainEvent[] } & Partial<TrainStatus>)
   | { type: "keys"; renderKeys: Record<string, string>; maskKeys: Record<string, string | null> }
   | { type: "error"; message: string; ack?: number }
+  /** Something the engine did on its own (a failed autosave): shown like an error, but no edit of this window's failed. */
+  | { type: "notice"; message: string; kind: "error" | "info" }
   | { type: "picked"; purpose: string; req: number | null; path: string | null }
   | { type: "render_none"; layer: string; kind: "layer" | "mask" | "thumb"; req: number }
   | { type: "variations"; layer: string; mode: "seed" | "z" | "preset" | "init"; req: number; items: ({ seed: number; z: number[] } | null)[]; names?: string[] }
@@ -475,6 +480,3 @@ export function encodeFrame(header: object, pixels: Uint8Array): ArrayBuffer {
   out.set(pixels, 4 + head.length);
   return out.buffer;
 }
-
-/** Asks the engine to add an effect's example scene above a layer (or on top). */
-export type PlaceExampleMessage = { type: "place_example"; kind: string; above?: string | null };

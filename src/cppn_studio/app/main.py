@@ -57,17 +57,28 @@ def start_server(app, port: int) -> tuple[uvicorn.Server, threading.Thread]:
 class Autosaver(threading.Thread):
     """Writes the recovery file every `interval` seconds, on the worker so it never races an edit."""
 
-    def __init__(self, session: Session, worker: Worker, interval: float = AUTOSAVE_SECONDS):
+    def __init__(self, session: Session, worker: Worker, interval: float = AUTOSAVE_SECONDS, notify: Callable[[str], None] | None = None):
         super().__init__(name="cppn-studio-autosave", daemon=True)
-        self._session, self._worker, self._interval = session, worker, interval
+        self._session, self._worker, self._interval, self._notify = session, worker, interval, notify
         self._halt = threading.Event()
+        self._failing = False  # the last attempt failed and the windows have been told
 
     def run(self) -> None:
         while not self._halt.wait(self._interval):
-            try:
-                self._worker.submit(self._session.autosave, command=True).result()
-            except Exception as e:  # autosave must never take the app down
-                print(f"autosave failed: {e}")
+            self.attempt()
+
+    def attempt(self) -> None:
+        """One autosave. A failure goes to the log every time, and to the windows once per streak:
+        the next success re-arms it."""
+        try:
+            self._worker.submit(self._session.autosave, command=True).result()
+        except Exception as e:  # autosave must never take the app down
+            print(f"autosave failed: {e}")
+            if self._notify is not None and not self._failing:
+                self._notify(f"Autosave failed: {e or type(e).__name__}")
+            self._failing = True
+        else:
+            self._failing = False
 
     def stop(self) -> None:
         self._halt.set()
@@ -128,7 +139,7 @@ def start_engine(
     except BaseException:
         shutil.rmtree(workdir, ignore_errors=True)
         raise
-    saver = Autosaver(session, app.state.worker)
+    saver = Autosaver(session, app.state.worker, notify=app.state.engine.notify)
     saver.start()
     return Engine(session, app, server, thread, saver, workdir)
 

@@ -1304,9 +1304,3 @@ def pointwise(o: Objective) -> bool:
     """Whether an objective compares pixel with pixel, so that it can be trained on scattered
     points. The others compare whole pictures and keep the even grid."""
     return o.kind == "image" and o.metric != "ssim" and o.detail >= 1.0 and o.scales == 1
-
-
-def spec_defaults() -> dict:
-    from ..document.model import TrainSpec
-
-    return dataclasses.asdict(TrainSpec())

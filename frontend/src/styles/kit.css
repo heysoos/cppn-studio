@@ -566,23 +566,6 @@ svg [data-lit] {
   color: var(--c-ink-faint);
 }
 
-.kit-goal-menu-head {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px var(--s-2) 2px;
-  color: var(--c-ink-faint);
-  font-size: 10.5px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.kit-goal-menu-head i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-}
-
 .kit-goal-settings {
   margin: 0 0 4px;
   padding: 0 8px 8px;

@@ -1,9 +1,9 @@
-"""A layer's colour settings, which are now three effects: Invert, Tone curve and Hue / saturation.
+"""A layer's colour settings are three effects: Invert, Tone curve and Hue / saturation.
 
-Older documents carried them as the layer's `adjust` {exposure, contrast, saturation, hue, invert,
+Files before schema 4 hold them as the layer's `adjust` {exposure, contrast, saturation, hue, invert,
 curves}, applied before the effects in the order of composite/adjust.py. `migrate_layer` turns
-them into effects at the start of the chain, in that order, so the layer looks the same; the old
-`set_layer` command's `adjust` still works through `apply_adjust_props`.
+them into effects at the start of the chain, in that order, so the layer looks the same; the
+`set_layer` command's `adjust` property does the same through `apply_adjust_props`.
 """
 
 from __future__ import annotations

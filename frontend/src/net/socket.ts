@@ -26,6 +26,25 @@ export function send(message: object): void {
   if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
 }
 
+/** One WebSocket payload from the engine: a JSON message (a malformed one is skipped with a warning) or a binary frame. */
+export function handleEngineData(data: string | ArrayBuffer): void {
+  if (typeof data === "string") {
+    let message: ServerMessage;
+    try {
+      message = JSON.parse(data) as ServerMessage;
+    } catch (error) {
+      console.warn("Skipped a malformed engine message:", error);
+      return;
+    }
+    if (message.type === "picked" && message.req !== null) picks.resolve(message.req, message.path);
+    useApp.getState().receive(message);
+    messageListeners.forEach((fn) => fn(message));
+  } else {
+    const frame = decodeFrame(data);
+    frameListeners.get(frame.header.kind)?.forEach((fn) => fn(frame));
+  }
+}
+
 export function connect(): void {
   const scheme = location.protocol === "https:" ? "wss" : "ws";
   socket = new WebSocket(`${scheme}://${location.host}/ws`);
@@ -36,17 +55,7 @@ export function connect(): void {
     // tell the engine how far this window's edits got, so its states are stamped to match
     send({ type: "hello", seq: useApp.getState().lastSeq });
   };
-  socket.onmessage = (event) => {
-    if (typeof event.data === "string") {
-      const message = JSON.parse(event.data) as ServerMessage;
-      if (message.type === "picked" && message.req !== null) picks.resolve(message.req, message.path);
-      useApp.getState().receive(message);
-      messageListeners.forEach((fn) => fn(message));
-    } else {
-      const frame = decodeFrame(event.data as ArrayBuffer);
-      frameListeners.get(frame.header.kind)?.forEach((fn) => fn(frame));
-    }
-  };
+  socket.onmessage = (event) => handleEngineData(event.data);
   socket.onclose = () => {
     useApp.getState().setConnected(false);
     picks.cancel(null); // its answer will not come
