@@ -6,9 +6,23 @@ build-backend = "hatchling.build"
 name = "cppn-maker"
 dynamic = ["version"]
 description = "Layered CPPN art: generate, train, composite and export at any resolution."
+readme = "README.md"
+license-files = ["LICENSE"]
+authors = [{ name = "Heysoos" }]
+keywords = ["cppn", "generative art", "neural network", "pytorch", "art"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: GPU :: NVIDIA CUDA",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Multimedia :: Graphics",
+]
 requires-python = ">=3.12"
 dependencies = [
-    "torch==2.8.0",
+    "torch>=2.8,<3",
     "numpy>=2.0",
     "pillow>=11",
     "fonttools>=4.50",  # font names, metrics and kerning for text layers
@@ -19,6 +33,12 @@ dependencies = [
     "uvicorn[standard]>=0.30",
     "pywebview>=5",
 ]
+
+[project.urls]
+Homepage = "https://github.com/heysoos/cppn-maker"
+Source = "https://github.com/heysoos/cppn-maker"
+Issues = "https://github.com/heysoos/cppn-maker/issues"
+Changelog = "https://github.com/heysoos/cppn-maker/blob/main/CHANGELOG.md"
 
 [project.scripts]
 cppn-maker = "cppn_maker.cli:main"
@@ -45,6 +65,13 @@ path = "src/cppn_maker/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/cppn_maker"]
+# the built UI is git-ignored (npm run build makes it), so name it to ship it; no source maps
+artifacts = ["src/cppn_maker/app/static/**", "!*.map"]
+exclude = ["**/*.map", "**/__pycache__"]
+
+[tool.hatch.build.targets.sdist]
+exclude = ["/frontend/node_modules", "/out", "/saves", "/target_images", "/.claude", "/dev", "**/*.map"]
+artifacts = ["src/cppn_maker/app/static/**", "!*.map"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
