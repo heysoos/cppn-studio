@@ -35,10 +35,10 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/heysoos/cppn-maker"
-Source = "https://github.com/heysoos/cppn-maker"
-Issues = "https://github.com/heysoos/cppn-maker/issues"
-Changelog = "https://github.com/heysoos/cppn-maker/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/heysoos/cppn-studio"
+Source = "https://github.com/heysoos/cppn-studio"
+Issues = "https://github.com/heysoos/cppn-studio/issues"
+Changelog = "https://github.com/heysoos/cppn-studio/blob/main/CHANGELOG.md"
 
 [project.scripts]
 cppn-studio = "cppn_studio.cli:main"

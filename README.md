@@ -1,8 +1,8 @@
-<p align="center"><img src="https://raw.githubusercontent.com/heysoos/cppn-maker/main/docs/images/logo.png" width="96" alt=""></p>
+<p align="center"><img src="https://raw.githubusercontent.com/heysoos/cppn-studio/main/docs/images/logo.png" width="96" alt=""></p>
 <h1 align="center">CPPN Studio</h1>
 <p align="center">Layered generative art from small neural networks, at any resolution.</p>
 
-![The CPPN Studio window](https://raw.githubusercontent.com/heysoos/cppn-maker/main/docs/images/app.png)
+![The CPPN Studio window](https://raw.githubusercontent.com/heysoos/cppn-studio/main/docs/images/app.png)
 
 A CPPN is a small network that turns a position into a colour, so its picture has no fixed size:
 the same layer renders as a thumbnail or a 36-inch print. CPPN Studio stacks these networks as
@@ -19,7 +19,7 @@ cppn-studio app
 
 uv fetches Python and the PyTorch that suits your computer (NVIDIA or CPU). Update with
 `uv tool upgrade cppn-studio`. On Windows, `cppn-studio shortcut` adds it to the Desktop and Start
-menu. GPUs, Linux and building from source: [install notes](https://github.com/heysoos/cppn-maker/blob/main/docs/install.md).
+menu. GPUs, Linux and building from source: [install notes](https://github.com/heysoos/cppn-studio/blob/main/docs/install.md).
 
 ## Use
 
@@ -34,7 +34,7 @@ cppn-studio app --browser      # in your web browser instead of a window
 - **Effects**: blur, colour, threshold, colormap, colour to alpha and more, stacked per layer.
 - **Export**: PNG or 16-bit TIFF at any size, whole or one file per layer.
 
-Controls and shortcuts are in the [guide](https://github.com/heysoos/cppn-maker/blob/main/docs/guide.md).
+Controls and shortcuts are in the [guide](https://github.com/heysoos/cppn-studio/blob/main/docs/guide.md).
 
 ### Command line
 
@@ -51,11 +51,11 @@ cppn-studio export print.cppn small.png --width 1200 --format png8
 
 `cppn-studio mcp` serves the engine to Claude over the Model Context Protocol: it can open a
 project, try variations, train, look at the results and save candidates. See the
-[MCP guide](https://github.com/heysoos/cppn-maker/blob/main/docs/mcp.md).
+[MCP guide](https://github.com/heysoos/cppn-studio/blob/main/docs/mcp.md).
 
 ## Presets
 
-![The built-in presets](https://raw.githubusercontent.com/heysoos/cppn-maker/main/docs/images/presets.jpg)
+![The built-in presets](https://raw.githubusercontent.com/heysoos/cppn-studio/main/docs/images/presets.jpg)
 
 Twenty-one networks from the web version, plus shape presets and any you save yourself.
 
@@ -63,4 +63,4 @@ Twenty-one networks from the web version, plus shape presets and any you save yo
 
 Free to use, change and share, and what you make with it is yours to sell. Selling the app
 itself, or software built from it, is not allowed. MIT with the Commons Clause: see
-[LICENSE](https://github.com/heysoos/cppn-maker/blob/main/LICENSE).
+[LICENSE](https://github.com/heysoos/cppn-studio/blob/main/LICENSE).

@@ -61,7 +61,7 @@ cd frontend; npm run build                         type-check and build the UI i
 
 ## Rules
 
-- Work on branch `app`. The remote is the public repo github.com/heysoos/cppn-maker: push only
+- Work on branch `app`. The remote is the public repo github.com/heysoos/cppn-studio: push only
   when the user asks (`app` to both `origin/app` and `origin/main`). Commit as the noreply
   address set in the local git config, never a personal email.
 - Releases: follow `docs/releasing.md` (version in three files, `CHANGELOG.md`, docs, tag; the workflow publishes to PyPI), and

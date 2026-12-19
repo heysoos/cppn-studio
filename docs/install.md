@@ -34,8 +34,8 @@ system packages (GTK and WebKit, see [pywebview](https://pywebview.flowrl.com/gu
 For working on the app. This also needs [Node.js](https://nodejs.org) to build the interface.
 
 ```bash
-git clone https://github.com/heysoos/cppn-maker.git
-cd cppn-maker
+git clone https://github.com/heysoos/cppn-studio.git
+cd cppn-studio
 uv sync --extra dev
 cd frontend
 npm install
