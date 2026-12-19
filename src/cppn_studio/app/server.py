@@ -125,6 +125,8 @@ class Engine:
         self._dialogs = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cppn-dialog")
         self.presets = session.presets
         self.train_conn: Connection | None = None
+        self.connections: set[Connection] = set()  # every open window
+        self._connections_lock = threading.Lock()
         self._train_ticking = False
         self._train_sent = 0  # history rows already sent to train_conn
         self._train_reported = 0.0
@@ -132,6 +134,13 @@ class Engine:
         self._train_told = None  # (layer, status) last sent to train_conn
 
     # --------------------------------------------------------------- helpers
+
+    def notify(self, text: str, kind: str = "error") -> None:
+        """Show `text` in every open window (from any thread): something the engine did on its own."""
+        with self._connections_lock:
+            windows = list(self.connections)
+        for conn in windows:
+            conn.send({"type": "notice", "message": text, "kind": kind})
 
     def _meta(self) -> dict:
         train = {"style": vgg_weights_present(), "text": False}
@@ -639,6 +648,8 @@ def create_app(session: Session, static_dir: Path | None, picker=None, mads_per_
     async def socket(ws: WebSocket):
         await ws.accept()
         conn = Connection(ws, asyncio.get_running_loop())
+        with engine._connections_lock:
+            engine.connections.add(conn)
         try:
             while True:
                 try:
@@ -654,6 +665,8 @@ def create_app(session: Session, static_dir: Path | None, picker=None, mads_per_
             pass
         finally:
             conn.closed = True
+            with engine._connections_lock:
+                engine.connections.discard(conn)
 
     @app.post("/api/assets")
     async def upload(request: Request, name: str = "image.png"):

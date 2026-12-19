@@ -437,6 +437,8 @@ export type ServerMessage =
   | ({ type: "train_status"; history: HistoryRow[]; reset: boolean; events?: TrainEvent[] } & Partial<TrainStatus>)
   | { type: "keys"; renderKeys: Record<string, string>; maskKeys: Record<string, string | null> }
   | { type: "error"; message: string; ack?: number }
+  /** Something the engine did on its own (a failed autosave): shown like an error, but no edit of this window's failed. */
+  | { type: "notice"; message: string; kind: "error" | "info" }
   | { type: "picked"; purpose: string; req: number | null; path: string | null }
   | { type: "render_none"; layer: string; kind: "layer" | "mask" | "thumb"; req: number }
   | { type: "variations"; layer: string; mode: "seed" | "z" | "preset" | "init"; req: number; items: ({ seed: number; z: number[] } | null)[]; names?: string[] }

@@ -287,6 +287,9 @@ export const useApp = create<AppState>()((set, get) => ({
       case "error":
         set((state) => ({ message: { text: msg.message, kind: "error" }, exporting: null, lastAck: Math.max(state.lastAck, msg.ack ?? 0) }));
         break;
+      case "notice":
+        set({ message: { text: msg.message, kind: msg.kind } });
+        break;
       case "export_progress":
         set({ exporting: { stage: msg.stage, done: msg.done, total: msg.total } });
         break;
