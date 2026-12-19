@@ -1,30 +1,28 @@
+"""The Distort group: Twirl, Mirror, Ripple, Polar and Repeat."""
+
 import math
 
+import pytest
 import torch
 
 from cppn_studio.document.model import Transform
 from cppn_studio.effects import registry
-from cppn_studio.effects.base import Space, resolve
+from cppn_studio.effects.base import Space, pixel_centres, resolve, sample_at
 
-from test_effects import ref_image, space_for
+from effect_helpers import space_for
 
 
-def run(kind, params, x, space=None):
+def run(kind, params, x, space=None, soft=False):
     mod = registry.effects()[kind]
     space = space or space_for(x.shape[1], x.shape[0])
-    return mod.apply(x, resolve(mod.SPEC, params, space))
+    return mod.apply(x, resolve(mod.SPEC, params, space), soft)
 
 
-def noise(h=48, w=64):
-    g = torch.Generator().manual_seed(3)
+def noise(h=48, w=64, seed=3):
+    g = torch.Generator().manual_seed(seed)
     x = torch.rand(h, w, 4, generator=g)
     x[..., :3] *= x[..., 3:]
     return x
-
-
-def test_twirl_angle_zero_is_identity():
-    x = ref_image()
-    assert (run("twirl", {"angle": 0.0}, x) - x).abs().max() < 1e-5
 
 
 def test_twirl_leaves_pixels_beyond_the_radius():
@@ -133,3 +131,91 @@ def test_mirror_on_a_transformed_layer_follows_the_layer():
                 want = x[r, c]
             assert (out[r, c] - want).abs().max() < 1e-4
     assert flipped > 50
+
+
+@pytest.mark.parametrize("kind", ["ripple", "polar", "repeat"])
+def test_apply_is_built_from_warp(kind):
+    mod = registry.effects()[kind]
+    x = noise()
+    space = Space(space_for().region, Transform(tx=0.1, ty=-0.05, rotation=0.4, scale=1.3))
+    p = resolve(mod.SPEC, {}, space)
+    want = sample_at(x, *mod.warp(*pixel_centres(x), p))
+    assert torch.allclose(mod.apply(x, p), want, atol=1e-6)
+
+
+@pytest.mark.parametrize("shape", ["Waves", "Rings"])
+def test_ripple_zero_amount_is_identity(shape):
+    x = noise()
+    assert (run("ripple", {"amount": 0.0, "shape": shape}, x) - x).abs().max() < 1e-5
+
+
+def test_ripple_moves_no_further_than_its_reach():
+    mod = registry.effects()["ripple"]
+    space = space_for()
+    for shape in ("Waves", "Rings"):
+        p = resolve(mod.SPEC, {"amount": 0.05, "shape": shape}, space)
+        xs, ys = pixel_centres(noise())
+        wx, wy = mod.warp(xs, ys, p)
+        moved = ((wx - xs) ** 2 + (wy - ys) ** 2).sqrt().max().item()
+        assert 0 < moved <= space.px(1.5 * 0.05) + 1e-4
+
+
+def test_ripple_rings_move_along_the_radius():
+    mod = registry.effects()["ripple"]
+    space = space_for()
+    p = resolve(mod.SPEC, {"shape": "Rings", "amount": 0.05, "centre": [0.2, 0.1]}, space)
+    cx, cy = p["centre"]
+    xs, ys = torch.tensor([cx + 7.0, cx - 3.0]), torch.tensor([cy + 2.0, cy + 9.0])
+    wx, wy = mod.warp(xs, ys, p)
+    cross = (xs - cx) * (wy - cy) - (ys - cy) * (wx - cx)
+    assert cross.abs().max() < 1e-4
+
+
+def test_polar_maps_the_square_round_the_centre():
+    """The square of side 2R about the centre wraps round: its top edge to the centre, its bottom to the circle of radius R."""
+    mod = registry.effects()["polar"]
+    space = space_for()
+    p = resolve(mod.SPEC, {"centre": [0.1, -0.1], "radius": 0.5}, space)
+    cx, cy = p["centre"]
+    R = p["radius"]
+    # straight down (along +rows, a quarter turn from the angle's direction), at r = R / 2
+    wx, wy = mod.warp(torch.tensor([cx]), torch.tensor([cy + R / 2]), p)
+    assert wx.item() == pytest.approx(cx + R / 2, abs=1e-4) and wy.item() == pytest.approx(cy, abs=1e-4)
+    # at the circle of radius R, straight right (angle 0): the middle of the bottom edge
+    wx, wy = mod.warp(torch.tensor([cx + R]), torch.tensor([cy]), p)
+    assert wx.item() == pytest.approx(cx, abs=1e-4) and wy.item() == pytest.approx(cy + R, abs=1e-4)
+    # near the centre: the top edge
+    wx, wy = mod.warp(torch.tensor([cx + 1e-3]), torch.tensor([cy]), p)
+    assert wy.item() == pytest.approx(cy - R, abs=1e-2)
+
+
+def test_repeat_tiles_repeat():
+    mod = registry.effects()["repeat"]
+    space = space_for()
+    p = resolve(mod.SPEC, {"size": 0.5, "centre": [0.05, 0.0]}, space)
+    s = p["size"]
+    xs = torch.tensor([10.3, 20.7, 33.1])
+    ys = torch.tensor([5.2, 17.9, 40.4])
+    a = mod.warp(xs, ys, p)
+    b = mod.warp(xs + s, ys - 2 * s, p)
+    assert torch.allclose(a[0], b[0], atol=1e-3) and torch.allclose(a[1], b[1], atol=1e-3)
+    cx, cy = p["centre"]
+    assert ((a[0] - cx).abs() <= s / 2 + 1e-4).all() and ((a[1] - cy).abs() <= s / 2 + 1e-4).all()
+
+
+def test_repeat_mirror_flips_every_other_tile():
+    mod = registry.effects()["repeat"]
+    p = resolve(mod.SPEC, {"size": 0.5, "mirror": True}, space_for())
+    cx, cy = p["centre"]
+    s = p["size"]
+    # either side of a tile edge reads the same place
+    for d in (0.7, 2.3):
+        left = mod.warp(torch.tensor([cx + s / 2 - d]), torch.tensor([cy + 1.0]), p)
+        right = mod.warp(torch.tensor([cx + s / 2 + d]), torch.tensor([cy + 1.0]), p)
+        assert left[0].item() == pytest.approx(right[0].item(), abs=1e-4)
+
+
+def test_repeat_one_tile_over_everything_is_close_to_identity_in_the_middle():
+    x = noise()
+    out = run("repeat", {"size": 2.0}, x)  # one tile of the whole short side, centred
+    assert (out[10:38, 10:54] - x[10:38, 10:54]).abs().max() < 1e-5

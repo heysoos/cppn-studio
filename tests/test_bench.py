@@ -79,7 +79,7 @@ def test_app_home_is_cppn_studio(monkeypatch, tmp_path):
     assert app_home() == tmp_path / ".cppn-studio"
 
 
-def test_app_home_keeps_the_old_cppn_maker_folder(monkeypatch, tmp_path):
+def test_app_home_keeps_the_old_cppn_studio_folder(monkeypatch, tmp_path):
     """Settings, presets and recovery copies from before the rename stay where they are."""
     monkeypatch.delenv("CPPN_STUDIO_HOME")
     monkeypatch.delenv("CPPN_MAKER_HOME", raising=False)

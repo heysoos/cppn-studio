@@ -21,7 +21,7 @@ from cppn_studio.effects import registry
 from cppn_studio.effects.base import resolve
 from cppn_studio.net.coords import canvas_region
 
-from test_effects import space_for
+from effect_helpers import space_for
 
 FIXTURES = Path(__file__).parent / "fixtures"
 T = 1 / 3
