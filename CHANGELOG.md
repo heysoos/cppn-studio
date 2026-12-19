@@ -48,7 +48,9 @@ presets and recovery copies stay where they were.
   Images copied in other apps paste as image layers.
 - **Text**: the font menu previews a font on hover and steps with the arrow keys, also when closed.
   Bold, italic, underline, subscript and superscript work on any font.
-- **Brush**: the first stroke on a live layer shows from its first dab.
+- **Brush**: the first stroke on a live layer shows from its first dab, and strokes settle about
+  five times faster (the engine stamps only where each dab lands, and saves the pixels in the
+  background).
 - **Speed**: the canvas renders only the layers that show (not those under an opaque layer), the
   top and selected ones first, and keeps the sharp picture while zooming until the new one is
   ready.
