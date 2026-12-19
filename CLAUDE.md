@@ -64,7 +64,7 @@ cd frontend; npm run build                         type-check and build the UI i
 - Work on branch `app`. The remote is the public repo github.com/heysoos/cppn-maker: push only
   when the user asks (`app` to both `origin/app` and `origin/main`). Commit as the noreply
   address set in the local git config, never a personal email.
-- Releases: follow `docs/releasing.md` (version in four files, `CHANGELOG.md`, docs, tag), and
+- Releases: follow `docs/releasing.md` (version in three files, `CHANGELOG.md`, docs, tag; the workflow publishes to PyPI), and
   update it when a release teaches something new. Dependencies live in `pyproject.toml`; run
   `uv lock` after changing them.
 - Never commit or modify `target_images/` or `saves/` (the user's own files).

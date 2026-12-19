@@ -10,7 +10,6 @@ server all read `__version__`; nothing else holds the number.
 
 - [ ] `src/cppn_maker/__init__.py` `__version__` ✓
 - [ ] `frontend/package.json` and `frontend/package-lock.json` (two places) ✓
-- [ ] README download links ✓
 - [ ] `CHANGELOG.md`: a `## X.Y.Z` section ✓ (it becomes the GitHub release notes)
 
 ## Changelog
@@ -24,12 +23,17 @@ user can now do, not how. Lead with whether old projects still open.
 - [ ] `docs/guide.md`: each new panel or tool, a few lines
 - [ ] `docs/effects.md`: new effects
 - [ ] `CLAUDE.md`: new folders or rules
-- [ ] README: only install steps, links and the screenshot. `scripts/readme_screenshot.py`
-  remakes `docs/images/app.png` (build the UI first); look at it before committing
+- [ ] README: only install steps, links and the screenshot, with absolute links (PyPI shows it) and
+  no version number ✓. `scripts/readme_screenshot.py` remakes `docs/images/app.png` (build the UI
+  first); look at it before committing
+- [ ] `docs/install.md`: anything new about installing
 
 ## Ship
 
 - [ ] `pytest -q`, `npx vitest run`, `npm run check:theme`, `npm run build`
 - [ ] Commit, then tag `vX.Y.Z` (the release workflow refuses a tag that isn't `__version__`)
 - [ ] Push `app` to `origin/app` and `origin/main`, then the tag; only when the user says so
-- [ ] Check the release page has the zip and the notes
+- [ ] The release workflow builds the package, installs and tries it, then publishes it to PyPI
+  and makes the GitHub release. Check https://pypi.org/project/cppn-maker/ has the version and
+  the release page has the notes. To try a release first: Actions -> release -> Run workflow
+  publishes to TestPyPI

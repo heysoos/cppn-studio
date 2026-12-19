@@ -21,9 +21,12 @@ def test_the_ui_has_the_engine_version():
     assert package["version"] == cppn_maker.__version__
 
 
-def test_the_readme_downloads_this_version():
+def test_the_readme_installs_from_pypi_and_names_no_version():
+    """Install steps that never change between releases; PyPI shows the README, so links are absolute."""
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert f"download/v{cppn_maker.__version__}/cppn-maker-{cppn_maker.__version__}.zip" in readme
+    assert "uv tool install cppn-maker --torch-backend auto" in readme
+    assert cppn_maker.__version__ not in readme
+    assert "](docs/" not in readme and 'src="docs/' not in readme and "](LICENSE)" not in readme
 
 
 def test_the_mcp_server_reports_this_version():
