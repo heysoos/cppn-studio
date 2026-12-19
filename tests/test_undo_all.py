@@ -12,8 +12,8 @@ import pytest
 import torch
 from PIL import Image
 
-from cppn_maker.app.session import Session
-from cppn_maker.document.serialize import doc_to_json
+from cppn_studio.app.session import Session
+from cppn_studio.document.serialize import doc_to_json
 
 # Commands that are not undo steps, with the reason. Empty: every command is undoable.
 NOT_UNDOABLE: dict[str, str] = {}
@@ -204,8 +204,8 @@ def _snapshot(s: Session) -> dict:
     each CPPN layer its weights, restore points, kept original and training state."""
     import json
 
-    from cppn_maker.document.model import CPPNLayer
-    from cppn_maker.document.serialize import referenced_assets
+    from cppn_studio.document.model import CPPNLayer
+    from cppn_studio.document.serialize import referenced_assets
 
     doc = json.loads(doc_to_json(s.doc))
     pixels = {a: s.ctx.assets.image(a).copy() for a in sorted(referenced_assets(s.doc))}
