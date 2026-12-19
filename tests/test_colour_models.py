@@ -43,12 +43,13 @@ def test_every_model_with_or_without_alpha_renders_valid_straight_rgba(ctx, outp
     validate(random_document(10, 10, 1, 1))  # sanity: the default document is still valid
 
 
+# the loop and colour-space options only apply to the gradient output
+GRADIENT_OPTIONS = [(o, loop, sp) for o in MODELS for loop in (False, True) for sp in ("rgb", "oklab") if o == "mono" or (not loop and sp == "rgb")]
+
+
 @pytest.mark.parametrize("alpha", [False, True])
-@pytest.mark.parametrize("output", MODELS)
-@pytest.mark.parametrize("loop,space", [(False, "rgb"), (True, "rgb"), (False, "oklab"), (True, "oklab")])
+@pytest.mark.parametrize("output,loop,space", GRADIENT_OPTIONS)
 def test_gradients_flow_to_the_weights_without_nan(ctx, output, alpha, loop, space):
-    if output != "mono" and (loop or space != "rgb"):
-        pytest.skip("gradient options only apply to the gradient output")
     layer = _layer(output, alpha, gradient=STOPS, gradient_loop=loop, gradient_space=space)
     net = ctx.nets.get(layer)
     inputs = build_inputs(layer.net, torch.rand(200, 2, device=ctx.device) * 2 - 1, ctx, 1.5, 0.01)

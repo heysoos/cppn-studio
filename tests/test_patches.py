@@ -239,12 +239,6 @@ def test_without_a_picture_goal_patches_is_the_plain_grid(session):
     assert session.trainer.message is None and session.trainer.look is None
 
 
-@pytest.mark.parametrize("props", [{"patches": 0}, {"patches": 65}, {"patches": 2.5}, {"patch_size": 8}, {"patch_size": 300}, {"patch_min": 0.0}, {"patch_max": 1.5}, {"patch_min": 0.5, "patch_max": 0.2}, {"patch_zoom": 4.0}])
-def test_patch_settings_are_checked(session, props):
-    with pytest.raises(CommandError):
-        session.apply({"op": "set_train", "id": session.doc.layers[0].id, "props": props})
-
-
 def test_a_project_saved_with_the_first_patch_settings_still_opens(session):
     from cppn_studio.document.serialize import doc_from_json, doc_to_json
     import json

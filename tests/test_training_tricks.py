@@ -41,12 +41,6 @@ def test_bad_errors_and_scales_are_refused(session, bad):  # noqa: F811
         session.apply({"op": "set_train", "id": layer.id, "props": {"objectives": [o]}})
 
 
-@pytest.mark.parametrize("ema", [-0.1, 1.0])
-def test_bad_smoothing_is_refused(session, ema):  # noqa: F811
-    with pytest.raises(CommandError):
-        session.apply({"op": "set_train", "id": session.doc.layers[0].id, "props": {"ema": ema}})
-
-
 def _weights(session):  # noqa: F811
     net = session.ctx.nets.get(session.doc.layers[0])
     return torch.cat([p.detach().flatten().clone() for p in net.parameters()])

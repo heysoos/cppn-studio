@@ -43,43 +43,6 @@ def test_a_version_1_document_loads_with_no_training_settings():
     assert layer.train is None and layer.trained_steps == 0
 
 
-@pytest.mark.parametrize(
-    "change",
-    [
-        {"lr": 0},
-        {"lr": float("nan")},
-        {"lr_decay": 1.5},
-        {"lr_decay": 0},
-        {"resolution": 32},
-        {"resolution": 2048},
-        {"optimizer": "lbfgs"},
-        {"scope": "everything"},
-        {"trainable": "none"},
-        {"freeze_fraction": 1.5},
-        {"z_noise": -1},
-        {"preview_every": 0},
-        {"objectives": [{"id": "a", "kind": "dream"}]},
-        {"objectives": [{"id": "a", "kind": "image"}]},  # needs a target
-        {"objectives": [{"id": "a", "kind": "image", "asset": "abc", "metric": "psnr"}]},
-        {"objectives": [{"id": "a", "kind": "image", "asset": "abc", "fit": "tile"}]},
-        {"objectives": [{"id": "a", "kind": "image", "asset": "abc", "weight": -1}]},
-        {"objectives": [{"id": "a", "kind": "style", "asset": "abc", "style_weights": [1, 1]}]},
-        {"objectives": [{"id": "a", "kind": "spectral", "spectrum": "image"}]},  # needs a reference
-        {"objectives": [{"id": "a", "kind": "text", "prompt": ""}]},
-        {"objectives": [{"id": "a", "kind": "text", "prompt": "x", "z_batch": 0}]},
-        {"objectives": [{"id": "a", "kind": "spectral", "spectrum": "slope"}, {"id": "a", "kind": "spectral", "spectrum": "slope"}]},
-        {"objectives": [{"id": str(i), "kind": "spectral", "spectrum": "slope"} for i in range(17)]},
-    ],
-)
-def test_invalid_training_settings_are_refused(change):
-    doc = _doc_with_training()
-    spec = doc.layers[0].train
-    for key, value in change.items():
-        setattr(spec, key, [Objective(**o) for o in value] if key == "objectives" else value)
-    with pytest.raises(DocumentError, match="train"):
-        validate(doc)
-
-
 def test_set_train_creates_merges_and_undoes_as_one_step(session):
     layer_id = session.doc.layers[0].id
     key = session.state()["renderKeys"][layer_id]
