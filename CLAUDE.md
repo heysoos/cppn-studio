@@ -36,7 +36,8 @@ frontend/src/
 tests/              pytest, one file per engine area
 docs/               guide.md (using the app), mcp.md (MCP tools and every command),
                     effects.md (each effect), releasing.md (the release checklist),
-                    superpowers/ (the original design spec and plans)
+                    ui-style.md (UI rules)
+dev/                internal notes: superpowers/ (design specs, plans), handoff, mockup parity
 ```
 
 ## Run and test

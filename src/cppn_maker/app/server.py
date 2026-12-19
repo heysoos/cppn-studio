@@ -1,6 +1,6 @@
 """The engine as a local web service: one WebSocket for edits and rasters, plus a few HTTP routes.
 
-Messages are described in docs/superpowers/plans/2026-12-13-app.md (Protocol). Every engine
+Messages are described in dev/superpowers/plans/2026-12-13-app.md (Protocol). Every engine
 operation runs on the single Worker thread; the event loop only receives messages, sets flags
 and forwards results.
 """

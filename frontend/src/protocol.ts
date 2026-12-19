@@ -1,5 +1,5 @@
 import type { Rate } from "./weights/rates";
-// Types shared with the engine, and the binary frame codec. See docs/superpowers/plans/2026-12-13-app.md.
+// Types shared with the engine, and the binary frame codec. See dev/superpowers/plans/2026-12-13-app.md.
 import type { Tip } from "./render/tips";
 import type { Gradient, Selection } from "./state/selection";
 

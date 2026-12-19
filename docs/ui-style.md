@@ -120,4 +120,4 @@ new kind of comparison is one entry in `CATEGORIES` plus a token in `themes/toke
       fold, links are not shared, rows fill the width, tile pictures stay small, no text
       crosses a line and no text is wider than its box. Run it with the panel at 320 px.
 - [ ] Its words are in the vocabulary (rule 14), and it looks like a control at any value.
-- [ ] Anything the approved mockup draws for it is drawn: see `docs/ui-mockup-parity.md`.
+- [ ] Anything the approved mockup draws for it is drawn: see `dev/ui-mockup-parity.md`.

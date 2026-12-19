@@ -130,7 +130,7 @@ npm test
 npm run check:theme
 ```
 
-The design is described in [docs/superpowers/specs](docs/superpowers/specs/2026-12-13-cppn-maker-design.md).
+The design is described in [dev/superpowers/specs](dev/superpowers/specs/2026-12-13-cppn-maker-design.md).
 
 ## License
 
