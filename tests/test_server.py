@@ -499,6 +499,22 @@ def test_layers_are_copied_and_pasted_over_the_socket(served):
         assert state["undo"]["undoLabel"] == "Paste layer"
 
 
+def test_the_pixels_in_a_selection_are_copied_over_the_socket(served):
+    client, session, _ = served
+    layer = session.doc.layers[0]
+    box = {"shape": "rect", "box": [-0.5, -0.5, 0.5, 0.5]}
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "copy", "layers": [layer.id], "selection": box})
+        assert recv_json(ws, "state")["copied"] == 1
+        ws.send_json({"type": "cmd", "seq": 1, "cmd": {"op": "paste_layers", "above": layer.id}})
+        state = recv_json(ws, "state")
+        pasted = state["doc"]["layers"][1]
+        assert state["created"] == pasted["id"] and pasted["kind"] == "image" and pasted["paint"]
+        assert state["undo"]["undoLabel"] == "Paste"
+        ws.send_json({"type": "copy", "layers": [layer.id], "selection": {"shape": "rect", "box": [9, 9, 10, 10]}})
+        assert "nothing to copy" in recv_json(ws, "error")["message"]
+
+
 def test_a_layers_training_history_can_be_fetched_and_its_training_reset(served):
     client, session, _ = served
     layer = session.doc.layers[0]

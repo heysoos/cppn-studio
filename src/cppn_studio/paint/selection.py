@@ -131,6 +131,31 @@ def coverage(selection: dict | None, width: int, height: int, aspect: float, tra
     return cov.cpu().numpy()
 
 
+def bounds(selection: dict) -> tuple[float, float, float, float] | None:
+    """The document box [x0, y0, x1, y1] the selection lies in, or None when it is inverted (it
+    then reaches everywhere)."""
+    if selection.get("invert"):
+        return None
+    boxes = [selection["box"]] + [p["box"] for p in selection.get("more", ()) if p["op"] == "add"]
+    return min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)
+
+
+def window_coverage(selection: dict, width: int, height: int, aspect: float, window: tuple[int, int, int, int], device="cpu") -> np.ndarray:
+    """coverage() of a raster covering the canvas (no transforms), for only the pixels in `window`
+    (px0, py0, w, h): a big canvas need not be sampled everywhere."""
+    px0, py0, w, h = window
+    hx, hy = image_extent(width, height, aspect)
+    xs = (torch.arange(w * SUB, dtype=torch.float32, device=device) + 0.5) / SUB + px0
+    ys = (torch.arange(h * SUB, dtype=torch.float32, device=device) + 0.5) / SUB + py0
+    x, y = torch.meshgrid(xs / width * 2 * hx - hx, ys / height * 2 * hy - hy, indexing="xy")
+    inside = _inside(selection, x, y)
+    for part in selection.get("more", ()):
+        inside = inside | _inside(part, x, y) if part["op"] == "add" else inside & ~_inside(part, x, y)
+    if selection.get("invert"):
+        inside = ~inside
+    return inside.float().reshape(h, SUB, w, SUB).mean(dim=(1, 3)).cpu().numpy()
+
+
 def fill_colours(fill: dict, width: int, height: int, aspect: float, transforms: tuple[Transform, ...], device="cpu") -> np.ndarray:
     """(height, width, 4) float32 straight-alpha colour of a fill at each pixel.
     `fill` is {"colour": (r, g, b, a)} or {"gradient": parse_gradient(...)}."""

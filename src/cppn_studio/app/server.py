@@ -224,7 +224,15 @@ class Engine:
 
             self._run(conn, run_cmd, ack=msg.get("seq"))
         elif kind == "copy":
-            self._run(conn, lambda: {"copied": s.copy_layers([str(i) for i in msg.get("layers") or []])})
+
+            def copy_them():
+                layers = [str(i) for i in msg.get("layers") or []]
+                if msg.get("selection") is not None:  # the pixels inside a selection, of the first layer
+                    on = "mask" if msg.get("on") == "mask" else "layer"
+                    return {"copied": s.copy_pixels(layers[0] if layers else "", msg["selection"], on, bool(msg.get("merged")))}
+                return {"copied": s.copy_layers(layers)}
+
+            self._run(conn, copy_them)
         elif kind == "place_example":
 
             def place():

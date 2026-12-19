@@ -1,6 +1,7 @@
 // The window: top bar, tools, canvas, layers and properties, the help bar under the canvas, status line.
 import { useEffect } from "react";
 import { useUi } from "../actions";
+import { onCopy, onPaste } from "../input/clipboard";
 import { onShortcut } from "../input/shortcuts";
 import { uploadAsset } from "../net/socket";
 import { newGestureId, selectedLayer, useApp, type EngineStatus, type Tool } from "../state/store";
@@ -245,7 +246,15 @@ export function App() {
   const dialog = useUi((s) => s.dialog);
   useEffect(() => {
     window.addEventListener("keydown", onShortcut);
-    return () => window.removeEventListener("keydown", onShortcut);
+    window.addEventListener("copy", onCopy);
+    window.addEventListener("cut", onCopy);
+    window.addEventListener("paste", onPaste);
+    return () => {
+      window.removeEventListener("keydown", onShortcut);
+      window.removeEventListener("copy", onCopy);
+      window.removeEventListener("cut", onCopy);
+      window.removeEventListener("paste", onPaste);
+    };
   }, []);
   // The engine stays authoritative for unsaved-changes prompts; this catches closing a browser tab.
   useEffect(() => {
