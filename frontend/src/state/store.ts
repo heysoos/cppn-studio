@@ -71,8 +71,9 @@ export type AppState = {
   transforming: boolean;
   /** Turning transform mode off keeps the changes (Enter); `cancelTransform` (Esc) undoes them. */
   setTransforming: (on: boolean) => void;
-  /** While transforming: the one gesture every change goes under, and where each layer started. */
-  transformEdit: { gesture: string; starts: { id: string; transform: Transform }[] } | null;
+  /** While transforming: the one gesture every change goes under, where each layer started, and the
+   *  tool to give back after (a brush, fill, marquee or text tool is set aside for the box). */
+  transformEdit: { gesture: string; starts: { id: string; transform: Transform }[]; tool?: Tool } | null;
   cancelTransform: () => void;
   theme: string;
   status: EngineStatus | null;
@@ -238,15 +239,18 @@ export const useApp = create<AppState>()((set, get) => ({
   transforming: false,
   transformEdit: null,
   setTransforming: (on) =>
-    set((state) => ({
-      transforming: on,
-      transformEdit: on ? { gesture: newGestureId(), starts: selectedLayers(state).map((l) => ({ id: l.id, transform: { ...l.transform } })) } : null,
-    })),
+    set((state) => {
+      if (!on) return { transforming: false, transformEdit: null, tool: state.transformEdit?.tool ?? state.tool };
+      // with a tool that marks the canvas, a press would paint, fill or select instead of grabbing the box
+      const aside = BOX_TOOLS.has(state.tool) ? undefined : (state.transformEdit?.tool ?? state.tool);
+      const starts = selectedLayers(state).map((l) => ({ id: l.id, transform: { ...l.transform } }));
+      return { transforming: true, tool: aside ? "move" : state.tool, transformEdit: { gesture: newGestureId(), starts, tool: aside } };
+    }),
   cancelTransform: () => {
     const edit = get().transformEdit;
     // the same gesture, back where it began: the engine keeps no undo step for it
     for (const start of edit?.starts ?? []) get().sendCmd({ op: "set_layer", id: start.id, props: { transform: start.transform } }, edit!.gesture);
-    set({ transforming: false, transformEdit: null });
+    set((state) => ({ transforming: false, transformEdit: null, tool: edit?.tool ?? state.tool }));
   },
   theme: "darkroom",
   status: null,
@@ -378,6 +382,9 @@ export const useApp = create<AppState>()((set, get) => ({
   beginGesture: () => set((state) => ({ gestures: state.gestures + 1 })),
   endGesture: () => set((state) => ({ gestures: Math.max(0, state.gestures - 1), settleAt: Date.now() + SETTLE_MS })),
 }));
+
+/** Tools a press of which the transform box can take: the rest are set aside while transforming. */
+const BOX_TOOLS: ReadonlySet<Tool> = new Set(["move", "rotate", "scale", "hand"]);
 
 export function selectedLayer(state: AppState): Layer | null {
   return state.doc?.layers.find((l) => l.id === state.selectedId) ?? null;

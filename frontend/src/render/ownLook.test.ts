@@ -4,7 +4,7 @@ import { ownLook, stackFor, type Look, type RawPicture } from "./ownLook";
 
 const pixels = () => new Uint8ClampedArray([200, 100, 0, 255, 10, 20, 30, 128]);
 const raw = (): RawPicture => ({ pixels: pixels(), width: 2, height: 1 });
-const look = (effects: Effect[] = [], effects_on = true): Look => ({ effects, effects_on, transform: { tx: 0, ty: 0, scale: 1, rotation: 0 } });
+const look = (effects: Effect[] = [], effects_on = true): Look => ({ effects, effects_on, transform: { tx: 0, ty: 0, scale_x: 1, scale_y: 1, rotation: 0 } });
 const fx = (id: string, enabled = true): Effect => ({ id, kind: "blur", enabled, params: { radius: 0.02 } });
 
 describe("a small picture of a layer", () => {

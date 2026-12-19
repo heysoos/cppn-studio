@@ -82,16 +82,18 @@ export function movedTo(t: Transform, unit: number, x: number, y: number): Trans
 export function scaled(l: TextLayer, s: number, anchor: [number, number], unit: number): { props: Partial<TextProps>; transform: Transform } {
   const moved = movedTo(l.transform, unit, (1 - s) * anchor[0], (1 - s) * anchor[1]);
   const props = scaleProps(l, s);
-  return props ? { props, transform: moved } : { props: {}, transform: { ...moved, scale: l.transform.scale * s } };
+  return props ? { props, transform: moved } : { props: {}, transform: { ...moved, scale_x: l.transform.scale_x * s, scale_y: l.transform.scale_y * s } };
 }
 
 /** A layer scaled by its transform (the Scale tool, the transform box) with the scale moved into
- * the type; null when there is nothing to move or it cannot be. */
+ * the type; null when there is nothing to move or it cannot be. A stretch or a flip stays in the
+ * transform: the type has no place for it. */
 export function bakeScale(l: TextLayer): { props: Partial<TextProps>; transform: Transform } | null {
-  const s = l.transform.scale;
-  if (Math.abs(s - 1) < 1e-12) return null;
-  const props = scaleProps(l, s);
-  return props ? { props, transform: { ...l.transform, scale: 1 } } : null;
+  const { scale_x: sx, scale_y: sy } = l.transform;
+  if (Math.abs(sx - sy) > 1e-9 * Math.abs(sx) || sx <= 0) return null;
+  if (Math.abs(sx - 1) < 1e-12) return null;
+  const props = scaleProps(l, sx);
+  return props ? { props, transform: { ...l.transform, scale_x: 1, scale_y: 1 } } : null;
 }
 
 /** The box height that shows every line. */

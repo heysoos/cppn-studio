@@ -60,7 +60,7 @@ from ..net.presets import PRESETS
 from . import events
 from .presets import PresetStore
 from ..project.file import load_project, save_project
-from ..net.coords import canvas_region, compose, inverse, pixel_size, region_grid, to_layer_space
+from ..net.coords import canvas_region, compose, compose_affine, composes_exactly, inverse, invertible, pixel_size, place_affine, region_grid, to_layer_space
 from ..paint import brush, selection as marquee, tips
 from ..render.layer import MAX_MASK_DEPTH, RenderContext, build_inputs, render_layer, render_mask, to_rgba
 from ..text.ops import TextOps, text_key
@@ -205,6 +205,17 @@ def _find(doc: Document, layer_id) -> Layer:
         if layer.id == layer_id:
             return layer
     raise CommandError(f"no layer with id {layer_id!r}")
+
+
+def _similar(*transforms: Transform) -> bool:
+    """Whether a chain of placements (outermost first) only moves, turns and resizes evenly: a
+    round brush stays round through it."""
+    m = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+    for t in transforms:
+        m = compose_affine(m, place_affine(t))
+    a, b, c, d = m[:4]
+    size = abs(a * d - b * c)
+    return abs(a * a + b * b - c * c - d * d) <= 1e-9 * max(size, 1e-300) * 2 and abs(a * c + b * d) <= 1e-9 * max(size, 1e-300)
 
 
 def _merge(obj, props: dict) -> None:
@@ -1354,7 +1365,19 @@ class Session(TextOps):
             # Linking (or letting go) must not move the mask: from here on it follows the layer, or
             # stops, starting from exactly where it is now.
             m, l = layer.mask.transform, layer.transform
-            layer.mask.transform = compose(inverse(l), m) if layer.mask.linked else compose(l, m)
+            if not layer.mask.layer and (not invertible(l) if layer.mask.linked else not composes_exactly(l, m)):
+                # a stretched, turned layer: no placement of this raster undoes it; redraw the mask as it looks
+                aspect = doc.canvas.width_px / doc.canvas.height_px
+                width, height = brush.blank_size(aspect)
+                layer.mask.linked = was_linked
+                with torch.no_grad():
+                    shown = render_mask(layer, doc.canvas, canvas_region(doc.canvas, width, height), self.ctx, apply_invert=False)
+                grey = (shown.clamp(0, 1) * 255.0).round().to(torch.uint8).cpu().numpy()
+                kept = layer.mask
+                layer.mask = self._canvas_mask(doc, layer, grey, not was_linked, kept.fill)
+                layer.mask.invert = kept.invert
+            else:
+                layer.mask.transform = compose(inverse(l), m) if layer.mask.linked else compose(l, m)
         return "Edit mask", None, {}
 
     def _op_add_paint(self, doc, cmd):
@@ -1415,15 +1438,16 @@ class Session(TextOps):
                 rgba = (rgba.astype(np.float32) / np.iinfo(rgba.dtype).max * 255.0).round().astype(np.uint8)
             pixels, radius = to_pixels(points, layer.asset, layer.transform)
             w, h = assets.size(layer.asset)
-            if layer.paint and not all(radius <= x <= w - radius and radius <= y <= h - radius for x, y in pixels) and (layer.transform != Transform() or (w, h) != brush.blank_size(aspect)):
+            misses = not all(radius <= x <= w - radius and radius <= y <= h - radius for x, y in pixels)
+            if layer.paint and ((misses and (layer.transform != Transform() or (w, h) != brush.blank_size(aspect))) or not layer.transform.uniform):
                 # A paint layer that was moved, or made for another canvas shape, does not reach the
-                # stroke: redraw it, as it looks now, on a raster that covers the canvas.
+                # stroke; one that is stretched or flipped would take it as an ellipse: redraw it,
+                # as it looks now, on a raster that covers the canvas.
                 width, height = brush.blank_size(aspect)
                 with torch.no_grad():
                     shown = render_layer(layer, doc.canvas, canvas_region(doc.canvas, width, height), self.ctx)
                 rgba = (shown.clamp(0, 1) * 255.0).round().to(torch.uint8).cpu().numpy()
-                if layer.mask is not None and layer.mask.linked:
-                    layer.mask.transform = compose(layer.transform, layer.mask.transform)  # the mask stays where it is
+                self._mask_stays(doc, layer)
                 layer.transform = Transform()
                 layer.asset = assets.add_array(rgba)
                 pixels, radius = to_pixels(points, layer.asset, layer.transform)
@@ -1440,9 +1464,11 @@ class Session(TextOps):
             pixels, radius = to_pixels(points, mask.asset, *own(mask))
             w, h = assets.size(mask.asset)
             world = compose(layer.transform, mask.transform) if mask.linked else mask.transform
-            on_canvas = abs(world.tx) + abs(world.ty) + abs(world.rotation) + abs(world.scale - 1.0) < 1e-6
+            on_canvas = abs(world.tx) + abs(world.ty) + abs(world.rotation) + abs(world.scale_x - 1.0) + abs(world.scale_y - 1.0) < 1e-6
             reaches = all(radius <= x <= w - radius and radius <= y <= h - radius for x, y in pixels)
-            usable = on_canvas or reaches  # a mask that moved away with its layer may not reach where the brush is
+            # a mask that moved away with its layer may not reach where the brush is; one under a
+            # stretch would take the round brush as an ellipse
+            usable = (on_canvas or reaches) and _similar(*own(mask))
         if not usable:
             # No mask yet (everything shows), one that cannot be painted as it is, or one that does
             # not reach the stroke: redraw it, as it looks now, on a raster covering the canvas.
@@ -1453,8 +1479,8 @@ class Session(TextOps):
                 with torch.no_grad():
                     shown = render_mask(layer, doc.canvas, canvas_region(doc.canvas, width, height), self.ctx)
                 grey, linked, fill = (shown.clamp(0, 1) * 255.0).round().to(torch.uint8).cpu().numpy(), mask.linked, mask.fill
-            placed = inverse(layer.transform) if linked else Transform()  # on the canvas now, whatever the layer's placement
-            layer.mask = mask = Mask(asset=assets.add_array(grey), transform=placed, channel="luma", linked=linked, fill=fill)
+            layer.mask = mask = self._canvas_mask(doc, layer, grey, linked, fill)
+            grey = assets.image(mask.asset)[..., 0]
             pixels, radius = to_pixels(points, mask.asset, *own(mask))
         else:
             grey = assets.image(mask.asset)[..., 0]
@@ -1463,6 +1489,60 @@ class Session(TextOps):
         clip = marquee.coverage(chosen, grey.shape[1], grey.shape[0], aspect, own(mask), self.device) if chosen else None
         mask.asset = assets.add_array(brush.paint_grey(grey, pixels, radius, feather, opacity, 0.0 if erase else 1.0, self.device, tip, flow, seed, clip))
         return "Paint mask", None, {}
+
+    def _canvas_mask(self, doc, layer, grey: np.ndarray, linked: bool, fill: float) -> Mask:
+        """A painted mask from `grey`, a raster covering the canvas, that looks the same: placed on
+        the canvas whatever the layer's placement. When a linked mask cannot undo the layer's
+        placement (stretched and turned), the raster is redrawn square to the layer's turn and
+        large enough to cover the canvas, stretched back by the mask's own placement."""
+        assets, aspect = self.ctx.assets, doc.canvas.width_px / doc.canvas.height_px
+        l = layer.transform
+        if not linked:
+            return Mask(asset=assets.add_array(grey), transform=Transform(), channel="luma", linked=False, fill=fill)
+        if invertible(l):
+            return Mask(asset=assets.add_array(grey), transform=inverse(l), channel="luma", linked=True, fill=fill)
+        c, s = abs(math.cos(l.rotation)), abs(math.sin(l.rotation))
+        ex, ey = c * aspect + s, s * aspect + c  # the canvas's half extents, square to the turn
+        long = brush.PAINT_LONG_SIDE
+        width, height = (long, max(1, round(long * ey / ex))) if ex >= ey else (max(1, round(long * ex / ey)), long)
+        hx, hy = image_extent(width, height, aspect)
+        k = ex / hx
+        # world = turn(l.rotation) * k: the mask's own placement takes the layer's stretch away
+        cr, sr = math.cos(-l.rotation), math.sin(-l.rotation)
+        dx, dy = -l.tx, -l.ty
+        placed = Transform(tx=(cr * dx - sr * dy) / l.scale_x, ty=(sr * dx + cr * dy) / l.scale_y, scale_x=k / l.scale_x, scale_y=k / l.scale_y)
+        world = place_affine(Transform(rotation=l.rotation, scale_x=k, scale_y=k))
+        xs = (torch.arange(width, dtype=torch.float32) + 0.5) / width * 2 * hx - hx
+        ys = (torch.arange(height, dtype=torch.float32) + 0.5) / height * 2 * hy - hy
+        py, px = torch.meshgrid(ys, xs, indexing="ij")
+        x = world[0] * px + world[2] * py + world[4]
+        y = world[1] * px + world[3] * py + world[5]
+        gh, gw = grey.shape
+        chx, chy = image_extent(gw, gh, aspect)
+        grid = torch.stack([x / chx, y / chy], dim=-1).unsqueeze(0)
+        src = torch.from_numpy(grey.astype(np.float32) / 255.0)[None, None]
+        out = torch.nn.functional.grid_sample(src, grid, mode="bilinear", padding_mode="border", align_corners=False)[0, 0]
+        off = (x.abs() > chx) | (y.abs() > chy)
+        out = torch.where(off, torch.full_like(out, float(fill)), out)
+        sampled = (out.clamp(0, 1) * 255.0).round().to(torch.uint8).numpy()
+        return Mask(asset=assets.add_array(sampled), transform=placed, channel="luma", linked=True, fill=fill)
+
+    def _mask_stays(self, doc, layer) -> None:
+        """Before the layer's placement is drawn into its pixels (it goes back to the identity): its
+        linked mask takes that placement on, so it stays where it is; redrawn on the canvas when the
+        two together shear, which no placement holds."""
+        mask = layer.mask
+        if mask is None or not mask.linked:
+            return
+        if mask.layer or composes_exactly(layer.transform, mask.transform):
+            mask.transform = compose(layer.transform, mask.transform)
+            return
+        aspect = doc.canvas.width_px / doc.canvas.height_px
+        width, height = brush.blank_size(aspect)
+        with torch.no_grad():
+            shown = render_mask(layer, doc.canvas, canvas_region(doc.canvas, width, height), self.ctx, apply_invert=False)
+        mask.asset = self.ctx.assets.add_array((shown.clamp(0, 1) * 255.0).round().to(torch.uint8).cpu().numpy())
+        mask.transform, mask.channel = Transform(), "luma"
 
     def _selection(self, cmd) -> dict | None:
         try:
@@ -1480,8 +1560,7 @@ class Session(TextOps):
             width, height = brush.blank_size(aspect)
             with torch.no_grad():
                 shown = render_layer(layer, doc.canvas, canvas_region(doc.canvas, width, height), self.ctx)
-            if layer.mask is not None and layer.mask.linked:
-                layer.mask.transform = compose(layer.transform, layer.mask.transform)  # the mask stays where it is
+            self._mask_stays(doc, layer)
             layer.transform = Transform()
             layer.asset = assets.add_array((shown.clamp(0, 1) * 255.0).round().to(torch.uint8).cpu().numpy())
         rgba = assets.image(layer.asset)
@@ -1509,9 +1588,8 @@ class Session(TextOps):
             with torch.no_grad():
                 shown = render_mask(layer, doc.canvas, canvas_region(doc.canvas, width, height), self.ctx)
             grey, linked, fill = (shown.clamp(0, 1) * 255.0).round().to(torch.uint8).cpu().numpy(), mask.linked, mask.fill
-        placed = inverse(layer.transform) if linked else Transform()
-        layer.mask = Mask(asset=assets.add_array(grey), transform=placed, channel="luma", linked=linked, fill=fill)
-        return grey, own(layer.mask)
+        layer.mask = self._canvas_mask(doc, layer, grey, linked, fill)
+        return assets.image(layer.mask.asset)[..., 0], own(layer.mask)
 
     def _op_fill(self, doc, cmd):
         """Fill a layer's pixels, or its mask, with a colour or a gradient: all of it, or a selection."""
@@ -1637,9 +1715,8 @@ class Session(TextOps):
     def _rasterized(self, doc: Document, layer: Layer, rgba: torch.Tensor) -> ImageLayer:
         """The image layer that holds `rgba` (the layer drawn over the canvas) in the layer's place."""
         asset = self.ctx.assets.add_array((rgba.clamp(0, 1) * 255).round().to(torch.uint8).cpu().numpy())
+        self._mask_stays(doc, layer)
         mask = layer.mask
-        if mask is not None and mask.linked:
-            mask.transform = compose(layer.transform, mask.transform)  # the mask stays where it is
         pixels = ImageLayer(
             id=layer.id, name=layer.name, asset=asset, visible=layer.visible, opacity=layer.opacity, blend=layer.blend,
             transform=Transform(), mask=mask, target=layer.target, paint=True, clip=layer.clip,

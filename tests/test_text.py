@@ -269,7 +269,7 @@ def test_text_layers_save_and_load():
     doc = Document(canvas=CANVAS, layers=[text_layer(text="a\nb", box=[120.0, 80.0], leading=70.0, caps=True, stroke_width=2.0)])
     again = doc_from_json(doc_to_json(doc))
     assert again == doc
-    assert json.loads(doc_to_json(doc))["schema"] == 7
+    assert json.loads(doc_to_json(doc))["schema"] == 8
 
 
 def test_older_documents_still_load():

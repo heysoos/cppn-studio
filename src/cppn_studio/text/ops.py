@@ -64,7 +64,7 @@ class TextOps:
         if "name" in cmd:
             layer.name, layer.named = str(cmd["name"]), True
         if cmd.get("transform"):
-            unknown = set(cmd["transform"]) - {f.name for f in dataclasses.fields(Transform)}
+            unknown = set(cmd["transform"]) - {f.name for f in dataclasses.fields(Transform)} - {"scale"}  # scale: both axes, as before 0.3
             if unknown:
                 raise CommandError(f"unknown transform property {sorted(unknown)[0]!r}")
             layer.transform = Transform(**{**dataclasses.asdict(Transform()), **cmd["transform"]})

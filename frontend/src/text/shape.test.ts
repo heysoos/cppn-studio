@@ -28,7 +28,7 @@ function layer(props: Partial<TextLayer>, transform: Partial<Transform> = {}): T
     clip: false,
     effects: [],
     ...props,
-    transform: { tx: 0.1, ty: -0.2, rotation: 0.3, scale: 1, ...transform },
+    transform: { tx: 0.1, ty: -0.2, rotation: 0.3, scale_x: 1, scale_y: 1, ...transform },
   } as TextLayer;
 }
 const lay = (l: TextLayer) => layout(l.text, metrics, dpi, l);
@@ -88,7 +88,7 @@ describe("scaling a text layer", () => {
     const l = layer({ text: "one two three four", size: 20, leading: 30, box: [90, 70], stroke_width: 2, baseline: 1, tracking: 50 });
     const out = scaled(l, 1.5, [0, 0], unit);
     expect(out.props).toEqual({ size: 30, leading: 45, box: [135, 105], stroke_width: 3, baseline: 1.5 });
-    expect(out.transform.scale).toBe(1);
+    expect(out.transform.scale_x).toBe(1);
     const big = { ...l, ...out.props, transform: out.transform } as TextLayer;
     // the same lines, every pen 1.5 times as far from the anchor
     expect(lay(big).lines.map((x) => [x.start, x.end])).toEqual(lay(l).lines.map((x) => [x.start, x.end]));
@@ -112,15 +112,20 @@ describe("scaling a text layer", () => {
     const l = layer({ text: "hi", size: 8000 });
     const out = scaled(l, 2, [0, 0], unit);
     expect(out.props).toEqual({});
-    expect(out.transform.scale).toBe(2);
+    expect(out.transform.scale_x).toBe(2);
   });
   it("bakes a layer scaled with the Scale tool, leaving the picture as it is", () => {
-    const l = layer({ text: "Hello\nworld", size: 20, align: "center" }, { scale: 2.5 });
+    const l = layer({ text: "Hello\nworld", size: 20, align: "center" }, { scale_x: 2.5, scale_y: 2.5 });
     const out = bakeScale(l)!;
     expect(out.props.size).toBeCloseTo(50, 12);
-    expect(out.transform.scale).toBe(1);
+    expect(out.transform.scale_x).toBe(1);
+    expect(out.transform.scale_y).toBe(1);
     same(pens(l), pens({ ...l, ...out.props, transform: out.transform } as TextLayer));
     expect(bakeScale(layer({ text: "x" }))).toBeNull();
+  });
+  it("leaves a stretch or a flip in the transform", () => {
+    expect(bakeScale(layer({ text: "x" }, { scale_x: 2, scale_y: 1 }))).toBeNull();
+    expect(bakeScale(layer({ text: "x" }, { scale_x: -1, scale_y: -1 }))).toBeNull();
   });
 });
 

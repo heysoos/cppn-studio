@@ -3,6 +3,7 @@
 // curves a lookup table and each channel's tone.
 import { curveOn, curvesTable, CURVE_LUT_SIZE } from "../gl/curves";
 import type { Curves, Effect, EffectParam, EffectReach, EffectSpec, Layer, Region, Transform } from "../protocol";
+import { sizeOf } from "../gl/affine";
 
 /** A lookup table for a sampler uniform: RGBA floats, `width` x `height`; the same `key`, the same table. */
 export type Lut = { data: Float32Array; width: number; height: number; key: string };
@@ -63,7 +64,7 @@ export function resolveParams(
       continue;
     } else if (p.kind === "amount") {
       r = clampAmount(p, Number(v));
-      if (p.unit === "size") r = (r * short * transform.scale) / dx;
+      if (p.unit === "size") r = (r * short * sizeOf(transform)) / dx;
       else if (p.unit === "angle") r = r + transform.rotation;
     } else if (p.kind === "choice") {
       const i = p.choices.indexOf(v as string);
@@ -74,8 +75,8 @@ export function resolveParams(
       r = hexToRgb(v as string);
     } else {
       const [px, py] = v as number[];
-      const x = transform.tx + transform.scale * (c * px - s * py);
-      const y = transform.ty + transform.scale * (s * px + c * py);
+      const x = transform.tx + c * transform.scale_x * px - s * transform.scale_y * py;
+      const y = transform.ty + s * transform.scale_x * px + c * transform.scale_y * py;
       r = [(x - region.x0) / dx, (y - region.y0) / dy];
     }
     out[`p_${p.name}`] = r;
@@ -114,5 +115,5 @@ export function stackReach(effects: Effect[], catalogue: Record<string, EffectSp
 
 /** How far (shares of the canvas's short side) a layer's active effects read from, its scale included: what its renders are padded by. */
 export function layerReach(layer: Layer, catalogue: Record<string, EffectSpec>): number {
-  return layer.effects_on ? stackReach(layer.effects, catalogue) * layer.transform.scale : 0;
+  return layer.effects_on ? stackReach(layer.effects, catalogue) * sizeOf(layer.transform) : 0;
 }

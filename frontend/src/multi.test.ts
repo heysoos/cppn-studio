@@ -3,7 +3,7 @@ import { fanOut, pickLayers, placeGroup } from "./multi";
 import type { Command, Layer } from "./protocol";
 
 const order = ["a", "b", "c", "d", "e"];
-const T = (tx: number, ty: number, rotation = 0, scale = 1) => ({ tx, ty, rotation, scale });
+const T = (tx: number, ty: number, rotation = 0, scale = 1) => ({ tx, ty, rotation, scale_x: scale, scale_y: scale });
 
 describe("pickLayers", () => {
   it("a plain click selects one layer", () => {
@@ -41,9 +41,30 @@ describe("placeGroup", () => {
   });
   it("scales the group about one point, so the gaps between layers scale too", () => {
     expect(placeGroup(starts, { kind: "scale", pivot: [0, 0], factor: 3 })).toEqual([
-      { id: "a", transform: { tx: 0, ty: 0, scale: 3 } },
-      { id: "b", transform: { tx: 3, ty: 0, scale: 6 } },
+      { id: "a", transform: { tx: 0, ty: 0, scale_x: 3, scale_y: 3 } },
+      { id: "b", transform: { tx: 3, ty: 0, scale_x: 6, scale_y: 6 } },
     ]);
+  });
+  it("stretches a layer along its own axes, the gaps stretching too", () => {
+    const [a, b] = placeGroup(starts.slice(0, 1).concat([{ id: "b", transform: T(1, 1) }]), { kind: "stretch", pivot: [0, 0], rotation: 0, fx: 2, fy: 0.5 });
+    expect(a.transform).toEqual({ tx: 0, ty: 0, scale_x: 2, scale_y: 0.5 });
+    expect(b.transform).toEqual({ tx: 2, ty: 0.5, scale_x: 2, scale_y: 0.5 });
+  });
+  it("swaps the axes of a layer a quarter turn off the frame", () => {
+    const [a] = placeGroup([{ id: "a", transform: T(0, 0, Math.PI / 2) }], { kind: "stretch", pivot: [0, 0], rotation: 0, fx: 2, fy: 0.5 });
+    expect(a.transform.scale_x).toBeCloseTo(0.5);
+    expect(a.transform.scale_y).toBeCloseTo(2);
+  });
+  it("resizes evenly a layer turned at an angle to the frame, as a placement cannot shear", () => {
+    const [b] = placeGroup([starts[1]], { kind: "stretch", pivot: [0, 0], rotation: 0, fx: 4, fy: 1 });
+    expect(b.transform.scale_x).toBeCloseTo(4);
+    expect(b.transform.scale_y).toBeCloseTo(4);
+    expect(b.transform.tx).toBeCloseTo(4);
+  });
+  it("flips with a negative stretch", () => {
+    const [a] = placeGroup([starts[0]], { kind: "stretch", pivot: [0, 0], rotation: 0, fx: -1, fy: 1 });
+    expect(a.transform.scale_x).toBe(-1);
+    expect(a.transform.scale_y).toBe(1);
   });
 });
 

@@ -6,7 +6,8 @@ import type { Gradient, Selection } from "./state/selection";
 /** How a network's Fourier waves are drawn: see net/cppn.py. */
 export type FourierMode = "classic" | "gaussian" | "uniform" | "grid" | "octaves";
 
-export type Transform = { tx: number; ty: number; rotation: number; scale: number };
+/** Places a layer: document = (tx, ty) + turn(rotation) * (scale_x * x, scale_y * y). A negative scale flips that axis. */
+export type Transform = { tx: number; ty: number; rotation: number; scale_x: number; scale_y: number };
 /** [x, y, l, r, ml, mr]: a point, its handle lengths (fractions of the gap to each neighbour) and the slopes either side. */
 export type CurvePoint = [number, number, number, number, number, number];
 export type CurveChannel = "all" | "r" | "g" | "b" | "a";

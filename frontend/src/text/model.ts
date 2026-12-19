@@ -52,7 +52,7 @@ export function applyTextCmd(doc: Doc, cmd: Extract<Command, { op: "add_text" | 
         visible: true,
         opacity: 1,
         blend: "normal",
-        transform: { tx: 0, ty: 0, rotation: 0, scale: 1, ...cmd.transform },
+        transform: { tx: 0, ty: 0, rotation: 0, scale_x: 1, scale_y: 1, ...cmd.transform },
         mask: null,
         target: false,
         clip: false,

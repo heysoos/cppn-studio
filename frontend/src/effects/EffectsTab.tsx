@@ -8,6 +8,7 @@ import { helpAttrs, Setting } from "../kit";
 import { useWidth } from "../kit/useWidth";
 import { onFrame, send as sendMessage } from "../net/socket";
 import { DEFAULT_TRAIN, type Command, type CurveChannel, type CurvePoint, type Curves, type Effect, type EffectParam, type EffectSpec, type Layer, type Levels, type PlaceExampleMessage, type Transform } from "../protocol";
+import { apply, localAffine, placeAffine } from "../gl/affine";
 import { drawOwnLook, lookKey, ownLook, rawPicture, stackFor, type Look, type RawPicture } from "../render/ownLook";
 import { LAYER, type Channel } from "../settings/layer";
 import { canvasRect } from "../render/scheduler";
@@ -67,20 +68,15 @@ type Rect = { x0: number; y0: number; x1: number; y1: number };
 
 /** A layer-space point as a place on the centre pad, (0, 0) top left to (1, 1) bottom right of the canvas `rect`. */
 export function pointToPad(p: number[], t: Transform, rect: Rect): [number, number] {
-  const c = Math.cos(t.rotation);
-  const s = Math.sin(t.rotation);
-  const x = t.tx + t.scale * (c * p[0] - s * p[1]);
-  const y = t.ty + t.scale * (s * p[0] + c * p[1]);
+  const [x, y] = apply(placeAffine(t), p[0], p[1]);
   return [(x - rect.x0) / (rect.x1 - rect.x0), (y - rect.y0) / (rect.y1 - rect.y0)];
 }
 
 /** A place on the centre pad as the layer-space point under it, to three places. */
 export function padToPoint([u, v]: number[], t: Transform, rect: Rect): number[] {
-  const x = rect.x0 + u * (rect.x1 - rect.x0) - t.tx;
-  const y = rect.y0 + v * (rect.y1 - rect.y0) - t.ty;
-  const c = Math.cos(t.rotation) / t.scale;
-  const s = Math.sin(t.rotation) / t.scale;
-  return [c * x + s * y, -s * x + c * y].map((n) => +n.toFixed(3) || 0);
+  const x = rect.x0 + u * (rect.x1 - rect.x0);
+  const y = rect.y0 + v * (rect.y1 - rect.y0);
+  return apply(localAffine(t), x, y).map((n) => +n.toFixed(3) || 0);
 }
 
 /** Enter or Space on a step tile picks it; keys pressed on the tile's own buttons are theirs. */

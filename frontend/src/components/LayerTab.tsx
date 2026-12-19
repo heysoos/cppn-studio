@@ -1,4 +1,5 @@
 // Properties every layer has: its name, where it sits, and its mask. Colour is in the Effects tab.
+import { PLACED, sizeOf, withSize } from "../gl/affine";
 import { applyMask } from "../actions";
 import { chooseImage } from "../net/socket";
 import type { Command, Layer, Transform } from "../protocol";
@@ -27,7 +28,7 @@ export function LayerTab({ layer }: { layer: Layer }) {
   const set = (props: LayerProps, gesture?: string) =>
     sendCmd({ op: "set_layer", id: layer.id, props }, gesture);
   const t = layer.transform;
-  const moved = t.tx !== 0 || t.ty !== 0 || t.rotation !== 0 || t.scale !== 1;
+  const moved = t.tx !== 0 || t.ty !== 0 || t.rotation !== 0 || t.scale_x !== 1 || t.scale_y !== 1;
 
   const importMask = async () => {
     const asset = await chooseImage();
@@ -90,7 +91,7 @@ export function LayerTab({ layer }: { layer: Layer }) {
           moved && (
             <Button
               onClick={() =>
-                set({ transform: { tx: 0, ty: 0, rotation: 0, scale: 1 } })
+                set({ transform: { ...PLACED } })
               }
               title="Put the layer back where it started"
             >
@@ -202,8 +203,11 @@ function TransformGrid({
       />
       <Setting
         spec={LAYER.scale}
-        value={t.scale}
-        onChange={(scale, g) => onChange({ scale }, g)}
+        value={sizeOf(t)}
+        onChange={(scale, g) => {
+          const { scale_x, scale_y } = withSize(t, scale); // the stretch and any flip stay
+          onChange({ scale_x, scale_y }, g);
+        }}
       />
     </div>
   );

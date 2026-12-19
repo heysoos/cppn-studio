@@ -208,7 +208,7 @@ any time.
 | T | text: click for point text, drag a box for paragraph text |
 | H or Space | pan |
 | Wheel; Ctrl+0 or middle click | zoom; fit |
-| Ctrl+T | transform box: drag a corner to scale (Alt: about the centre), the inside to move, outside it to turn (Shift: 15° steps). Enter or Esc leaves. |
+| Ctrl+T | transform box: drag a side handle to stretch one way, a corner to stretch both (Shift keeps the proportions, Alt works about the centre; dragging past the opposite side flips), the inside to move, outside it to turn (Shift: 15° steps). Enter or Esc leaves. |
 | Ctrl+Z, Ctrl+Y | undo, redo |
 | Ctrl+C, Ctrl+V | copy the selected layers, paste them above the selected layer |
 | Ctrl+S, Ctrl+E | save, export |

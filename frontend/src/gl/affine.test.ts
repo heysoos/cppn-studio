@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { apply, compose, docToUv, invert, layerLookup, localAffine, maskAffine, maskLookup, reproject, toMat3 } from "../gl/affine";
+import { apply, compose, docToUv, fromAffine, invert, layerLookup, localAffine, maskAffine, maskLookup, placeAffine, reproject, sizeOf, toMat3, withSize } from "../gl/affine";
 import { type Layer, type Transform } from "../protocol";
 import { T0, cppn } from "../testDocs";
 
 describe("affine", () => {
-  const t: Transform = { tx: 1, ty: 0, rotation: Math.PI / 2, scale: 2 };
+  const t: Transform = { tx: 1, ty: 0, rotation: Math.PI / 2, scale_x: 2, scale_y: 2 };
 
   it("matches the engine's layer-space mapping", () => {
     const [x, y] = apply(localAffine(t), 1, 2);
@@ -14,7 +14,7 @@ describe("affine", () => {
   });
 
   it("inverts and composes", () => {
-    const m = localAffine({ tx: -0.2, ty: 0.5, rotation: 0.3, scale: 0.7 });
+    const m = localAffine({ tx: -0.2, ty: 0.5, rotation: 0.3, scale_x: 0.7, scale_y: 0.7 });
     const [x, y] = apply(compose(invert(m), m), 0.37, -1.2);
     expect(x).toBeCloseTo(0.37, 9);
     expect(y).toBeCloseTo(-1.2, 9);
@@ -84,5 +84,31 @@ describe("pictures made from an image that has since been replaced", () => {
     layerLookup(dragged, shown).forEach((v, i) => expect(v).toBeCloseTo(docToUv(shown.toLocal, localAffine(dragged.transform), region)[i], 9));
     // a network's picture has no image behind it: it always follows the layer
     layerLookup(dragged, { toLocal: shown.toLocal, region }).forEach((v, i) => expect(v).toBeCloseTo(docToUv(shown.toLocal, localAffine(dragged.transform), region)[i], 9));
+  });
+});
+
+describe("stretched and flipped placements", () => {
+  const t: Transform = { tx: 0.3, ty: -0.2, rotation: 0.7, scale_x: 2, scale_y: -0.5 };
+  it("places a layer point by stretching, turning, then moving", () => {
+    const [x, y] = apply(placeAffine(t), 1, 1);
+    const [u, v] = [2 * 1, -0.5 * 1];
+    expect(x).toBeCloseTo(0.3 + Math.cos(0.7) * u - Math.sin(0.7) * v, 12);
+    expect(y).toBeCloseTo(-0.2 + Math.sin(0.7) * u + Math.cos(0.7) * v, 12);
+  });
+  it("takes a document point back to the layer", () => {
+    const [x, y] = apply(placeAffine(t), 0.4, -0.9);
+    const [u, v] = apply(localAffine(t), x, y);
+    expect(u).toBeCloseTo(0.4, 12);
+    expect(v).toBeCloseTo(-0.9, 12);
+  });
+  it("reads a placement back from its affine, flips included", () => {
+    const back = fromAffine(placeAffine(t));
+    for (const k of ["tx", "ty", "rotation", "scale_x", "scale_y"] as const) expect(back[k]).toBeCloseTo(t[k], 12);
+  });
+  it("sizes by the geometric mean, keeping the stretch and flip", () => {
+    expect(sizeOf(t)).toBeCloseTo(1, 12);
+    const big = withSize(t, 3);
+    expect(big.scale_x / big.scale_y).toBeCloseTo(-4, 12);
+    expect(sizeOf(big)).toBeCloseTo(3, 12);
   });
 });

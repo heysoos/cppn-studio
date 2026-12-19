@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import uuid
 from dataclasses import dataclass, field
 
@@ -42,14 +43,56 @@ class Canvas:
         return self.width_px / self.height_px
 
 
-@dataclass
+@dataclass(init=False)
 class Transform:
-    """Places layer content in the document: doc = t + scale * R(rotation) * layer."""
+    """Places layer content in the document: doc = t + R(rotation) * diag(scale_x, scale_y) * layer.
+
+    The layer is stretched along its own axes first, then turned, so its frame stays a rectangle.
+    A negative scale flips that axis. `scale` (also accepted when making one, as files and
+    commands from before 0.3 have it) is the overall size, the geometric mean of the two: setting
+    it resizes both and keeps their ratio."""
 
     tx: float = 0.0
     ty: float = 0.0
     rotation: float = 0.0  # radians
-    scale: float = 1.0
+    scale_x: float = 1.0
+    scale_y: float = 1.0
+
+    def __init__(self, tx: float = 0.0, ty: float = 0.0, rotation: float = 0.0, scale: float | None = None, scale_x: float = 1.0, scale_y: float = 1.0):
+        self.tx, self.ty, self.rotation = tx, ty, rotation
+        self.scale_x, self.scale_y = scale_x, scale_y
+        if scale is not None:
+            self.scale_x, self.scale_y = _times(scale_x, scale), _times(scale_y, scale)
+
+    @property
+    def scale(self) -> float:
+        try:
+            return abs(self.scale_x * self.scale_y) ** 0.5
+        except TypeError:
+            return float("nan")
+
+    @scale.setter
+    def scale(self, value: float) -> None:
+        now = self.scale
+        number = isinstance(value, (int, float)) and not isinstance(value, bool)
+        if not number or not value > 0:
+            self.scale_x = self.scale_y = 0.0 if number else float("nan")  # refused when the document is checked
+        elif now > 0 and math.isfinite(now):
+            self.scale_x, self.scale_y = self.scale_x * value / now, self.scale_y * value / now
+        else:
+            self.scale_x = self.scale_y = value
+
+    @property
+    def uniform(self) -> bool:
+        """The same size along both axes and no flip: a similarity, as every transform was before 0.3."""
+        return self.scale_x == self.scale_y
+
+
+def _times(a, b):
+    try:
+        return a * b
+    except TypeError:
+        return float("nan")
 
 
 @dataclass

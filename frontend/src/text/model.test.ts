@@ -23,7 +23,7 @@ describe("local text commands", () => {
     expect(isText(t) && t.text).toBe("Hi");
     expect(t.name).toBe("Hi");
     expect(isText(t) && t.size).toBe(TEXT_DEFAULTS.size);
-    expect(t.transform).toEqual({ tx: 0.5, ty: 0.25, rotation: 0, scale: 1 });
+    expect(t.transform).toEqual({ tx: 0.5, ty: 0.25, rotation: 0, scale_x: 1, scale_y: 1 });
     d = applyLocal(d, { op: "add_text", id: "t2", props: {} });
     d = applyLocal(d, { op: "add_text", id: "t3", props: {}, above: "t1" });
     expect(d.layers.map((l) => l.id)).toEqual(["t1", "t3", "t2"]);
@@ -42,9 +42,9 @@ describe("local text commands", () => {
 });
 
 describe("text geometry", () => {
-  const t = { tx: 0.2, ty: -0.1, rotation: Math.PI / 2, scale: 2 };
+  const t = { tx: 0.2, ty: -0.1, rotation: Math.PI / 2, scale_x: 2, scale_y: 2 };
   it("text pixels are canvas pixels at scale 1", () => {
-    const m = textToDoc({ tx: 0, ty: 0, rotation: 0, scale: 1 }, 100);
+    const m = textToDoc({ tx: 0, ty: 0, rotation: 0, scale_x: 1, scale_y: 1 }, 100);
     expect(apply(m, 100, 50)).toEqual([1, 0.5]);
   });
   it("text to document and back", () => {
@@ -54,12 +54,12 @@ describe("text geometry", () => {
     expect(back[1]).toBeCloseTo(10, 9);
   });
   it("text to screen follows the view", () => {
-    const m = textToScreen({ tx: 0, ty: 0, rotation: 0, scale: 1 }, 100, { cx: 0, cy: 0, zoom: 50 }, { width: 200, height: 100 });
+    const m = textToScreen({ tx: 0, ty: 0, rotation: 0, scale_x: 1, scale_y: 1 }, 100, { cx: 0, cy: 0, zoom: 50 }, { width: 200, height: 100 });
     expect(apply(m, 100, 0)).toEqual([150, 50]);
   });
   it("a drag makes a box from its top-left corner, in text pixels", () => {
     const made = boxFromDrag([0.5, 0.2], [-0.5, -0.2], 100);
-    expect(made.transform).toEqual({ tx: -0.5, ty: -0.2, rotation: 0, scale: 1 });
+    expect(made.transform).toEqual({ tx: -0.5, ty: -0.2, rotation: 0, scale_x: 1, scale_y: 1 });
     expect(made.box[0]).toBeCloseTo(100, 9);
     expect(made.box[1]).toBeCloseTo(40, 9);
   });

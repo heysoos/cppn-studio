@@ -21,8 +21,8 @@ export function contentExtent(imgW: number, imgH: number, aspect: number, conten
 
 export function layerBox(t: Transform, aspect: number, extent?: Extent): Box {
   const [x0, y0, x1, y1] = extent ?? [-aspect, -1, aspect, 1];
-  const [c, s] = [Math.cos(t.rotation) * t.scale, Math.sin(t.rotation) * t.scale];
-  const place = (x: number, y: number): [number, number] => [t.tx + c * x - s * y, t.ty + s * x + c * y];
+  const [c, s] = [Math.cos(t.rotation), Math.sin(t.rotation)];
+  const place = (x: number, y: number): [number, number] => [t.tx + c * t.scale_x * x - s * t.scale_y * y, t.ty + s * t.scale_x * x + c * t.scale_y * y];
   return { corners: [place(x0, y0), place(x1, y0), place(x1, y1), place(x0, y1)], centre: place((x0 + x1) / 2, (y0 + y1) / 2) };
 }
 
@@ -67,6 +67,33 @@ export function scalePivot(box: Box, handle: number, fromCentre: boolean): [numb
   if (fromCentre) return box.centre;
   const opposite = handle < 4 ? (handle + 2) % 4 : 4 + ((handle - 4 + 2) % 4);
   return handles(box)[opposite];
+}
+
+/**
+ * What dragging a handle to document point (x, y) does, in the frame turned by `rotation` (the
+ * layer's): how much to stretch along its x and its y about which point. A side handle stretches
+ * its own axis only; a corner stretches both freely, or evenly with `keep` (Shift). The opposite
+ * handle stays put, or the centre with `fromCentre` (Alt). Dragging past the pivot flips.
+ */
+export function stretchAt(box: Box, handle: number, x: number, y: number, rotation: number, keep: boolean, fromCentre: boolean): { pivot: [number, number]; fx: number; fy: number } {
+  const pivot = scalePivot(box, handle, fromCentre);
+  const [hx, hy] = handles(box)[handle];
+  const [c, s] = [Math.cos(rotation), Math.sin(rotation)];
+  const frame = (px: number, py: number): [number, number] => [c * (px - pivot[0]) + s * (py - pivot[1]), -s * (px - pivot[0]) + c * (py - pivot[1])];
+  const [hu, hv] = frame(hx, hy);
+  const [qu, qv] = frame(x, y);
+  const safe = (f: number) => (Math.abs(f) < 1e-3 ? (f < 0 ? -1e-3 : 1e-3) : f);
+  const side = handle >= 4;
+  const alongX = !side || handle === 5 || handle === 7;
+  const alongY = !side || handle === 4 || handle === 6;
+  if (!side && keep) {
+    // how far the pointer has gone along the line from the pivot through the handle
+    const f = safe((qu * hu + qv * hv) / (hu * hu + hv * hv || 1e-12));
+    return { pivot, fx: f, fy: f };
+  }
+  const fx = alongX && Math.abs(hu) > 1e-12 ? safe(qu / hu) : 1;
+  const fy = alongY && Math.abs(hv) > 1e-12 ? safe(qv / hv) : 1;
+  return { pivot, fx, fy };
 }
 
 const RESIZE = ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"];

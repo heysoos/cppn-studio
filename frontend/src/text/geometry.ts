@@ -10,10 +10,8 @@ export const unitOf = (canvas: { height_px: number }) => canvas.height_px / 2;
 
 /** Text pixels -> document. */
 export function textToDoc(t: Transform, unit: number): Affine {
-  const a = t.scale / unit;
-  const c = Math.cos(t.rotation) * a;
-  const s = Math.sin(t.rotation) * a;
-  return [c, s, -s, c, t.tx, t.ty];
+  const [c, s] = [Math.cos(t.rotation) / unit, Math.sin(t.rotation) / unit];
+  return [c * t.scale_x, s * t.scale_x, -s * t.scale_y, c * t.scale_y, t.tx, t.ty];
 }
 
 export function docToText(t: Transform, unit: number): Affine {
@@ -37,7 +35,7 @@ export function textToRegion(t: Transform, unit: number, region: Region): Affine
 export function boxFromDrag(a: [number, number], b: [number, number], unit: number): { transform: Transform; box: [number, number] } {
   const x0 = Math.min(a[0], b[0]);
   const y0 = Math.min(a[1], b[1]);
-  return { transform: { tx: x0, ty: y0, rotation: 0, scale: 1 }, box: [Math.abs(b[0] - a[0]) * unit, Math.abs(b[1] - a[1]) * unit] };
+  return { transform: { tx: x0, ty: y0, rotation: 0, scale_x: 1, scale_y: 1 }, box: [Math.abs(b[0] - a[0]) * unit, Math.abs(b[1] - a[1]) * unit] };
 }
 
 /** Text-pixel bounds -> the layer's own frame, for the transform box. */
