@@ -5,10 +5,10 @@ A command (`set_train`) is refused and leaves the document alone; a document (lo
 
 import pytest
 
-from cppn_maker.app.session import CommandError, Session
-from cppn_maker.document.serialize import DocumentError, validate
-from cppn_maker.document.model import Objective
-from cppn_maker.factory import random_document
+from cppn_studio.app.session import CommandError, Session
+from cppn_studio.document.serialize import DocumentError, validate
+from cppn_studio.document.model import Objective
+from cppn_studio.factory import random_document
 from test_train_model import _doc_with_training
 
 SET_TRAIN_REFUSED = (
