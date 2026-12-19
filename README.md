@@ -18,8 +18,8 @@ cppn-studio app
 ```
 
 uv fetches Python and the PyTorch that suits your computer (NVIDIA or CPU). Update with
-`uv tool upgrade cppn-studio`. On Windows, `cppn-studio shortcut` adds it to the Desktop and Start
-menu. GPUs, Linux and building from source: [install notes](https://github.com/heysoos/cppn-studio/blob/main/docs/install.md).
+`uv tool upgrade cppn-studio`. On Windows, the first launch adds it to the Desktop and Start menu
+(`cppn-studio shortcut` adds it again). GPUs, Linux and building from source: [install notes](https://github.com/heysoos/cppn-studio/blob/main/docs/install.md).
 
 ## Use
 
@@ -52,6 +52,12 @@ cppn-studio export print.cppn small.png --width 1200 --format png8
 `cppn-studio mcp` serves the engine to Claude over the Model Context Protocol: it can open a
 project, try variations, train, look at the results and save candidates. See the
 [MCP guide](https://github.com/heysoos/cppn-studio/blob/main/docs/mcp.md).
+
+## Training
+
+<img src="https://raw.githubusercontent.com/heysoos/cppn-studio/main/docs/images/training.png" alt="A trained layer and its Train tab" width="640">
+
+CPPN layers trained toward image targets, with the loss of each goal over the run.
 
 ## Presets
 

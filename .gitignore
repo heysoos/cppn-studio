@@ -13,3 +13,6 @@ dist/
 /CPPN Maker.lnk
 /saves/
 /target_images/
+
+# a large trained project, kept local: scripts/readme_screenshot.py draws the Training picture from it
+/examples/bicycle-kick.cppn

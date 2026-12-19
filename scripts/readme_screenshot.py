@@ -1,8 +1,9 @@
-"""Remakes docs/images/app.png: a two-layer demo with effects, the weights drawer open and the
-Effects tab showing, at 1500 x 950. Runs on the CPU in a throwaway folder; needs the built UI and
-Playwright's Chromium (`npx playwright install chromium`).
+"""Remakes the README's pictures from the projects in examples/: docs/images/app.png (screenshot.cppn,
+the Network tab's inputs with the weights drawer open) and docs/images/training.png
+(bicycle-kick.cppn, kept local and git-ignored: a trained layer with its Train tab). Runs on the CPU in a throwaway folder;
+needs the built UI and Playwright's Chromium (`npx playwright install chromium`).
 
-    .venv/Scripts/python.exe scripts/readme_screenshot.py
+    .venv/Scripts/python.exe scripts/readme_screenshot.py [app|training]
 """
 
 from __future__ import annotations
@@ -17,46 +18,61 @@ import sys
 import tempfile
 import time
 import urllib.request
+from dataclasses import dataclass
 from pathlib import Path
 
 import websockets
 
 ROOT = Path(__file__).resolve().parents[1]
 PORT, DEBUG = 8779, 9339
-CLICK = """(t => { const els = [...document.querySelectorAll("button,[role=tab],div,span")]
-  .filter(e => e.textContent.trim() === t || (e.textContent.trim().startsWith(t) && e.children.length < 4));
-  const e = els[els.length - 1]; if (!e) return "missing " + t;
-  e.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })); e.click(); return t; })"""
+
+
+def click(selector: str) -> str:
+    return f"""(() => {{ const e = document.querySelector({json.dumps(selector)}); if (!e) return "missing";
+  e.dispatchEvent(new MouseEvent("pointerdown", {{ bubbles: true }})); e.click(); return "ok"; }})()"""
+
+
+def click_text(selector: str, text: str) -> str:
+    return f"""(() => {{ const e = [...document.querySelectorAll({json.dumps(selector)})].find(e => e.textContent.trim() === {json.dumps(text)});
+  if (!e) return "missing"; e.dispatchEvent(new MouseEvent("pointerdown", {{ bubbles: true }})); e.click(); return "ok"; }})()"""
+
+
+LAYERS_HEIGHT = """(() => {{ document.documentElement.style.setProperty("--layers-height", "{px}px"); return "layers {px}"; }})()"""
 FIT = """(() => { for (const t of [window, document]) t.dispatchEvent(new KeyboardEvent("keydown",
   { key: "0", code: "Digit0", ctrlKey: true, bubbles: true })); return "fit"; })()"""
-STEPS = [f"{CLICK}('Metal Flower')", f"{CLICK}('Show weights')", f"{CLICK}('Effects')", FIT]
 
 
-def make_project(folder: Path) -> Path:
-    from cppn_studio.mcp.studio import Studio
-
-    st = Studio("cpu", folder / "work", seed=7)
-    st.call("new_project", {"width": 3000, "height": 2000, "dpi": 300})
-    base = st.session.doc.layers[0].id
-    st.call("apply_preset", {"layer": base, "name": "Metal Flower"})
-    st.call("apply", {"commands": [
-        {"op": "set_layer", "id": base, "props": {"name": "Metal Flower"}},
-        {"op": "add_cppn", "id": "top", "seed": 3},
-        {"op": "set_layer", "id": "top", "props": {"name": "Film Noir", "blend": "multiply", "opacity": 0.6}},
-        {"op": "add_effect", "id": base, "kind": "twirl"},
-        {"op": "add_effect", "id": "top", "kind": "mirror"},
-        {"op": "add_effect", "id": "top", "kind": "glow"},
-    ]})
-    st.call("apply_preset", {"layer": "top", "name": "Film Noir"})
-    path = folder / "readme.cppn"
-    st.call("save_project", {"path": str(path), "overwrite": True})
-    return path
+@dataclass
+class Shot:
+    project: str
+    out: str
+    size: tuple[int, int]
+    steps: list[str]
 
 
-async def capture(out: Path, profile: Path) -> None:
+SHOTS = {
+    "app": Shot("screenshot.cppn", "app.png", (1500, 950), [
+        click_text(".layer-row *", "Layer 1"),
+        click_text(".tabs button", "Network"),
+        click('[data-rail="Weights"]'),
+        click_text("button", "Show weights"),
+        click('[data-rail="Inputs"]'),
+        LAYERS_HEIGHT.format(px=120),
+        FIT,
+    ]),
+    "training": Shot("bicycle-kick.cppn", "training.png", (1500, 950), [
+        click_text(".layer-row *", "Layer 15"),
+        click_text(".tabs button", "Train"),
+        FIT,
+    ]),
+}
+
+
+async def capture(shot: Shot, out: Path, profile: Path) -> None:
     chrome = sorted(glob.glob(os.path.expandvars(r"%LOCALAPPDATA%\ms-playwright\chromium-*\chrome-win64\chrome.exe")))[-1]
+    w, h = shot.size
     browser = subprocess.Popen([chrome, "--headless=new", f"--remote-debugging-port={DEBUG}", f"--user-data-dir={profile}",
-                                "--window-size=1500,950", "--enable-unsafe-swiftshader", "--use-angle=swiftshader", "about:blank"])
+                                f"--window-size={w},{h}", "--enable-unsafe-swiftshader", "--use-angle=swiftshader", "about:blank"])
     try:
         for _ in range(100):
             try:
@@ -75,25 +91,27 @@ async def capture(out: Path, profile: Path) -> None:
                     pass
                 return m
 
-            await send("Emulation.setDeviceMetricsOverride", width=1500, height=950, deviceScaleFactor=1, mobile=False)
+            await send("Emulation.setDeviceMetricsOverride", width=w, height=h, deviceScaleFactor=1, mobile=False)
             await send("Page.navigate", url=f"http://127.0.0.1:{PORT}/")
-            await asyncio.sleep(8)
-            for js in STEPS:
-                await send("Runtime.evaluate", expression=js)
+            await asyncio.sleep(10)
+            for js in shot.steps:
+                m = await send("Runtime.evaluate", expression=js)
+                print(" ", m.get("result", {}).get("result", {}).get("value"))
                 await asyncio.sleep(1.5)
-            await asyncio.sleep(4)
-            shot = await send("Page.captureScreenshot", format="png")
-            out.write_bytes(base64.b64decode(shot["result"]["data"]))
+            await asyncio.sleep(6)
+            png = await send("Page.captureScreenshot", format="png")
+            out.write_bytes(base64.b64decode(png["result"]["data"]))
     finally:
         browser.kill()
         browser.wait()
 
 
-def main() -> None:
+def take(shot: Shot) -> Path:
+    out = ROOT / "docs" / "images" / shot.out
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         folder = Path(tmp)
-        project = make_project(folder)
         env = {**os.environ, "CUDA_VISIBLE_DEVICES": "-1", "CPPN_STUDIO_HOME": str(folder / "home")}
+        project = ROOT / "examples" / shot.project
         app = subprocess.Popen([sys.executable, "-m", "cppn_studio.cli", "app", "--no-window", "--port", str(PORT), str(project)], env=env)
         try:
             for _ in range(300):
@@ -102,10 +120,17 @@ def main() -> None:
                     break
                 except OSError:
                     time.sleep(0.2)
-            asyncio.run(capture(ROOT / "docs" / "images" / "app.png", folder / "chrome"))
+            asyncio.run(capture(shot, out, folder / "chrome"))
         finally:
             app.kill()
-    print(ROOT / "docs" / "images" / "app.png")
+            app.wait()
+    return out
+
+
+def main() -> None:
+    for name in sys.argv[1:] or list(SHOTS):
+        print(name)
+        print(take(SHOTS[name]))
 
 
 if __name__ == "__main__":
