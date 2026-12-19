@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { snapAngle, combineSelection, dragMode, marqueeResult, fillCommand, invertSelection, moveSelection, selectionFromDrag, selectionHas } from "./selection";
+import { snapAngle, combineSelection, dragMode, marqueeResult, fillCommand, invertSelection, moveSelection, selectionFromDrag, selectionHas, type FillSettings } from "./selection";
 
 describe("marquee", () => {
   it("spans the drag, any way round", () => {
@@ -55,7 +55,7 @@ describe("selections built from several shapes", () => {
 });
 
 describe("fill", () => {
-  const fill = { mode: "linear" as const, opacity: 0.5 };
+  const fill: FillSettings = { mode: "linear", opacity: 0.5, stops: null };
   it("a click fills with the colour, a drag lays the gradient from the first colour to the second", () => {
     const click = fillCommand("a", "layer", fill, "#ff0000", "#0000ff", [0, 0], [0, 0.001], null);
     expect(click).toEqual({ op: "fill", id: "a", on: "layer", colour: "#ff0000", opacity: 0.5 });
@@ -66,8 +66,23 @@ describe("fill", () => {
     });
   });
 
+  it("a gradient takes the stops the user made, in place of foreground to background", () => {
+    const stops: [number, string][] = [[0, "#ff0000"], [0.5, "#00ff00"], [1, "#0000ff"]];
+    const drag = fillCommand("a", "layer", { ...fill, stops }, "#111111", "#222222", [0, 0], [1, 0], null);
+    expect(drag).toMatchObject({ gradient: { stops } });
+  });
+
+  it("on a mask the stops are ignored: it fades Reveal to Hide", () => {
+    const stops: [number, string][] = [[0, "#ff0000"], [1, "#0000ff"]];
+    expect(fillCommand("a", "mask", { ...fill, stops }, "#ffffff", "#000000", [0, 0], [1, 0], null)).toMatchObject({ gradient: { stops: [[0, "#ffffff"], [1, "#000000"]] } });
+  });
+
+  it("without stops it is foreground to background, so X and D still matter", () => {
+    expect(fillCommand("a", "layer", { ...fill, stops: null }, "#111111", "#222222", [0, 0], [1, 0], null)).toMatchObject({ gradient: { stops: [[0, "#111111"], [1, "#222222"]] } });
+  });
+
   it("in Colour mode a drag still fills with one colour", () => {
-    expect(fillCommand("a", "layer", { mode: "colour", opacity: 1 }, "#ff0000", "#0000ff", [0, 0], [1, 0], null)).toMatchObject({ colour: "#ff0000" });
+    expect(fillCommand("a", "layer", { mode: "colour", opacity: 1, stops: null }, "#ff0000", "#0000ff", [0, 0], [1, 0], null)).toMatchObject({ colour: "#ff0000" });
   });
 });
 

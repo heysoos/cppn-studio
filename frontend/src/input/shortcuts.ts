@@ -2,7 +2,7 @@
 import { clearInside, copySelected, cutSelected, deleteSelected, duplicateSelected, newProject, nudgeSelected, openProject, redo, saveProject, saveProjectAs, undo, useUi } from "../actions";
 import { pasteSoon } from "./clipboard";
 import { brushTarget } from "../layers/kinds";
-import { brushKey, type Brush } from "../state/brush";
+import { brushKey, colourKey, type Brush } from "../state/brush";
 import { invertSelection, moveSelection } from "../state/selection";
 import { canvasRect } from "../render/scheduler";
 import { newGestureId, paints, selectedLayer, useApp, type AppState, type Tool } from "../state/store";
@@ -19,6 +19,11 @@ let nudge = { gesture: "", at: 0 };
 function onMask(state: AppState): boolean {
   const layer = selectedLayer(state);
   return !!layer && brushTarget(layer, state.brush.on) === "mask";
+}
+
+/** Whether the colour pair is Hide and Reveal now: a painting tool, on a layer's mask. */
+export function colourOnMask(state: AppState): boolean {
+  return (paints(state.tool) || state.tool === "fill") && onMask(state);
 }
 
 export function onShortcut(event: KeyboardEvent): void {
@@ -64,8 +69,8 @@ export function onShortcut(event: KeyboardEvent): void {
   else if (mod && key === "0") state.requestFit();
   else if (!mod && (key === "Delete" || key === "Backspace") && state.selection) clearInside(state);
   else if (!mod && (key === "Delete" || key === "Backspace")) deleteSelected();
+  else if (!mod && (change = colourKey(state.brush, key, colourOnMask(state)))) state.setBrush(change);
   else if (!mod && TOOLS[key]) state.setTool(TOOLS[key]);
-  else if (!mod && state.tool === "fill" && key === "x") state.setBrush(onMask(state) ? { erase: !state.brush.erase } : { colour: state.brush.background, background: state.brush.colour });
   else if (!mod && paints(state.tool) && (change = brushKey(state.brush, key, event.shiftKey, onMask(state), state.tool))) state.setBrush(change);
   else if (!mod && ARROWS[key] && state.tool === "marquee") {
     // with the marquee, the arrows move the selection, never the layer

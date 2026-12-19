@@ -11,10 +11,12 @@ import { fitView, paddedRegion, plan, RequestLedger, wantedRegion, type View } f
 import { layerReach } from "../effects/space";
 import { PendingStrokes } from "../render/strokes";
 import { placeGroup, type GroupMove } from "../multi";
+import { rememberColours } from "../state/recent";
+import { toolCursor } from "../cursors";
 import { contentExtent, cursorFor, grabAt, handles, layerBox, scalePivot, type Box } from "../transformBox";
 import { marks, newGestureId, paints, selectedLayer, selectedLayers, useApp, type Brush, type Eyedropper } from "../state/store";
 import { strokeCommand } from "../state/brush";
-import { dragMode, fillCommand, snapAngle, marqueeResult, paintSelection, tracePath, type Selection, type SelectionOp } from "../state/selection";
+import { dragMode, fillCommand, fillStops, snapAngle, marqueeResult, paintSelection, tracePath, type Selection, type SelectionOp } from "../state/selection";
 import { Stamper, type Box as TipBox } from "../render/tips";
 import { brushTarget, strokeWhere } from "../layers/kinds";
 import { attachPreview, holdFrame } from "../text/preview";
@@ -83,7 +85,7 @@ function showCoverage(canvas: HTMLCanvasElement, stamper: Stamper, box: TipBox):
 }
 
 /** A fill shown on the overlay: while its gradient is dragged, and after, until the engine's picture with it arrives. */
-type FillLook = { kind: "linear" | "radial"; colours: [string, string]; opacity: number; line: [[number, number], [number, number]]; selection: Selection | null };
+type FillLook = { kind: "linear" | "radial"; stops: [number, string][]; opacity: number; line: [[number, number], [number, number]]; selection: Selection | null };
 
 function drawOverlay(canvas: HTMLCanvasElement, doc: Doc, view: View, selected: Layer | null, paint: { hover: [number, number] | null; brush: Brush | null }, show: { origin: boolean; box: Box | null; selection: Selection | null; line: [[number, number], [number, number]] | null; gradient?: FillLook | null }): void {
   const ctx = canvas.getContext("2d")!;
@@ -166,8 +168,7 @@ function drawOverlay(canvas: HTMLCanvasElement, doc: Doc, view: View, selected: 
     const g = show.gradient;
     const [[ax, ay], [bx, by]] = g.line.map(([x, y]) => toScreen(x, y));
     const paint = g.kind === "linear" ? ctx.createLinearGradient(ax, ay, bx, by) : ctx.createRadialGradient(ax, ay, 0, ax, ay, Math.max(1, Math.hypot(bx - ax, by - ay)));
-    paint.addColorStop(0, g.colours[0]);
-    paint.addColorStop(1, g.colours[1]);
+    for (const [at, colour] of g.stops) paint.addColorStop(Math.min(1, Math.max(0, at)), colour);
     const area = document.createElement("canvas");
     [area.width, area.height] = [canvas.width, canvas.height];
     const actx = area.getContext("2d")!;
@@ -356,7 +357,7 @@ export function CanvasView() {
       const onMaskFill = draft?.tool === "fill" && state.brush.on === "mask" && layer && brushTarget(layer, "mask") === "mask";
       const [hideC, showC] = ["#000000", "#ffffff"]; // theme-ok: a mask's black and white
       const colours: [string, string] = onMaskFill ? (state.brush.erase ? [hideC, showC] : [showC, hideC]) : [state.brush.colour, state.brush.background];
-      const gradient: FillLook | null = line && state.fill.mode !== "colour" ? { kind: state.fill.mode, colours, opacity: state.fill.opacity * (onMaskFill ? 0.5 : 1), line, selection: state.selection } : (landing?.look ?? null);
+      const gradient: FillLook | null = line && state.fill.mode !== "colour" ? { kind: state.fill.mode, stops: fillStops(state.fill, onMaskFill ? "mask" : "layer", colours[0], colours[1]), opacity: state.fill.opacity * (onMaskFill ? 0.5 : 1), line, selection: state.selection } : (landing?.look ?? null);
       drawOverlay(overlay, state.doc, view, layer, { hover, brush }, { origin: !transforming && (state.tool === "rotate" || state.tool === "scale"), box, selection: draft?.tool === "marquee" ? marquee : state.selection, line, gradient });
     };
 
@@ -427,7 +428,7 @@ export function CanvasView() {
 
     const unsubscribe = useApp.subscribe((state, previous) => {
       if (state.tool !== previous.tool || state.brush !== previous.brush || state.maskView !== previous.maskView || state.maskOverlay !== previous.maskOverlay || state.selectedId !== previous.selectedId || state.solo !== previous.solo || state.transforming !== previous.transforming || state.eyedropper !== previous.eyedropper) {
-        wrap.style.cursor = state.eyedropper ? "copy" : paints(state.tool) || state.tool === "marquee" || state.tool === "fill" ? "crosshair" : "";
+        wrap.style.cursor = toolCursor(state.tool, !!state.eyedropper);
         invalidate();
       }
       if (state.doc && state.needsFit && state.viewSize.width > 0) {
@@ -595,7 +596,7 @@ export function CanvasView() {
       }
       if (!drag && state.tool === "marquee" && !spaceHeld) {
         // a press inside the selection moves it
-        wrap.style.cursor = dragMode(state.selection, toDoc(event), event.shiftKey, event.altKey, state.marqueeOp) === "move" ? "move" : "crosshair";
+        wrap.style.cursor = dragMode(state.selection, toDoc(event), event.shiftKey, event.altKey, state.marqueeOp) === "move" ? "move" : toolCursor("marquee", false);
       }
       if (!drag && state.transforming && !paints(state.tool) && !spaceHeld) {
         // show what a press here would do
@@ -681,6 +682,7 @@ export function CanvasView() {
           s.stamper.lineTo(...toDevice(s.last[0], s.last[1]));
         }
         lastDab = { id: s.id, at: s.last, above: s.above };
+        if (s.tool === "brush" && s.on === "layer") rememberColours(s.brush.colour);
         s.stamper.finish();
         showFresh();
         useApp.getState().sendCmd({ ...strokeCommand(s.brush, s.tool, s.on, s.id, s.points, s.seed), ...(s.selection ? { selection: s.selection } : {}) } as Command, s.gesture);
@@ -718,7 +720,8 @@ export function CanvasView() {
             if (on === "layer") {
               landed();
               const flat = state.fill.mode === "colour" || Math.hypot(to[0] - draft.from[0], to[1] - draft.from[1]) < 1e-6;
-              const look: FillLook = { kind: flat ? "radial" : (state.fill.mode as "linear" | "radial"), colours: flat ? [first, first] : [first, second], opacity: state.fill.opacity, line: [draft.from, flat ? [draft.from[0] + 1, draft.from[1]] : to], selection: state.selection };
+              rememberColours(...(flat ? [first] : fillStops(state.fill, on, first, second).map(([, c]) => c)));
+              const look: FillLook = { kind: flat ? "radial" : (state.fill.mode as "linear" | "radial"), stops: flat ? [[0, first], [1, first]] : fillStops(state.fill, on, first, second), opacity: state.fill.opacity, line: [draft.from, flat ? [draft.from[0] + 1, draft.from[1]] : to], selection: state.selection };
               landing = { look, layer: layer.id, seq: useApp.getState().lastSeq, timer: window.setTimeout(landed, 15000) };
             }
           }

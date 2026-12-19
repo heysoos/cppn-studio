@@ -21,6 +21,8 @@
   --help-height: 62px; /* the help bar under the canvas: two lines of help and one of keys */
   /* Ctrl+T outside the box: a curved double arrow, outlined to show on any picture */
   --cursor-rotate: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><g fill='none' stroke-linecap='round' stroke-linejoin='round'><path d='M5 14a7 7 0 0 1 14 0M5 14l-2-3M5 14l3-2M19 14l2-3M19 14l-3-2' stroke='white' stroke-width='4'/><path d='M5 14a7 7 0 0 1 14 0M5 14l-2-3M5 14l3-2M19 14l2-3M19 14l-3-2' stroke='black' stroke-width='1.6'/></g></svg>") 12 12, alias;
+  /* Fill: a paint bucket pouring, outlined to show on any picture; its hotspot is the drop, where the paint lands */
+  --cursor-fill: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 16 16'><g fill='none' stroke-linecap='round' stroke-linejoin='round'><path d='M7.5 2 2.5 7l4.5 4.5 5-5ZM2.5 7h10M13.5 9.5c-.8 1.2-1.2 2-1.2 2.6a1.2 1.2 0 0 0 2.4 0c0-.6-.4-1.4-1.2-2.6Z' stroke='white' stroke-width='3.2'/><path d='M7.5 2 2.5 7l4.5 4.5 5-5ZM2.5 7h10M13.5 9.5c-.8 1.2-1.2 2-1.2 2.6a1.2 1.2 0 0 0 2.4 0c0-.6-.4-1.4-1.2-2.6Z' stroke='black' stroke-width='1.2'/></g></svg>") 20 19, crosshair;
 
   /* What each kind of training goal compares; the colour of its line, dot and card. */
   --c-cat-pixels: var(--c-series-2);

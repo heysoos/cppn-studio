@@ -48,12 +48,12 @@ bar, the tools, dialogs) the same text shows as a tooltip.
 - **Tips**: hard round, soft round, airbrush, flat, calligraphy, chalk and spatter, as small pictures of a stroke. Right-click the tiles for the hard round tip.
 - **Size**, **Hardness** (how much of the tip is solid before it fades), **Opacity** (the most a stroke covers, however often it crosses itself) and **Flow** (how much each dab adds: the airbrush's low flow builds up where you go over it again).
 - **Tip** unfolds **Spacing** (the gap between dabs), **Angle** and **Roundness** (a flat or slanted tip) and **Scatter** (dabs land off the line).
-- On pixels the brush paints the front of its two colours; X swaps them. The eraser removes pixels. Alt-click (brush or fill) picks the front colour from the canvas; Shift-click draws a straight line from the last dab. On a CPPN, image or fill layer the brush and fill paint on a new paint layer above it (the bar says so).
+- On pixels the brush paints the front of the two colours at the foot of the tool bar (the same pair the fill, gradients and new text use): click a swatch for the colour window (hue, saturation, value, hex and a Recent row), X or the arrow swaps them, D or the small pair puts them back to white over black. On a mask the swatches show white (Reveal) and black (Hide) instead. The **Recent** row (in the colour, gradient and layer palette windows) holds the colours you have painted with: click one to use it. The eraser removes pixels. Alt-click (brush or fill) picks the front colour from the canvas; Shift-click draws a straight line from the last dab. On a CPPN, image or fill layer the brush and fill paint on a new paint layer above it (the bar says so).
 - On a mask the bar is shorter: **Hide** or **Reveal** (X swaps), four tips, Size, Hardness, Opacity, and how the mask is shown (**Overlay**, **Result**, **Mask only**). The eraser hides.
 - While you draw, the canvas shows the stroke dab for dab as the engine paints it.
 - The **marquee** (M) selects a **Rectangle** or an **Ellipse**: Shift makes it square, Alt draws it from the centre. With a selection, Shift-drag adds to it, Alt-drag takes away, and a drag inside it moves it (as do the arrow keys, Shift for 10 px); the bar has the same New / Add / Subtract. Ctrl+A selects all, Ctrl+Shift+I inverts, Ctrl+Shift+D brings the last selection back. The brush, the eraser and fill stay inside it. A click, Ctrl+D or Esc deselects.
 - With a selection, **Ctrl+C** copies the pixels inside it of the selected layer as it looks (its effects and mask, at the canvas's resolution; its mask's when the brush is on the mask), and **Ctrl+Shift+C** copies everything that shows (without a selection, the whole canvas). **Ctrl+V** pastes them as a new layer of pixels above the selected layer, where they were. **Ctrl+X** copies and then empties the selection; so does **Delete**, without copying. A layer of pixels loses those pixels; a CPPN, text or imported image is hidden there through its mask, so it stays live. Without a selection Ctrl+C and Ctrl+V copy and paste whole layers. An image copied in another app pastes as a new image layer. Each paste, cut or delete is one undo step.
-- **Fill** (G) works on pixels or a mask like the brush. **Colour**: a click fills all of the layer, or the selection, with the front colour. **Linear** and **Radial**: drag a line and the front colour fades into the second along it, or around its start; the canvas shows the gradient while you drag, and Shift snaps its angle to 15° steps. On a mask it fills with Hide or Reveal.
+- **Fill** (G) works on pixels or a mask like the brush. **Colour**: a click fills all of the layer, or the selection, with the front colour. **Linear** and **Radial**: drag a line and the front colour fades into the second along it, or around its start; the strip in the bar shows the colours: click it for the gradient window (presets, harmonies, cosine waves, up to 16 stops; right-click the strip to go back to foreground → background); the canvas shows the gradient while you drag, and Shift snaps its angle to 15° steps. On a mask it fills with Hide or Reveal.
 
 ## Network
 
@@ -202,10 +202,10 @@ any time.
 | V | move |
 | R | rotate (Shift for 15° steps) |
 | S | scale |
-| B | brush: `[` `]` size, Shift+`[` `]` hardness, 0-9 opacity (0 is 100%), X swaps the colours (on a mask, hide and reveal) |
+| B | brush: `[` `]` size, Shift+`[` `]` hardness, 0-9 opacity (0 is 100%), X swaps the colours (on a mask, hide and reveal), D resets them |
 | E | eraser: the same keys; removes pixels, on a mask hides |
 | M | marquee: Shift square, Alt from the centre; with a selection Shift-drag adds, Alt-drag subtracts, drag inside or the arrows move it; Ctrl+A all, Ctrl+Shift+I invert, Ctrl+D or Esc deselects, Ctrl+Shift+D reselects; Delete empties the selection, Ctrl+X cuts it |
-| G | fill: click fills, drag lays a gradient (Shift: 15° steps); X swaps the colours; Alt-click picks a colour |
+| G | fill: click fills, drag lays a gradient (Shift: 15° steps); X swaps the colours, D resets them; Alt-click picks a colour |
 | T | text: click for point text, drag a box for paragraph text |
 | H or Space | pan |
 | Wheel; Ctrl+0 or middle click | zoom; fit |

@@ -1,5 +1,5 @@
 // The brush's and the eraser's settings, along the top of the canvas while either is the tool.
-// On a layer's pixels: the paint bar (tips, colours, size, hardness, opacity, flow; the rest of the
+// On a layer's pixels: the paint bar (tips, size, hardness, opacity, flow; the rest of the
 // tip folded away). On a mask: the mask bar (hide or reveal, a few tips, size, hardness, opacity, and
 // how the mask is shown). A live layer (CPPN, an imported image) has no pixels until it is
 // rasterized: the bar offers that instead.
@@ -85,32 +85,6 @@ function TipTiles({ names, brush, setBrush }: { names: TipName[]; brush: Brush; 
           <TipPicture name={name} />
         </button>
       ))}
-    </div>
-  );
-}
-
-/** The two paint colours, the front one painted with; X swaps them. */
-export function Colours({ brush, setBrush, help = "The colour the brush paints." }: { brush: Brush; setBrush: (patch: Partial<Brush>) => void; help?: string }) {
-  const swatch = (which: "colour" | "background", name: string, help: string) => (
-    <label
-      className={`colour-swatch colour-${which}`}
-      style={{ background: brush[which] }}
-      {...helpAttrs(name, help, "Click to choose · right-click resets · X swaps")}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        setBrush({ [which]: DEFAULT_BRUSH[which] });
-      }}
-    >
-      <input type="color" aria-label={name} value={brush[which]} onChange={(e) => setBrush({ [which]: e.target.value })} />
-    </label>
-  );
-  return (
-    <div className="colour-pair">
-      {swatch("background", "Background colour", "The second colour, ready to swap in.")}
-      {swatch("colour", "Colour", help)}
-      <button type="button" className="colour-swap" aria-label="Swap colours" onClick={() => setBrush({ colour: brush.background, background: brush.colour })} {...helpAttrs("Swap colours", "Swaps the two colours.", "X")}>
-        ⇄
-      </button>
     </div>
   );
 }
@@ -247,7 +221,7 @@ export function BrushBar() {
       {pick}
       {target === "locked" && <AboveTag layer={layer} />}
       <TipTiles names={TIP_NAMES} brush={brush} setBrush={setBrush} />
-      {tool === "brush" ? <Colours brush={brush} setBrush={setBrush} /> : <span className="brush-what">Eraser</span>}
+      {tool === "eraser" && <span className="brush-what">Eraser</span>}
       {size}
       {hardness}
       {opacity}

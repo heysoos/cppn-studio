@@ -10,6 +10,7 @@ import { Choice } from "../kit/Choice";
 import { helpAttrs } from "../kit/help";
 import { useMovable } from "../kit/move";
 import type { CPPNLayer, GradientStop, NetworkSpec } from "../protocol";
+import { dropColour, useRecentColours } from "../state/recent";
 import { newGestureId, useApp } from "../state/store";
 import { lchToRgb, rgbToHex } from "./colour";
 import {
@@ -198,6 +199,7 @@ export function PaletteWindow({ layer, onClose }: { layer: CPPNLayer; onClose: (
             </div>
             <WrapMix pal={shown} onChange={change} />
             <Stops stops={shown.stops} onChange={(gradient) => change({ gradient })} />
+            <RecentColours />
           </div>
         </div>
         <div className="pw-foot">
@@ -214,7 +216,36 @@ export function PaletteWindow({ layer, onClose }: { layer: CPPNLayer; onClose: (
   );
 }
 
-function Stops({ stops, onChange }: { stops: GradientStop[]; onChange: (s: GradientStop[]) => void }) {
+/** The colours painted with lately, newest first: click sets the colour being edited (the front one in a layer's palette), right-click forgets one. */
+export function RecentColours({ which = "colour" }: { which?: "colour" | "background" }) {
+  const recent = useRecentColours();
+  const setBrush = useApp((s) => s.setBrush);
+  const front = useApp((s) => s.brush[which]);
+  if (!recent.length) return null;
+  return (
+    <div className="pw-recent" role="listbox" aria-label="Recent">
+      <span className="pw-recent-head">Recent</span>
+      {recent.map((c) => (
+        <button
+          key={c}
+          type="button"
+          role="option"
+          aria-selected={c === front.toLowerCase()}
+          aria-label={c}
+          style={{ background: c }}
+          onClick={() => setBrush({ [which]: c })}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            dropColour(c);
+          }}
+          {...helpAttrs(c, "A colour painted with lately.", "Click sets the colour · right-click forgets it")}
+        />
+      ))}
+    </div>
+  );
+}
+
+export function Stops({ stops, onChange }: { stops: GradientStop[]; onChange: (s: GradientStop[]) => void }) {
   const put = (i: number, s: GradientStop) => onChange(stops.map((x, j) => (j === i ? s : x)));
   return (
     <div className="pw-stops">
@@ -262,7 +293,7 @@ function PresetGrid({ list, pal, onChange }: { list: Preset[]; pal: Palette; onC
   );
 }
 
-function PresetsTab({ pal, onChange }: { pal: Palette; onChange: (p: Props) => void }) {
+export function PresetsTab({ pal, onChange }: { pal: Palette; onChange: (p: Props) => void }) {
   return (
     <>
       <div className="kit-label">Ramps</div>
@@ -279,7 +310,7 @@ let cosineMemo: CosineSettings = COSINE_DEFAULT;
 
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-function HarmonyTab({ loop, stops, onChange }: { loop: boolean; stops: GradientStop[]; onChange: (p: Props) => void }) {
+export function HarmonyTab({ loop, stops, onChange }: { loop: boolean; stops: GradientStop[]; onChange: (p: Props) => void }) {
   const [h, setH] = useState(harmonyMemo);
   const chosen = harmonyShown(h, loop, stops); // nothing shows as chosen until the palette is this harmony
   const wheel = useRef<HTMLCanvasElement>(null);
@@ -393,7 +424,7 @@ function drawWheel(cv: HTMLCanvasElement | null, h: HarmonySettings) {
   });
 }
 
-function CosineTab({ onChange }: { onChange: (p: Props) => void }) {
+export function CosineTab({ onChange }: { onChange: (p: Props) => void }) {
   const [c, setC] = useState(cosineMemo);
   const curves = useRef<HTMLCanvasElement>(null);
   const put = (next: Partial<CosineSettings>) => {
