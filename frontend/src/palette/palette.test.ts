@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hexToRgb, labToRgb, lchToRgb, rgbToHex, rgbToLab, rgbToLch } from "./colour";
+import { hexToHsv, hsvToHex, parseHex, hexToRgb, labToRgb, lchToRgb, rgbToHex, rgbToLab, rgbToLch } from "./colour";
 import { appendStops, COSINES, cosineFrom, COSINE_DEFAULT, HARMONIES, harmonyHues, harmonyShown, harmonyStops, HARMONY_DEFAULT, layout, paletteCss, RAMPS, sample, usesSpread } from "./palette";
 
 const close = (a: number[], b: number[], tol = 1e-3) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], -Math.log10(tol)));
@@ -117,5 +117,21 @@ describe("harmony", () => {
     expect(harmonyShown(HARMONY_DEFAULT, false, stops)).toBe(true);
     expect(harmonyShown(HARMONY_DEFAULT, false, RAMPS[0].stops)).toBe(false);
     expect(harmonyShown(HARMONY_DEFAULT, true, stops)).toBe(false);
+  });
+});
+
+describe("HSV for the colour window", () => {
+  it("round-trips a colour", () => {
+    for (const hex of ["#ff0000", "#00ff00", "#336699", "#808080", "#000000", "#ffffff"]) expect(hsvToHex(...hexToHsv(hex))).toBe(hex);
+  });
+  it("reads hue, saturation and value", () => {
+    expect(hexToHsv("#ff0000")).toEqual([0, 1, 1]);
+    expect(hexToHsv("#0000ff")[0]).toBeCloseTo(240);
+    expect(hexToHsv("#808080")[1]).toBe(0);
+  });
+  it("accepts a typed hex, with or without #, short or long, or nothing", () => {
+    expect(parseHex("#ABC")).toBe("#aabbcc");
+    expect(parseHex("123456")).toBe("#123456");
+    expect(parseHex("12")).toBeNull();
   });
 });

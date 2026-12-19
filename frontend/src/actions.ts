@@ -5,7 +5,7 @@ import { newGestureId, selectedLayers, useApp } from "./state/store";
 
 type Confirm = { title: string; text: string; ok: string; resolve: (ok: boolean) => void };
 
-export const useUi = create<{ dialog: null | "new" | "export" | "canvas" | "effects" | "palette" | "equations"; confirm: Confirm | null; open: (dialog: null | "new" | "export" | "canvas" | "effects" | "palette" | "equations") => void }>()((set) => ({
+export const useUi = create<{ dialog: null | "new" | "export" | "canvas" | "effects" | "palette" | "equations" | "paint-fg" | "paint-bg" | "paint-gradient"; confirm: Confirm | null; open: (dialog: null | "new" | "export" | "canvas" | "effects" | "palette" | "equations" | "paint-fg" | "paint-bg" | "paint-gradient") => void }>()((set) => ({
   dialog: null,
   confirm: null,
   open: (dialog) => set({ dialog }),

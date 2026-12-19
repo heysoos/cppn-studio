@@ -141,6 +141,7 @@ EXAMPLES = [
     ("paint", "on a mask that is not there yet", None, lambda s, i: {"op": "paint", "id": i["a"], "on": "mask", "points": [[0.0, 0.0], [0.3, 0.2]], "size": 0.4, "erase": True}),
     ("fill", "colour on pixels", None, lambda s, i: {"op": "fill", "id": i["pt"], "on": "layer", "colour": "#ff0000"}),
     ("fill", "gradient in a selection", None, lambda s, i: {"op": "fill", "id": i["pt"], "on": "layer", "selection": RECT, "gradient": {"kind": "linear", "from": [-1, 0], "to": [1, 0], "stops": [[0, "#000000"], [1, "#ffffff"]]}}),
+    ("fill", "a gradient of three stops", None, lambda s, i: {"op": "fill", "id": i["pt"], "on": "layer", "gradient": {"kind": "radial", "from": [0, 0], "to": [1, 0], "stops": [[0, "#ff0000"], [0.4, "#00ff00"], [1, "#0000ff"]]}}),
     ("fill", "a mask", None, lambda s, i: {"op": "fill", "id": i["b"], "on": "mask", "colour": "#808080"}),
     ("clear", "pixels", _paint_something, lambda s, i: {"op": "clear", "id": i["pt"], "on": "layer", "selection": RECT}),
     ("clear", "a mask", None, lambda s, i: {"op": "clear", "id": i["b"], "on": "mask", "selection": RECT}),

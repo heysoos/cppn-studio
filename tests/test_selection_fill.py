@@ -75,6 +75,33 @@ def test_a_linear_gradient_runs_from_its_start_to_its_end(session):
     assert row[0] < 10 and row[-1] > 245 and (np.diff(row) >= 0).all()
 
 
+def test_a_gradient_passes_through_every_stop_in_position_order(session):
+    layer = _paint_layer(session)
+    # given out of order: the engine sorts them, so the picture is the same as the UI's preview
+    stops = [[1, "#0000ff"], [0, "#ff0000"], [0.5, "#00ff00"]]
+    session.apply({"op": "fill", "id": layer, "on": "layer", "gradient": {"kind": "linear", "from": [-1, 0], "to": [1, 0], "stops": stops}})
+    row = _pixels(session, layer)[10]
+    w = row.shape[0]
+    assert row[0, 0] > 240 and row[0, 2] < 15  # red at the start
+    assert row[w // 2, 1] > 240 and row[w // 2, 0] < 15 and row[w // 2, 2] < 15  # green in the middle
+    assert row[-1, 2] > 240 and row[-1, 0] < 15  # blue at the end
+
+
+def test_a_radial_gradient_takes_stops_too(session):
+    layer = _paint_layer(session)
+    stops = [[0, "#ffffff"], [0.5, "#808080"], [1, "#000000"]]
+    session.apply({"op": "fill", "id": layer, "on": "layer", "gradient": {"kind": "radial", "from": [0, 0], "to": [1, 0], "stops": stops}})
+    px = _pixels(session, layer)
+    assert px[px.shape[0] // 2, px.shape[1] // 2, 0] > 240 and px[0, 0, 0] < 20
+
+
+@pytest.mark.parametrize("stops", [[[0, "#000000"]], [[0, "#000000"]] * 17, [[0, "#000000"], [2, "#ffffff"]], [[0, "nope"], [1, "#ffffff"]]])
+def test_a_gradient_with_bad_stops_is_refused(session, stops):
+    layer = _paint_layer(session)
+    with pytest.raises(CommandError):
+        session.apply({"op": "fill", "id": layer, "on": "layer", "gradient": {"kind": "linear", "from": [-1, 0], "to": [1, 0], "stops": stops}})
+
+
 def test_delete_clears_the_selection_from_pixels(session):
     layer = _paint_layer(session)
     session.apply({"op": "fill", "id": layer, "on": "layer", "colour": "#ffffff"})

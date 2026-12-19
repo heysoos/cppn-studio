@@ -9,8 +9,14 @@ export type Selection = Part & { more?: (Part & { op: "add" | "subtract" })[]; i
 export type FillMode = "colour" | "linear" | "radial";
 /** A gradient from `from` to `to` in document coordinates, through colour stops at 0..1. */
 export type Gradient = { kind: "linear" | "radial"; from: [number, number]; to: [number, number]; stops: [number, string][] };
-export type FillSettings = { mode: FillMode; opacity: number };
-export const DEFAULT_FILL: FillSettings = { mode: "colour", opacity: 1 };
+/** `stops` is the gradient's own colours; null means foreground to background, which follow X and D. */
+export type FillSettings = { mode: FillMode; opacity: number; stops: [number, string][] | null };
+export const DEFAULT_FILL: FillSettings = { mode: "colour", opacity: 1, stops: null };
+
+/** The stops a gradient on pixels lays down; on a mask it is always `colour` to `second` (Reveal and Hide). */
+export function fillStops(fill: FillSettings, on: "layer" | "mask", colour: string, second: string): [number, string][] {
+  return on === "layer" && fill.stops ? fill.stops : [[0, colour], [1, second]];
+}
 
 const TINY = 0.004; // a drag shorter than this, in document units, is a click
 
@@ -88,7 +94,7 @@ export function marqueeResult(mode: SelectionOp | "move", base: Selection | null
 export function fillCommand(id: string, on: "layer" | "mask", fill: FillSettings, colour: string, second: string, a: [number, number], b: [number, number], selection: Selection | null) {
   const base = { op: "fill" as const, id, on, opacity: fill.opacity, ...(selection ? { selection } : {}) };
   if (fill.mode === "colour" || Math.hypot(b[0] - a[0], b[1] - a[1]) < TINY) return { ...base, colour };
-  const gradient: Gradient = { kind: fill.mode, from: a, to: b, stops: [[0, colour], [1, second]] };
+  const gradient: Gradient = { kind: fill.mode, from: a, to: b, stops: fillStops(fill, on, colour, second) };
   return { ...base, gradient };
 }
 

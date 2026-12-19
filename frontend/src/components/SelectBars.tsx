@@ -5,6 +5,8 @@ import { selectedLayer, useApp } from "../state/store";
 import { DEFAULT_FILL, invertSelection, type FillMode } from "../state/selection";
 import { canvasRect } from "../render/scheduler";
 import { AboveTag, PixelsOrMask } from "./BrushBar";
+import { useUi } from "../actions";
+import { gradientCss } from "../palette/PaintPalette";
 import { Segmented, Slider } from "./controls";
 
 /** In the fill bar: drop the selection, when there is one. */
@@ -121,6 +123,20 @@ export function FillBar() {
           ]}
           onChange={(mode) => setBrush({ erase: mode === "erase" })}
           help="Hide fills the mask so the layer goes; Reveal brings it back. A gradient fades from one to the other."
+        />
+      )}
+      {target !== "mask" && fill.mode !== "colour" && (
+        <button
+          type="button"
+          className="gradient-strip"
+          style={{ background: gradientCss(fill.stops ?? [[0, brush.colour], [1, brush.background]]) }}
+          aria-label="Gradient colours"
+          onClick={() => useUi.getState().open("paint-gradient")}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setFill({ stops: null });
+          }}
+          {...helpAttrs("Gradient colours", "The colours a gradient fades through: foreground to background until you edit them.", "Click opens presets, harmonies and stops · right-click resets")}
         />
       )}
       <Slider label="Opacity" value={fill.opacity} min={0.01} max={1} displayScale={100} digits={0} suffix="%" resetTo={DEFAULT_FILL.opacity} help="How much the fill covers what is there." onChange={(v) => setFill({ opacity: v })} />

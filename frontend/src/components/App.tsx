@@ -9,6 +9,7 @@ import { IconButton } from "./controls";
 import { CanvasSizeDialog, ConfirmDialog, ExportDialog, NewDocDialog, RecoveryDialog } from "./Dialogs";
 import { BrushBar } from "./BrushBar";
 import { ColourSwatches } from "./ColourSwatches";
+import { ColourWindow, GradientWindow } from "../palette/PaintPalette";
 import { FillBar, MarqueeBar } from "./SelectBars";
 import { BrushIcon, BucketIcon, EraserIcon, FitIcon, MarqueeIcon, HandIcon, MoveIcon, RotateIcon, ScaleIcon, TypeIcon } from "./icons";
 import { CharacterBar } from "../text/CharacterBar";
@@ -316,6 +317,9 @@ export function App() {
       {dialog === "new" && <NewDocDialog />}
       {dialog === "export" && <ExportDialog />}
       {dialog === "canvas" && <CanvasSizeDialog />}
+      {dialog === "paint-fg" && <ColourWindow which="colour" onClose={() => useUi.getState().open(null)} />}
+      {dialog === "paint-bg" && <ColourWindow which="background" onClose={() => useUi.getState().open(null)} />}
+      {dialog === "paint-gradient" && <GradientWindow onClose={() => useUi.getState().open(null)} />}
       <AllEffectsHost />
       <ConfirmDialog />
       <RecoveryDialog />

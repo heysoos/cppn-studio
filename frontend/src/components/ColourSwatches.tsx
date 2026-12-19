@@ -1,7 +1,8 @@
 // The two colours at the foot of the tool bar, as in Photoshop: the front one (brush, fill, a
-// gradient's start, new text) over the back one (a gradient's end). Click a swatch to choose,
+// gradient's start, new text) over the back one (a gradient's end). Click a swatch to open the colour window,
 // the arrow or X swaps them, the small pair or D puts them back to white over black. Painting a
 // mask they show its greys instead: the front is what a stroke does (white reveals, black hides).
+import { useUi } from "../actions";
 import { colourOnMask } from "../input/shortcuts";
 import { helpAttrs } from "../kit/help";
 import { colourKey, DEFAULT_BRUSH, swatchColours } from "../state/brush";
@@ -18,17 +19,18 @@ export function ColourSwatches() {
     onMask ? (
       <button type="button" className={`colour-swatch tool-${which}`} style={{ background: value }} aria-label={name} onClick={swap} {...helpAttrs(name, "On a mask the colours are Reveal (white) and Hide (black).", "Click swaps · X swaps · D reveals")} />
     ) : (
-      <label
+      <button
+        type="button"
         className={`colour-swatch tool-${which}`}
         style={{ background: value }}
-        {...helpAttrs(name, help, "Click to choose · right-click resets · X swaps · D resets both")}
+        aria-label={name}
+        onClick={() => useUi.getState().open(which === "colour" ? "paint-fg" : "paint-bg")}
+        {...helpAttrs(name, help, "Click opens the colour window · right-click resets · X swaps · D resets both")}
         onContextMenu={(e) => {
           e.preventDefault();
           setBrush({ [which]: DEFAULT_BRUSH[which] });
         }}
-      >
-        <input type="color" aria-label={name} value={value} onChange={(e) => setBrush({ [which]: e.target.value })} />
-      </label>
+      />
     );
   return (
     <div className="tool-colours">
