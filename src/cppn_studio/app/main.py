@@ -226,6 +226,9 @@ def _run_window(port: int | None, project: str | None) -> None:
 
 def run(browser: bool = False, window: bool = True, port: int | None = None, project: str | None = None) -> None:
     if window and not browser:
+        from . import shortcut
+
+        shortcut.first_launch(app_home())  # installing can't make a shortcut, so the first window does
         _run_window(port, project)
         return
     engine = start_engine(port, project, report=lambda text: print(f"{text} …", flush=True))

@@ -43,3 +43,38 @@ def test_the_command_says_it_is_windows_only_elsewhere(monkeypatch, capsys):
     monkeypatch.setattr(shortcut.sys, "platform", "linux")
     assert main(["shortcut"]) == 2
     assert "Windows" in capsys.readouterr().err
+
+
+def test_first_launch_makes_the_shortcuts_once(tmp_path):
+    made = []
+    assert shortcut.first_launch(tmp_path, make_links=lambda: made.append(1), platform="win32") is True
+    assert shortcut.first_launch(tmp_path, make_links=lambda: made.append(1), platform="win32") is False
+    assert made == [1]
+
+
+def test_a_deleted_shortcut_is_not_brought_back(tmp_path):
+    shortcut.first_launch(tmp_path, make_links=lambda: None, platform="win32")
+    assert (tmp_path / shortcut.MADE).is_file()
+
+
+def test_first_launch_makes_nothing_off_windows(tmp_path):
+    assert shortcut.first_launch(tmp_path, make_links=lambda: pytest.fail("made"), platform="linux") is False
+
+
+def test_a_failed_first_launch_shortcut_never_stops_the_app_and_tries_again(tmp_path, capsys):
+    def broken():
+        raise OSError("no desktop")
+
+    assert shortcut.first_launch(tmp_path, make_links=broken, platform="win32") is False
+    assert "no desktop" in capsys.readouterr().err
+    assert not (tmp_path / shortcut.MADE).exists()
+
+
+def test_opening_the_window_tries_the_first_launch_shortcut(monkeypatch):
+    from cppn_studio.app import main as app_main
+
+    calls = []
+    monkeypatch.setattr(app_main, "_run_window", lambda port, project: None)
+    monkeypatch.setattr(shortcut, "first_launch", lambda home: calls.append(home))
+    app_main.run(window=True)
+    assert len(calls) == 1

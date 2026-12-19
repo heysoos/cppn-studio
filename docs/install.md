@@ -25,8 +25,9 @@ system packages (GTK and WebKit, see [pywebview](https://pywebview.flowrl.com/gu
 
 ## Windows
 
-`cppn-studio shortcut` puts CPPN Studio on the Desktop and in the Start menu (`--desktop` or
-`--start-menu` for one of them). Once the app has been started from the shortcut, double-clicking a
+The first time the app opens its window, it puts CPPN Studio on the Desktop and in the Start
+menu, once: a shortcut you delete stays deleted. `cppn-studio shortcut` makes them again
+(`--desktop` or `--start-menu` for one of them). Once the app has been started from the shortcut, double-clicking a
 `.cppn` file opens it.
 
 ## From source

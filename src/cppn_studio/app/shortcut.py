@@ -16,6 +16,7 @@ from typing import Callable, Iterable
 from .fileassoc import ICON
 
 NAME = "CPPN Studio.lnk"
+MADE = "shortcut-made"  # in the app's home folder: the first launch already made the shortcuts
 
 
 class ShortcutError(ValueError):
@@ -79,3 +80,19 @@ def command(desktop: bool, start_menu: bool) -> list[Path]:
     if sys.platform != "win32":
         raise ShortcutError("shortcut is for Windows; elsewhere run `cppn-studio app`")
     return make(folders(desktop, start_menu), launcher())
+
+
+def first_launch(home: Path, make_links: Callable[[], object] | None = None, platform: str = sys.platform) -> bool:
+    """Makes the Desktop and Start menu shortcuts the first time the app opens a window on Windows,
+    since installing a package can't. Once only: a shortcut the person deletes stays deleted. A
+    failure is logged and tried again next time; it never stops the app. True when it made them."""
+    if platform != "win32" or (home / MADE).exists():
+        return False
+    try:
+        (make_links or (lambda: command(False, False)))()
+        home.mkdir(parents=True, exist_ok=True)
+        (home / MADE).write_text("The first launch made the CPPN Studio shortcuts; `cppn-studio shortcut` makes them again.\n")
+    except Exception as e:  # no Desktop, no PowerShell, a locked-down machine: the app still opens
+        print(f"could not make the shortcuts: {e}", file=sys.stderr)
+        return False
+    return True
