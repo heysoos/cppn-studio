@@ -459,19 +459,6 @@ svg [data-lit] {
   height: 11px;
 }
 
-/* the + Goal menu's By: each method with its icon */
-.kit-add .segmented button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-}
-
-.kit-add .segmented button svg {
-  width: 12px;
-  height: 12px;
-  flex: none;
-}
 
 .kit-goal-bar {
   display: block;
