@@ -1,23 +1,21 @@
-# On a version tag (v0.2.0, ...): build the UI and attach a ready-to-install zip to the release.
+# On a version tag (v0.2.0, ...): build the UI, build the package, install it in a clean place and
+# try it, publish it to PyPI, and make the GitHub release with the CHANGELOG notes and a zip.
+# Run by hand (Actions -> release -> Run workflow) it publishes to TestPyPI instead, to try a release.
 name: release
 
 on:
   push:
     tags: ["v*"]
-
-permissions:
-  contents: write
+  workflow_dispatch:
 
 jobs:
-  zip:
+  build:
     runs-on: ubuntu-latest
-    env:
-      TAG: ${{ github.ref_name }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - name: Check the tag is the version
-        run: python3 scripts/make_release.py --check-tag "$TAG"
+        if: github.event_name == 'push'
+        run: python3 scripts/make_release.py --check-tag "${{ github.ref_name }}"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -26,10 +24,76 @@ jobs:
       - name: Build the UI
         working-directory: frontend
         run: npm ci && npm run build
+      - uses: astral-sh/setup-uv@v6
+      - name: Build the package
+        run: uv build --out-dir dist
+      - name: Install it in a clean place and try it
+        run: |
+          uv venv /tmp/try --python 3.12
+          uv pip install --python /tmp/try dist/*.whl --torch-backend cpu
+          /tmp/try/bin/cppn-maker --version
+          /tmp/try/bin/python -c "import cppn_maker.app.main as m; assert (m.STATIC_DIR / 'index.html').is_file(), 'no UI in the package'"
+          /tmp/try/bin/cppn-maker new /tmp/try.cppn --width 64 --height 64
+          /tmp/try/bin/cppn-maker export /tmp/try.cppn /tmp/try.png --format png8
       - name: Pack the zip
         run: python3 scripts/make_release.py
-      - name: Attach it to the release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  pypi:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write  # PyPI trusted publishing: no token is stored anywhere
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - run: rm -f dist/*.zip  # PyPI takes the wheel and the sdist only
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+
+  testpypi:
+    needs: build
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: testpypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - run: rm -f dist/*.zip
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+          repository-url: https://test.pypi.org/legacy/
+
+  github-release:
+    needs: build  # not on pypi: a PyPI failure still leaves the GitHub release
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: Make the release
         run: |
           python3 scripts/make_release.py --notes > notes.md
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --prerelease --title "CPPN Maker ${TAG#v}" --notes-file notes.md
-          gh release upload "$TAG" dist/*.zip --clobber
+          gh release upload "$TAG" dist/* --clobber
