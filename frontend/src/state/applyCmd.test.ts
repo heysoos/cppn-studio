@@ -30,3 +30,21 @@ describe("optimistic commands", () => {
     expect(applyLocal(d, { op: "move_layer", id: "a", index: 9 })).toBe(d);
   });
 });
+
+describe("a new paint layer shows at once", () => {
+  it("puts the paint layer above the named one before the engine answers, so the first stroke is drawn on it", () => {
+    const d = doc(cppn("a"), cppn("b"));
+    const out = applyLocal(d, { op: "add_paint", above: "a", id: "p" });
+    expect(out.layers.map((l) => l.id)).toEqual(["a", "p", "b"]);
+    const p = out.layers[1];
+    expect(p).toMatchObject({ kind: "image", paint: true, visible: true, opacity: 1, blend: "normal", mask: null, clip: false, target: false, effects: [], transform: T0 });
+    expect(p.name).toBe("Paint 3");
+  });
+
+  it("goes on top without `above`, and is left to the engine without an id", () => {
+    const d = doc(cppn("a"));
+    expect(applyLocal(d, { op: "add_paint", id: "p" }).layers.map((l) => l.id)).toEqual(["a", "p"]);
+    expect(applyLocal(d, { op: "add_paint" })).toBe(d);
+    expect(applyLocal(applyLocal(d, { op: "add_paint", id: "p" }), { op: "add_paint", id: "p" }).layers.length).toBe(2);
+  });
+});

@@ -10,6 +10,7 @@ import type { Command, Doc, Frame, Layer, Region } from "../protocol";
 import { fitView, paddedRegion, plan, RequestLedger, wantedRegion, type View } from "../render/scheduler";
 import { layerReach } from "../effects/space";
 import { PendingStrokes } from "../render/strokes";
+import { timings } from "../render/timing";
 import { placeGroup, type GroupMove } from "../multi";
 import { contentExtent, cursorFor, grabAt, handles, layerBox, scalePivot, type Box } from "../transformBox";
 import { marks, newGestureId, paints, selectedLayer, selectedLayers, useApp, type Brush, type Eyedropper } from "../state/store";
@@ -289,8 +290,11 @@ export function CanvasView() {
     // Strokes that were sent and are not in the engine's pictures yet. They stay on screen, and a
     // new stroke is drawn over them, until the picture holding all of them arrives.
     let pending: PendingStrokes | null = null;
+    let pendingSince = 0; // when the oldest waiting stroke was sent
+    let strokeDown = 0; // when the stroke being drawn began, until it is first on screen
     let pendingView = "";
     const dropPending = () => {
+      if (pending) timings.add({ what: "stroke-settled", layer: pending.layer, ms: performance.now() - pendingSince });
       pending = null;
       compositor.pending = null;
       invalidate();
@@ -346,7 +350,12 @@ export function CanvasView() {
       compositor.maskOnly = state.maskView && state.doc.layers.some((l) => l.id === state.maskView) ? state.maskView : null;
       compositor.overlay = onMask && state.maskOverlay ? layer!.id : null;
       compositor.setEffectCatalogue(state.effectCatalogue);
-      compositor.draw(compositor.maskOnly ? state.doc : isSoloing(state.doc, state.solo) ? soloDoc(state.doc, state.solo) : shownDoc(state.doc, state.targetView), view, chrome);
+      const drawn = compositor.maskOnly ? state.doc : isSoloing(state.doc, state.solo) ? soloDoc(state.doc, state.solo) : shownDoc(state.doc, state.targetView);
+      timings.time("composite", () => compositor.draw(drawn, view, chrome, timings.on), { n: drawn.layers.length });
+      if (strokeDown && compositor.stroke) {
+        timings.add({ what: "stroke-shown", ms: performance.now() - strokeDown, layer: compositor.stroke.layer });
+        strokeDown = 0;
+      }
       // the origin marker is in the way most of the time: it shows only when it is what you turn or scale about
       const transforming = state.transforming && !!layer && !brush;
       const box = transforming ? boxFor(layer!, state.doc.canvas.width_px / state.doc.canvas.height_px, invalidate) : null;
@@ -382,7 +391,10 @@ export function CanvasView() {
       const request = (id: string, kind: "layer" | "mask", key: string) => {
         const wanted = kind === "layer" ? paddedRegion(region, reach[id] ?? 0, state.doc!) : region;
         const req = ledger.want(`${kind}:${id}`, key, JSON.stringify(wanted));
-        if (req !== null) send({ type: "render", layer: id, kind, region: wanted, req });
+        if (req !== null) {
+          send({ type: "render", layer: id, kind, region: wanted, req });
+          timings.add({ what: "request", layer: id, kind, n: wanted.width * wanted.height });
+        }
       };
       needed.layers.forEach((id) => request(id, "layer", state.renderKeys[id]));
       needed.masks.forEach((id) => request(id, "mask", state.maskKeys[id]!));
@@ -393,7 +405,8 @@ export function CanvasView() {
       const doc = useApp.getState().doc;
       if (!doc || !settles("layer", frame)) return;
       if (holdFrame(frame)) return; // a text layer drawn in the page until the engine catches up
-      compositor.setLayerFrame(frame, doc);
+      timings.add({ what: "frame", layer: frame.header.layer, kind: "layer", n: frame.header.width * frame.header.height, note: frame.header.final ? "final" : "pass" });
+      timings.time("upload", () => compositor.setLayerFrame(frame, doc), { layer: frame.header.layer, kind: "layer" });
       checkLanded();
       invalidate();
     });
@@ -404,7 +417,8 @@ export function CanvasView() {
       if (!ledger.accepts(`mask:${frame.header.layer}`, frame.header.req, frame.header.final)) return;
       const doc = useApp.getState().doc;
       if (!doc || !settles("mask", frame)) return;
-      compositor.setMaskFrame(frame, doc);
+      timings.add({ what: "frame", layer: frame.header.layer, kind: "mask", n: frame.header.width * frame.header.height, note: frame.header.final ? "final" : "pass" });
+      timings.time("upload", () => compositor.setMaskFrame(frame, doc), { layer: frame.header.layer, kind: "mask" });
       invalidate();
     });
 
@@ -516,7 +530,8 @@ export function CanvasView() {
         const id = `paint-${newGestureId()}`;
         paintGesture = newGestureId();
         state.sendCmd({ op: "add_paint", above: layer.id, id }, paintGesture); // its reply selects it
-        target = { ...layer, id, name: "Paint", kind: "image", paint: true, mask: null } as unknown as Layer;
+        // the new layer is in the document at once (see applyLocal), so the stroke shows on it from the first dab
+        target = useApp.getState().doc?.layers.find((l) => l.id === id) ?? ({ ...layer, id, name: "Paint", kind: "image", paint: true, mask: null } as unknown as Layer);
       }
       if (panning || !layer || !target) {
         drag = { kind: "pan", startX: event.clientX, startY: event.clientY, start: { ...state.viewport }, gesture: "", middle: event.button === 1, moved: false };
@@ -535,6 +550,8 @@ export function CanvasView() {
         drag = { kind: "fill", startX: at[0], startY: at[1], start: null, gesture: paintGesture ?? "", id: target.id, on: brushTarget(target, state.brush.on) === "layer" ? "layer" : "mask" };
       } else if (paints(state.tool)) {
         const [x, y] = toDoc(event);
+        strokeDown = performance.now();
+        timings.add({ what: "input", note: "stroke-down" });
         window.clearTimeout(strokeTimer);
         const on = brushTarget(target, state.brush.on) === "layer" ? "layer" : "mask";
         // waiting strokes can only be drawn over where they were made: on the same layer, in the same view
@@ -624,8 +641,11 @@ export function CanvasView() {
         if (Math.hypot(hover![0] - last[0], hover![1] - last[1]) >= stroke.brush.size / 16) {
           // the preview stamps along exactly the points the engine will get
           stroke.points.push(hover!);
-          stroke.stamper.lineTo(...toDevice(hover![0], hover![1]));
-          showFresh();
+          const s = stroke;
+          timings.time("input", () => {
+            s.stamper.lineTo(...toDevice(hover![0], hover![1]));
+            showFresh();
+          }, { note: "stroke-move" });
         }
         return;
       }
@@ -688,7 +708,9 @@ export function CanvasView() {
         const b = s.stamper.box;
         const rect = { x: b.x0, y: b.y0, width: b.x1 - b.x0, height: b.y1 - b.y0 };
         if (compositor.stroke && rect.width > 0 && rect.height > 0) {
+          timings.add({ what: "stroke-sent", layer: s.id });
           if (!pending) {
+            pendingSince = performance.now();
             const view = currentView();
             pending = new PendingStrokes(s.id, s.on === "mask" ? "mask" : "layer", strokeCanvas.width, strokeCanvas.height);
             pending.window = { cx: view.cx, cy: view.cy, halfX: view.width / 2 / view.zoom, halfY: view.height / 2 / view.zoom };

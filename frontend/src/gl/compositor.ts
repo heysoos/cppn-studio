@@ -2,11 +2,11 @@
 // masks, order, effects and in-flight transforms are all resolved from what is cached.
 import { layerGroups } from "../targetView";
 import type { Affine, Doc, EffectSpec, Frame, Layer, Region } from "../protocol";
-import { fillsGaps, keepWhole, showWhole, type Cached, type View } from "../render/scheduler";
-import { invert, layerLookup, maskLookup, toMat3 } from "./affine";
+import { canvasRect, fillsGaps, keepWhole, showWhole, type Cached, type View } from "../render/scheduler";
+import { invert, layerLookup, localAffine, maskLookup, toMat3 } from "./affine";
 import { EffectFailed, EffectRunner, effectKey, planPasses } from "../effects/runner";
 import { shortSide } from "../effects/space";
-import type { PendingStrokes } from "../render/strokes";
+import { drawsBlank, type PendingStrokes } from "../render/strokes";
 import { BLEND_INDEX, GRID_VERTEX, LAYER_FRAGMENT, PRESENT_FRAGMENT, SOURCE_FRAGMENT, VERTEX } from "./shaders";
 
 /** The part of the document being drawn: its centre and half its width and height. */
@@ -81,6 +81,7 @@ export class Compositor {
   private readonly presentProgram: Program;
   private readonly floatTargets: boolean;
   private readonly white: WebGLTexture;
+  private readonly clear: WebGLTexture;
   private targets: Target[] = [];
   private clipTargets: Target[] = [];
   /** Set to a layer id to draw that layer's mask, in grey, in place of the picture. */
@@ -123,6 +124,14 @@ export class Compositor {
     gl.disable(gl.DEPTH_TEST);
 
     this.white = this.texture(1, 1, gl.R8, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array([255]));
+    this.clear = this.texture(1, 1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
+  }
+
+  /** The layer's raster, or clear pixels over the canvas for a layer not drawn yet that a stroke is going on (see drawsBlank). */
+  private rasterFor(layer: Layer, doc: Doc, live: boolean): Raster | undefined {
+    const raster = this.layers.get(layer.id);
+    if (raster || !live || !drawsBlank(layer.id, this.stroke, this.pending)) return raster;
+    return { tex: this.clear, key: "", region: { ...canvasRect(doc), width: 1, height: 1 }, toLocal: localAffine(layer.transform), final: false, width: 1, height: 1, serial: -1 };
   }
 
   // ----------------------------------------------------------------- rasters
@@ -358,7 +367,7 @@ export class Compositor {
     const gl = this.gl;
     const p = this.layerProgram;
     const lookup = layerLookup(layer, raster);
-    const fx = maskOnly ? null : this.effectsFor(layer, raster, live, lookup);
+    const fx = maskOnly || raster.serial < 0 ? null : this.effectsFor(layer, raster, live, lookup);
     this.bindSource(p, layer, raster, live, lookup);
     if (fx) {
       gl.activeTexture(gl.TEXTURE1);
@@ -441,9 +450,9 @@ export class Compositor {
     this.short = shortSide(doc.canvas);
     gl.useProgram(this.layerProgram.program);
     for (const { base, clipped } of layerGroups(doc.layers)) {
-      const baseRaster = this.layers.get(base.id);
+      const baseRaster = this.rasterFor(base, doc, live);
       const draw = (layer: Layer, clip: WebGLTexture | null) => {
-        const raster = this.layers.get(layer.id);
+        const raster = this.rasterFor(layer, doc, live);
         const only = this.maskOnly === layer.id;
         if (this.maskOnly ? !only || !raster : !layer.visible || layer.opacity <= 0 || !raster) return;
         gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
@@ -491,7 +500,7 @@ export class Compositor {
   }
 
   /** Draw the document as seen through `view` (sizes in CSS pixels; the canvas is view size x dpr). */
-  draw(doc: Doc, view: View, chrome: Chrome): void {
+  draw(doc: Doc, view: View, chrome: Chrome, sync = false): void {
     const width = this.canvas.width;
     const height = this.canvas.height;
     if (width === 0 || height === 0) return;
@@ -500,6 +509,7 @@ export class Compositor {
     this.gl.bindFramebuffer(this.gl.FRAMEBUFFER, null);
     this.gl.viewport(0, 0, width, height);
     this.present(doc, window, composite, view.dpr, chrome);
+    if (sync) this.gl.readPixels(0, 0, 1, 1, this.gl.RGBA, this.gl.UNSIGNED_BYTE, new Uint8Array(4)); // wait for the GPU: for timings only
   }
 
   /**
