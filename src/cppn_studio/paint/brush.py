@@ -76,11 +76,11 @@ def paint_grey(grey: np.ndarray, points, radius: float, feather: float, opacity:
     cov = cov * opacity
     if clip is not None:
         cov = cov * clip[y0:y1, x0:x1]
-    touched = cov > 0  # only the pixels the stroke reaches: the rest stay as they are
-    cov = cov[touched]
-    window = out[y0:y1, x0:x1]
-    part = window[touched].astype(np.float32) / 255.0
-    window[touched] = np.round((part + (value - part) * cov) * 255.0).astype(np.uint8)
+    touched = torch.from_numpy(cov > 0)  # only the pixels the stroke reaches: the rest stay as they are
+    cov = torch.from_numpy(np.ascontiguousarray(cov, np.float32))[touched]
+    window = torch.from_numpy(out)[y0:y1, x0:x1]  # (torch, for its threads: out is changed through it)
+    part = window[touched].float() / 255.0
+    window[touched] = ((part + (value - part) * cov) * 255.0).round().to(torch.uint8)
     return out
 
 
@@ -93,16 +93,16 @@ def paint_rgba(rgba: np.ndarray, points, radius: float, feather: float, opacity:
     (x0, y0, x1, y1), cov = hit
     if clip is not None:
         cov = cov * clip[y0:y1, x0:x1]
-    touched = cov > 0  # only the pixels the stroke reaches: the rest stay as they are
-    a = (cov[touched] * opacity)[..., None]
-    window = out[y0:y1, x0:x1]
-    part = window[touched].astype(np.float32) / 255.0
-    rgb, alpha = part[..., :3], part[..., 3:4]
+    touched = torch.from_numpy(cov > 0)  # only the pixels the stroke reaches: the rest stay as they are
+    a = (torch.from_numpy(np.ascontiguousarray(cov, np.float32))[touched] * opacity)[:, None]
+    window = torch.from_numpy(out)[y0:y1, x0:x1]  # (torch, for its threads: out is changed through it)
+    part = window[touched].float() / 255.0
+    rgb, alpha = part[:, :3], part[:, 3:4]
     if erase:
         alpha = alpha * (1 - a)
     else:
         new_alpha = a + alpha * (1 - a)
-        rgb = (np.asarray(colour, np.float32) * a + rgb * alpha * (1 - a)) / np.maximum(new_alpha, 1e-6)
+        rgb = (torch.tensor(colour, dtype=torch.float32) * a + rgb * alpha * (1 - a)) / new_alpha.clamp(min=1e-6)
         alpha = new_alpha
-    window[touched] = np.round(np.concatenate([rgb, alpha], axis=-1).clip(0, 1) * 255.0).astype(np.uint8)
+    window[touched] = (torch.cat([rgb, alpha], dim=1).clamp(0, 1) * 255.0).round().to(torch.uint8)
     return out
