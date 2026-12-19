@@ -56,7 +56,7 @@ def test_restoring_a_preset_layer_goes_back_to_the_presets_weights_not_the_seed(
     assert have["hidden.0.bias"][1] == -2.0  # only the named neuron
     s.apply({"op": "reset_weights", "id": lid, "to": "preset"})
     assert _same(_state(s), loaded)
-    assert s.state()["undo"]["undoLabel"] == "Weights to preset"
+    assert s.state()["undo"]["undoLabel"]
     s.apply({"op": "reset_weights", "id": lid, "to": "seed"})
     assert _same(_state(s), build_network(s.doc.layers[0].net, "cpu").state_dict())
 

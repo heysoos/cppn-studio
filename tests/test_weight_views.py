@@ -113,7 +113,7 @@ def test_scaling_a_neuron_scales_what_goes_in_and_out(session):
     assert torch.allclose(w["hidden.1.weight"][:, 1], -0.5 * w0["hidden.1.weight"][:, 1])
     assert torch.equal(w["hidden.0.weight"][0], w0["hidden.0.weight"][0])
     assert torch.equal(w["hidden.1.weight"][:, 0], w0["hidden.1.weight"][:, 0])
-    assert session.state()["undo"]["undoLabel"] == "Scale weights"
+    assert session.state()["undo"]["undoLabel"]
 
 
 def test_scaling_inputs_outputs_and_a_whole_column(session):

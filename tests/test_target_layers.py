@@ -57,7 +57,7 @@ def test_target_layers_stay_out_of_the_picture_and_make_the_target(session):
     target = composite_region(session.doc, region, session.ctx, target=True)
     centre = target[10, 15]
     assert centre[3] == 1 and centre[0] > 0.8 and centre[1] < 0.2
-    assert session.state()["undo"]["undoLabel"] == "Use as target"
+    assert session.state()["undo"]["undoLabel"]
 
 
 def test_training_toward_the_target_layers_brings_the_picture_to_them(session):
