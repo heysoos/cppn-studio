@@ -237,7 +237,9 @@ def test_an_edit_that_changes_the_picture_restarts_its_render_with_the_new_state
         ws.send_json({"type": "cmd", "seq": 1, "cmd": {"op": "set_net", "id": layer_id, "props": {"coord_scale": 3.0}}})
         seen = _until_final(ws)
     state = next(m for m in seen if isinstance(m, dict) and m["type"] == "state")
-    assert calls == {"n": 2, "cancelled": [True]}
+    # the edit lands either while the full pass is paused (it cancels) or before that pass starts
+    # (the waiting pass sees the changed picture and starts again): both restart once, with the new state
+    assert calls["n"] == 2 and calls["cancelled"] in ([], [True])
     assert seen[-1][1]["key"] == state["renderKeys"][layer_id]
 
 
