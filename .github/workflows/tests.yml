@@ -12,6 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CUDA_VISIBLE_DEVICES: "-1"
+      LIBGL_ALWAYS_SOFTWARE: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -27,8 +28,16 @@ jobs:
         run: |
           uv venv --python 3.12
           uv pip install -e ".[dev]" --torch-backend cpu
+      # The GLSL parity tests render each effect's shader with moderngl and compare it with the torch
+      # version; they skip without an OpenGL context. Mesa's software renderer (llvmpipe) under a
+      # virtual X display gives one, with the plain create_standalone_context() the tests call.
+      - name: Software OpenGL
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1 libglx-mesa0 libgl1-mesa-dri libegl1
+      - name: Check an OpenGL context can be made (else the shader tests would skip silently)
+        run: |
+          xvfb-run -a uv run --no-sync python -c "import moderngl; ctx = moderngl.create_standalone_context(); print(ctx.info['GL_RENDERER'], ctx.version_code)"
       - name: pytest
-        run: uv run --no-sync pytest -q
+        run: xvfb-run -a uv run --no-sync pytest -q
 
   ui:
     runs-on: ubuntu-latest
