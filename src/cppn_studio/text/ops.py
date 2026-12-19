@@ -10,13 +10,13 @@ from __future__ import annotations
 
 import dataclasses
 
-from ..document.model import TextLayer, Transform
+from ..document.model import TEXT_SCRIPTS, TextLayer, Transform
 from ..factory import new_text_layer
 from .fonts import default_index
 
 TEXT_PROPS = (
     "text", "font", "style", "size", "leading", "tracking", "kerning", "align", "color",
-    "stroke_color", "stroke_width", "stroke_position", "hscale", "vscale", "baseline", "caps", "box",
+    "stroke_color", "stroke_width", "stroke_position", "hscale", "vscale", "baseline", "caps", "bold", "italic", "underline", "script", "box",
 )
 NAME_LENGTH = 32
 _LABELS = {"text": "Type text", "font": "Change font", "style": "Change font style", "size": "Change type size", "box": "Resize text box"}
@@ -43,6 +43,10 @@ def _set_props(layer: TextLayer, props: dict, error) -> None:
             raise error(f"unknown text property {key!r}")
         if key == "text" and not isinstance(value, str):
             raise error("text must be a string")
+        if key in ("bold", "italic", "underline", "caps", "kerning") and not isinstance(value, bool):
+            raise error(f"{key} must be true or false")
+        if key == "script" and value not in TEXT_SCRIPTS:
+            raise error(f"script must be one of {TEXT_SCRIPTS}")
         if key == "box" and value is not None:
             if not isinstance(value, (list, tuple)) or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in value):
                 raise error("a text box is [width, height] in points, or null")

@@ -300,6 +300,7 @@ class FillLayer:
 
 
 TEXT_ALIGNS = ("left", "center", "right", "justify")
+TEXT_SCRIPTS = ("none", "sub", "super")
 STROKE_POSITIONS = ("outside", "center", "inside")
 
 
@@ -330,6 +331,10 @@ class TextLayer:
     vscale: float = 1.0
     baseline: float = 0.0  # shift up, points
     caps: bool = False
+    bold: bool = False  # forced: the letters are thickened, whatever face they come from
+    italic: bool = False  # forced: the letters are slanted 12 degrees
+    underline: bool = False
+    script: str = "none"  # one of TEXT_SCRIPTS: smaller and shifted off the baseline
     box: list[float] | None = None
     named: bool = False  # renamed by hand: the name no longer follows the text
     kind: str = "text"

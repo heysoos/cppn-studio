@@ -50,8 +50,14 @@ def read_metrics(path: str, index: int = 0) -> dict:
     chars: dict[str, list[int]] = {}  # glyph name -> the characters that map to it
     for cp, g in cmap.items():
         chars.setdefault(g, []).append(cp)
+    post = font["post"] if "post" in font else None
+    thickness = int(getattr(post, "underlineThickness", 0) or 0) or round(upm * 0.05)
+    position = int(getattr(post, "underlinePosition", 0) or 0) or -round(upm * 0.1)
     return {
         "upm": upm,
+        "underlinePosition": position,  # of the line's middle, up from the baseline (negative: below)
+        "underlineThickness": thickness,
+        **_script_values(os2, upm),
         "ascender": ascender,
         "descender": descender,
         "lineGap": os2.sTypoLineGap if use_typo else hhea.lineGap,
@@ -60,6 +66,21 @@ def read_metrics(path: str, index: int = 0) -> dict:
         "missing": hmtx[order[0]][0] if order else upm // 2,
         "advances": advances,
         "kern": _kerning(font, chars),
+    }
+
+
+def _script_values(os2, upm: int) -> dict:
+    """OS/2's own sub- and superscript size and offset, or the conventional ones: 0.65 of the size,
+    a superscript raised 0.33 em, a subscript lowered 0.14 em."""
+    def get(name: str, fallback: float) -> int:
+        v = getattr(os2, name, 0) or 0
+        return int(v) if v > 0 else round(upm * fallback)
+
+    return {
+        "subscriptSize": get("ySubscriptYSize", 0.65),
+        "subscriptOffset": get("ySubscriptYOffset", 0.14),
+        "superscriptSize": get("ySuperscriptYSize", 0.65),
+        "superscriptOffset": get("ySuperscriptYOffset", 0.33),
     }
 
 

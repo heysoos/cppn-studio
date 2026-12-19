@@ -8,8 +8,9 @@ import { helpAttrs, clickKeys } from "../kit/help";
 import { useFold } from "../kit/fold";
 import { newGestureId, useApp } from "../state/store";
 import { Segmented, Select, Slider, Toggle } from "../components/controls";
-import { AlignIcon } from "../components/icons";
+import { AlignIcon, FaceStyleIcon } from "../components/icons";
 import { closestStyle, cssFamily, loadFace, loadFontList, regularFace, rememberFont, resolveFace, searchFamilies, useFonts, type Family } from "./fonts";
+import { FontTrial, stepFamily, type FontChoice } from "./fontTrial";
 import { AUTO_LEADING } from "./layout";
 import { TEXT_DEFAULTS } from "./model";
 
@@ -40,31 +41,53 @@ function FamilyName({ family }: { family: Family }) {
   );
 }
 
-/** The font family: a button showing it, opening a searchable list. Arrow keys try each family on the text. */
+/** How long a pause ends a run of arrow presses on the closed font button: one undo step per run. */
+const STEP_RUN_MS = 1000;
+/** A hovered font is shown once the pointer has rested on it this long, so sweeping down the list is cheap. */
+const HOVER_MS = 60;
+
+/** The font family: a button showing it, opening a searchable list. Hovering a family, or the arrow
+ * keys, try it on the text; the click, Enter, or closing the list keeps what is shown, Escape goes
+ * back. With the list closed the button keeps focus, and the arrows step to the previous and next. */
 export function FontPicker({ font, style, onChange }: { font: string; style: string; onChange: CharChange }) {
   const { list, families, recent } = useFonts();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [hi, setHi] = useState(0);
-  const session = useRef<{ gesture: string; font: string; style: string } | null>(null);
+  const trial = useRef<FontTrial | null>(null);
+  const onChangeNow = useRef(onChange);
+  onChangeNow.current = onChange;
+  const hoverTimer = useRef<number | undefined>(undefined);
+  const pointer = useRef<[number, number]>([-1, -1]);
+  const run = useRef({ gesture: "", at: 0 });
   const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   useEffect(() => void loadFontList(), []);
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
   const resolved = list ? resolveFace(list, font, style) : { face: null, exact: true };
   const family = families.find((f) => f.name.toLowerCase() === font.toLowerCase());
   const matches = query ? searchFamilies(families, query) : families;
   const recentFams = query ? [] : recent.map((n) => families.find((f) => f.name === n)).filter((f): f is Family => !!f);
   const items = [...recentFams, ...matches];
+  const pick = (fam: Family, from: FontChoice): FontChoice => {
+    const have = list ? resolveFace(list, from.font, from.style).face : null;
+    return { font: fam.name, style: closestStyle(fam.faces, have).style };
+  };
 
   const close = () => {
+    window.clearTimeout(hoverTimer.current);
     setOpen(false);
     setQuery("");
-    session.current = null;
+    trial.current = null;
   };
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) close();
+      if (!root.current?.contains(e.target as Node)) {
+        trial.current?.leave();
+        close();
+      }
     };
     window.addEventListener("pointerdown", away);
     return () => window.removeEventListener("pointerdown", away);
@@ -73,36 +96,65 @@ export function FontPicker({ font, style, onChange }: { font: string; style: str
     listRef.current?.querySelector(`[data-index="${hi}"]`)?.scrollIntoView({ block: "nearest" });
   }, [hi, open]);
 
-  const tryFamily = (fam: Family) => {
-    const from = list ? resolveFace(list, font, style).face : null;
-    const face = closestStyle(fam.faces, from);
-    onChange({ font: fam.name, style: face.style }, session.current?.gesture);
-  };
   const choose = (fam: Family) => {
-    tryFamily(fam);
+    window.clearTimeout(hoverTimer.current);
+    trial.current?.settle(fam);
     rememberFont(fam.name);
     close();
+    button.current?.focus();
   };
   const begin = () => {
-    session.current = { gesture: newGestureId(), font, style };
+    const gesture = newGestureId();
+    trial.current = new FontTrial({ font, style }, (c) => onChangeNow.current(c, gesture), pick);
     const at = Math.max(0, families.findIndex((f) => f.name === family?.name));
     setHi(recent.length && family && recent.includes(family.name) ? recent.indexOf(family.name) : recentFams.length + at);
     setOpen(true);
+  };
+  // the pointer, not a list scrolling under it, is what tries a font
+  const moved = (e: React.PointerEvent) => {
+    const [x, y] = pointer.current;
+    pointer.current = [e.clientX, e.clientY];
+    return x !== e.clientX || y !== e.clientY;
+  };
+  const hover = (e: React.PointerEvent, i: number) => {
+    if (!moved(e)) return;
+    setHi(i);
+    window.clearTimeout(hoverTimer.current);
+    hoverTimer.current = window.setTimeout(() => trial.current?.hover(items[i]), HOVER_MS);
+  };
+  const leave = () => {
+    window.clearTimeout(hoverTimer.current);
+    trial.current?.leave();
+  };
+  const step = (dir: 1 | -1) => {
+    const next = stepFamily(families, font, dir);
+    if (!next || next.name === family?.name) return;
+    const now = Date.now();
+    if (now - run.current.at > STEP_RUN_MS) run.current.gesture = newGestureId();
+    run.current.at = now;
+    onChange(pick(next, { font, style }), run.current.gesture);
   };
 
   return (
     <div className="font-picker" ref={root}>
       <button
         type="button"
+        ref={button}
         className="font-pick"
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => (open ? close() : begin())}
+        onKeyDown={(e) => {
+          if (open || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
+          e.preventDefault();
+          e.stopPropagation();
+          step(e.key === "ArrowDown" ? 1 : -1);
+        }}
         onContextMenu={(e) => {
           e.preventDefault();
           onChange({ font: TEXT_DEFAULTS.font, style: TEXT_DEFAULTS.style });
         }}
-        {...helpAttrs("Font", resolved.exact ? "The typeface." : `${font} ${style} is not installed: drawn in ${resolved.face?.family ?? "another font"} ${resolved.face?.style ?? ""}.`, "Click to choose · arrows try each · right-click resets")}
+        {...helpAttrs("Font", resolved.exact ? "The typeface." : `${font} ${style} is not installed: drawn in ${resolved.face?.family ?? "another font"} ${resolved.face?.style ?? ""}.`, "Click to choose, hover or ↑↓ to try · ↑↓ steps when closed · right-click resets")}
       >
         {family ? <FamilyName family={family} /> : <span className="font-name">{font}</span>}
         {!resolved.exact && <span className="font-missing">missing</span>}
@@ -123,23 +175,24 @@ export function FontPicker({ font, style, onChange }: { font: string; style: str
               e.stopPropagation();
               if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
+                window.clearTimeout(hoverTimer.current);
                 const next = Math.min(items.length - 1, Math.max(0, hi + (e.key === "ArrowDown" ? 1 : -1)));
                 setHi(next);
-                if (items[next]) tryFamily(items[next]);
+                if (items[next]) trial.current?.settle(items[next]);
               } else if (e.key === "Enter") {
                 if (items[hi]) choose(items[hi]);
               } else if (e.key === "Escape") {
-                const s = session.current;
-                if (s) onChange({ font: s.font, style: s.style }, s.gesture); // back where it began: no undo step
+                trial.current?.cancel(); // back where it began: no undo step
                 close();
+                button.current?.focus();
               }
             }}
           />
-          <ul className="font-list" role="listbox" ref={listRef}>
+          <ul className="font-list" role="listbox" ref={listRef} onPointerLeave={leave}>
             {recentFams.length > 0 && <li className="font-group">Recent</li>}
             {items.map((fam, i) => (
               <li key={`${i < recentFams.length ? "r" : "a"}-${fam.name}`} role="option" aria-selected={i === hi} data-index={i}>
-                <button type="button" className="font-item" data-current={fam.name === family?.name || undefined} onClick={() => choose(fam)} onPointerEnter={() => setHi(i)}>
+                <button type="button" className="font-item" data-current={fam.name === family?.name || undefined} onClick={() => choose(fam)} onPointerMove={(e) => hover(e, i)}>
                   <FamilyName family={fam} />
                 </button>
                 {i === recentFams.length - 1 && <hr className="font-rule" />}
@@ -221,6 +274,45 @@ function AlignButtons({ align, onChange }: { align: TextAlign; onChange: CharCha
   );
 }
 
+const FACE_STYLES = [
+  { key: "bold", label: "Bold", help: "Thickens the letters of any font, whether or not it has a bold of its own." },
+  { key: "italic", label: "Italic", help: "Leans the letters 12° to the right, for any font." },
+  { key: "underline", label: "Underline", help: "A line under each line of text, at the font's own underline position." },
+  { key: "sub", label: "Subscript", help: "Smaller letters set below the line." },
+  { key: "super", label: "Superscript", help: "Smaller letters raised above the line." },
+] as const;
+
+/** B, I, U, sub and super toggles. Sub and super exclude each other. Right-click clears all five. */
+function FaceStyleButtons({ v, onChange }: { v: CharValues; onChange: CharChange }) {
+  const on = (k: (typeof FACE_STYLES)[number]["key"]) => (k === "sub" || k === "super" ? v.script === k : v[k]);
+  return (
+    <div
+      className="style-buttons"
+      role="group"
+      aria-label="Forced styles"
+      onContextMenu={(e) => {
+        e.preventDefault();
+        if (v.bold || v.italic || v.underline || v.script !== "none") onChange({ bold: false, italic: false, underline: false, script: "none" });
+      }}
+    >
+      {FACE_STYLES.map((b) => (
+        <button
+          key={b.key}
+          type="button"
+          className="icon-button"
+          aria-pressed={on(b.key)}
+          aria-label={b.label}
+          data-active={on(b.key) || undefined}
+          onClick={() => onChange(b.key === "sub" || b.key === "super" ? { script: v.script === b.key ? "none" : b.key } : { [b.key]: !v[b.key] })}
+          {...helpAttrs(b.label, b.help, "Click to toggle · right-click clears all")}
+        >
+          <FaceStyleIcon style={b.key} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** Every type setting. `bar`: laid out in one row with the rare ones folded; otherwise stacked. */
 export function CharControls({ values: v, onChange, bar }: { values: CharValues; onChange: CharChange; bar?: boolean }) {
   const [more, toggleMore] = useFold("Type more", true);
@@ -246,6 +338,7 @@ export function CharControls({ values: v, onChange, bar }: { values: CharValues;
   const stroke = <Swatch name="Stroke colour" help="The colour of the outline." value={v.stroke_color} resetTo={TEXT_DEFAULTS.stroke_color} onChange={(c, g) => onChange({ stroke_color: c }, g)} />;
   const strokeWidth = <Slider label="Stroke" value={v.stroke_width} min={0} max={200} digits={1} suffix=" px" resetTo={0} help="Outline width in canvas pixels; 0 draws none." onChange={(x, g) => onChange({ stroke_width: x }, g)} />;
   const align = <AlignButtons align={v.align} onChange={onChange} />;
+  const faces = <FaceStyleButtons v={v} onChange={onChange} />;
   const rare = (
     <>
       <Slider label="H scale" value={v.hscale} min={0.1} max={5} log displayScale={100} digits={0} suffix="%" resetTo={1} help="Stretches the letters across." onChange={(x, g) => onChange({ hscale: x }, g)} />
@@ -271,6 +364,7 @@ export function CharControls({ values: v, onChange, bar }: { values: CharValues;
         </span>
         {strokeWidth}
         {align}
+        {faces}
         <button type="button" className="brush-more" aria-expanded={more} onClick={toggleMore} {...helpAttrs("More", "Scale, baseline shift, stroke position, kerning and all caps.")}>
           More {more ? "▴" : "▾"}
         </button>
@@ -294,6 +388,7 @@ export function CharControls({ values: v, onChange, bar }: { values: CharValues;
         </span>
         {align}
       </div>
+      <div className="type-row">{faces}</div>
       {strokeWidth}
       {rare}
     </div>

@@ -383,3 +383,19 @@ export const AlignIcon = ({ align }: { align: "left" | "center" | "right" | "jus
     </Icon>
   );
 };
+
+/** Forced type styles: bold, italic, underline, subscript, superscript. */
+export const FaceStyleIcon = ({ style }: { style: "bold" | "italic" | "underline" | "sub" | "super" }) => {
+  const paths = {
+    bold: "M4.5 2.5v11M4.5 2.5h3.7a2.6 2.6 0 0 1 0 5.2H4.5m3.9 0a2.9 2.9 0 0 1 0 5.8H4.5",
+    italic: "M6.5 2.5h5M4.5 13.5h5M9.5 2.5l-3 11",
+    underline: "M4.5 2.5v5a3.5 3.5 0 0 0 7 0v-5M3 14h10",
+    sub: "M1.5 3l6 7M7.5 3l-6 7M10.5 11.3a1.4 1.4 0 0 1 2.8 0c0 1-2.8 1.7-2.8 3.2h2.8",
+    super: "M1.5 6l6 7M7.5 6l-6 7M10.5 2.8a1.4 1.4 0 0 1 2.8 0c0 1-2.8 1.7-2.8 3.2h2.8",
+  } as const;
+  return (
+    <Icon>
+      <path d={paths[style]} />
+    </Icon>
+  );
+};

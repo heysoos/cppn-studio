@@ -50,6 +50,7 @@ class Layout:
     bounds: tuple[float, float, float, float]  # x0, y0, x1, y1
     overflow: bool = False  # a paragraph box too short for its text: some lines are hidden
     fit: float = 0.0  # the box height that shows every line
+    rules: list[tuple[float, float, float, float]] = field(default_factory=list)  # underlines: x0, x1, top, bottom
 
 
 def pixels(pt: float, dpi: float) -> float:
@@ -75,13 +76,23 @@ def layout(
     vscale: float = 1.0,
     baseline: float = 0.0,
     caps: bool = False,
+    underline: bool = False,
+    script: str = "none",
     box: list[float] | None = None,
 ) -> Layout:
-    size_px = pixels(size, dpi)
+    base_px = pixels(size, dpi)
     lead = pixels(leading if leading is not None else size * AUTO_LEADING, dpi)
-    k = size_px / metrics["upm"]
+    upm = metrics["upm"]
+    grow, rise = 1.0, 0.0  # sub- and superscript: the size it is drawn at, and its lift in ems
+    if script in ("sub", "super"):
+        key = "subscript" if script == "sub" else "superscript"
+        grow = min(0.9, max(0.4, metrics.get(key + "Size", upm * 0.65) / upm))
+        rise = metrics.get(key + "Offset", upm * (0.14 if script == "sub" else 0.33)) / upm
+        rise = rise if script == "super" else -rise
+    size_px = base_px * grow
+    k = size_px / upm
     track = tracking / 1000.0 * size_px
-    shift = pixels(baseline, dpi)
+    shift = pixels(baseline, dpi) + rise * base_px * vscale
     ascent = metrics["ascender"] * k * vscale
     descent = -metrics["descender"] * k * vscale
     chars = [upper(c) if caps else c for c in text]
@@ -107,7 +118,9 @@ def layout(
             break
         a = b + 1
 
-    glyphs, lines = [], []
+    glyphs, lines, rules = [], [], []
+    thick = metrics.get("underlineThickness", upm * 0.05) * k * vscale
+    drop = -metrics.get("underlinePosition", -upm * 0.1) * k * vscale
     for n, (start, end, last) in enumerate(spans):
         xs = place(start, end)
         ink = end
@@ -135,6 +148,9 @@ def layout(
         lines.append(Line(start, end, y, x0, w, carets, visible))
         if visible:
             glyphs += [Glyph(i, chars[i], x0 + xs[i - start], y - shift, adv[i]) for i in range(start, end)]
+            if underline and w > 0:
+                mid = y - shift + drop
+                rules.append((x0, x0 + w, mid - thick / 2, mid + thick / 2))
 
     if box:
         bounds = (0.0, 0.0, float(box[0]), float(box[1]))
@@ -144,7 +160,7 @@ def layout(
         bounds = (x0, -ascent - max(shift, 0.0), x1, lines[-1].y + descent - min(shift, 0.0))
     overflow = any(not l.visible for l in lines)
     fit = lines[-1].y - lines[0].y + ascent + descent
-    return Layout(glyphs, lines, size_px, ascent, descent, bounds, overflow, fit)
+    return Layout(glyphs, lines, size_px, ascent, descent, bounds, overflow, fit, rules)
 
 
 def _break(chars, adv, a: int, b: int, width: float | None, place) -> list[tuple[int, int, bool]]:
@@ -184,5 +200,7 @@ def layout_layer(layer, metrics: dict, dpi: float) -> Layout:
         vscale=layer.vscale,
         baseline=layer.baseline,
         caps=layer.caps,
+        underline=layer.underline,
+        script=layer.script,
         box=layer.box,
     )

@@ -19,6 +19,10 @@ export const TEXT_DEFAULTS: TextProps = {
   vscale: 1,
   baseline: 0,
   caps: false,
+  bold: false,
+  italic: false,
+  underline: false,
+  script: "none",
   box: null,
 };
 const NAME_LENGTH = 32;

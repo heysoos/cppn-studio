@@ -16,6 +16,13 @@ export type Metrics = {
   missing: number;
   advances: Record<string, number>;
   kern: KernSubtable[][];
+  /** Optional: the underline, and OS/2's sub- and superscript size and lift (font units). */
+  underlinePosition?: number;
+  underlineThickness?: number;
+  subscriptSize?: number;
+  subscriptOffset?: number;
+  superscriptSize?: number;
+  superscriptOffset?: number;
 };
 export type KernSubtable = { pairs: Record<string, number> } | { left: Record<string, number>; right: Record<string, number>; values: number[][] };
 
@@ -32,6 +39,8 @@ export type Layout = {
   overflow: boolean;
   /** The box height that shows every line. */
   fit: number;
+  /** Underlines: x0, x1, top, bottom. */
+  rules: [number, number, number, number][];
 };
 
 export type LayoutOptions = {
@@ -44,6 +53,8 @@ export type LayoutOptions = {
   vscale?: number;
   baseline?: number;
   caps?: boolean;
+  underline?: boolean;
+  script?: string;
   box?: [number, number] | null;
 };
 
@@ -92,11 +103,20 @@ export function layout(text: string, m: Metrics, dpi: number, o: LayoutOptions):
   const kerning = o.kerning ?? true;
   const align = o.align ?? "left";
   const box = o.box ?? null;
-  const sizePx = pixels(o.size, dpi);
+  const basePx = pixels(o.size, dpi);
   const lead = pixels(o.leading ?? o.size * AUTO_LEADING, dpi);
+  let grow = 1;
+  let rise = 0; // a sub- or superscript: the size it is drawn at, and its lift in ems
+  if (o.script === "sub" || o.script === "super") {
+    const sub = o.script === "sub";
+    grow = Math.min(0.9, Math.max(0.4, (sub ? m.subscriptSize : m.superscriptSize) ?? m.upm * 0.65) / m.upm);
+    rise = ((sub ? m.subscriptOffset : m.superscriptOffset) ?? m.upm * (sub ? 0.14 : 0.33)) / m.upm;
+    if (sub) rise = -rise;
+  }
+  const sizePx = basePx * grow;
   const k = sizePx / m.upm;
   const track = ((o.tracking ?? 0) / 1000) * sizePx;
-  const shift = pixels(o.baseline ?? 0, dpi);
+  const shift = pixels(o.baseline ?? 0, dpi) + rise * basePx * vscale;
   const ascent = m.ascender * k * vscale;
   const descent = -m.descender * k * vscale;
   const source = Array.from(text);
@@ -127,6 +147,9 @@ export function layout(text: string, m: Metrics, dpi: number, o: LayoutOptions):
 
   const glyphs: Glyph[] = [];
   const lines: Line[] = [];
+  const rules: [number, number, number, number][] = [];
+  const thick = (m.underlineThickness ?? m.upm * 0.05) * k * vscale;
+  const drop = -(m.underlinePosition ?? -m.upm * 0.1) * k * vscale;
   spans.forEach(([start, end, last], n) => {
     const xs = place(start, end);
     let ink = end;
@@ -153,6 +176,10 @@ export function layout(text: string, m: Metrics, dpi: number, o: LayoutOptions):
     const visible = box === null || y + descent <= box[1] + 1e-6;
     lines.push({ start, end, y, x: x0, width: w, carets, visible });
     if (visible) for (let i = start; i < end; i++) glyphs.push({ index: i, ch: chars[i], x: x0 + xs[i - start], y: y - shift, advance: adv[i] });
+    if (visible && o.underline && w > 0) {
+      const mid = y - shift + drop;
+      rules.push([x0, x0 + w, mid - thick / 2, mid + thick / 2]);
+    }
   });
 
   let bounds: [number, number, number, number];
@@ -164,7 +191,7 @@ export function layout(text: string, m: Metrics, dpi: number, o: LayoutOptions):
   }
   const overflow = lines.some((l) => !l.visible);
   const fit = lines[lines.length - 1].y - lines[0].y + ascent + descent;
-  return { glyphs, lines, size: sizePx, ascent, descent, bounds, overflow, fit };
+  return { glyphs, lines, size: sizePx, ascent, descent, bounds, overflow, fit, rules };
 }
 
 function breakLines(chars: string[], adv: number[], a: number, b: number, width: number | null, place: (s: number, e: number) => number[]): [number, number, boolean][] {
@@ -196,6 +223,6 @@ function breakLines(chars: string[], adv: number[], a: number, b: number, width:
 }
 
 /** A text layer's layout. */
-export function layoutText(t: Pick<TextProps, "text" | "size" | "leading" | "tracking" | "kerning" | "align" | "hscale" | "vscale" | "baseline" | "caps" | "box">, m: Metrics, dpi: number): Layout {
+export function layoutText(t: Pick<TextProps, "text" | "size" | "leading" | "tracking" | "kerning" | "align" | "hscale" | "vscale" | "baseline" | "caps" | "underline" | "script" | "box">, m: Metrics, dpi: number): Layout {
   return layout(t.text, m, dpi, t);
 }
