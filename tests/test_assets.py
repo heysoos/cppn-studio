@@ -293,3 +293,51 @@ def test_content_box_is_the_part_of_the_image_that_is_not_transparent(tmp_path):
     empty = tmp_path / "empty.png"
     Image.fromarray(np.zeros((4, 4, 4), np.uint8)).save(empty)
     assert store.content_box(store.add_file(empty)) is None
+
+
+def test_a_made_raster_is_written_off_the_callers_thread(tmp_path, monkeypatch):
+    """A painted raster is usable at once; its PNG is written behind, and is there whenever asked for."""
+    import threading
+
+    saved_on = []
+    real_save = Image.Image.save
+
+    def save(self, *args, **kwargs):
+        saved_on.append(threading.get_ident())
+        return real_save(self, *args, **kwargs)
+
+    monkeypatch.setattr(Image.Image, "save", save)
+    store = AssetStore(tmp_path / "store")
+    grey = (np.arange(40 * 30) % 251).astype(np.uint8).reshape(30, 40)
+    rgba = np.dstack([grey, grey[::-1], grey[:, ::-1], np.full_like(grey, 200)])
+    a, b = store.add_array(grey), store.add_array(rgba)
+    assert store.image(a)[..., 0].tolist() == grey.tolist() and store.image(a)[..., 3].min() == 255
+    assert store.image(b).tolist() == rgba.tolist() and store.has_alpha(b) and not store.has_alpha(a)
+    assert store.add_array(grey.copy()) == a and store.add_array(grey.reshape(40, 30)) != a  # the content, shape and all
+    assert sorted(store.ids()) == sorted({a, b, store.add_array(grey.reshape(40, 30))})
+    assert np.asarray(Image.open(store.path(a))).tolist() == grey.tolist()
+    assert np.asarray(Image.open(store.path(b))).tolist() == rgba.tolist()
+    assert saved_on and threading.get_ident() not in saved_on
+    store.flush()
+    assert sorted(AssetStore(tmp_path / "store").ids()) == sorted(store.ids())
+    store.remove(b)
+    assert not (tmp_path / "store" / f"{b}.png").exists() and b not in store.ids()
+
+
+def test_a_raster_removed_while_it_is_written_leaves_no_file(tmp_path):
+    store = AssetStore(tmp_path / "store")
+    for i in range(5):
+        store.remove(store.add_array(np.full((300, 400), i, np.uint8)))
+    store.flush()
+    assert list((tmp_path / "store").iterdir()) == []
+
+
+def test_a_made_raster_keeps_its_id_when_stored_again(tmp_path):
+    """A painted raster is named for its pixels: added again from its file (a project reopened, a
+    layer pasted from another project), it keeps that name."""
+    store = AssetStore(tmp_path / "a")
+    made = store.add_array(np.full((6, 9), 77, np.uint8))
+    again = AssetStore(tmp_path / "b")
+    assert again.add_bytes(store.path(made).read_bytes(), ".png", made) == made
+    assert AssetStore(tmp_path / "c").add_file(store.path(made), made) == made
+    assert again.add_bytes(b"not an id", ".png", "../../x") != "../../x"  # only a store id is kept

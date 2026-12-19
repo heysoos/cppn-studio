@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import io
+import os
+import re
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -19,6 +23,11 @@ def _to_rgba(arr: np.ndarray) -> tuple[np.ndarray, bool]:
         arr = arr[..., None]
     channels = arr.shape[2]
     full = np.iinfo(arr.dtype).max
+    if channels in (1, 3):  # filled in place: quicker than joining copies
+        out = np.empty(arr.shape[:2] + (4,), arr.dtype)
+        out[..., :3] = arr
+        out[..., 3] = full
+        return out, False
     if channels == 1:
         rgb, alpha = np.repeat(arr, 3, axis=2), None
     elif channels == 2:
@@ -149,20 +158,38 @@ def _halve(arr: np.ndarray) -> np.ndarray:
     return out
 
 
+_ID = re.compile("[0-9a-f]{16}")
+_PART = ".part"  # a PNG being written: renamed when whole
+
+
+def _write_png(arr: np.ndarray, path: Path) -> None:
+    buf = io.BytesIO()
+    Image.fromarray(arr).save(buf, format="PNG", compress_level=1)
+    part = path.with_name(path.name + _PART)
+    part.write_bytes(buf.getvalue())
+    os.replace(part, path)
+
+
 class AssetStore:
-    """A folder of files named <id>.<ext>, where id is the first 16 hex chars of the content's sha256."""
+    """A folder of files named <id>.<ext>, where id is the first 16 hex chars of the content's sha256
+    (for a raster the app made, of its pixels and shape)."""
 
     def __init__(self, root: Path):
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=True)
-        self._paths: dict[str, Path] = {p.stem: p for p in sorted(self.root.iterdir()) if p.is_file()}
+        self._paths: dict[str, Path] = {p.stem: p for p in sorted(self.root.iterdir()) if p.is_file() and p.suffix != _PART}
+        self._writing: dict[str, Future] = {}  # made rasters whose PNG is still being written
+        self._writer: ThreadPoolExecutor | None = None
         self._images: dict[tuple[str, int], np.ndarray] = {}
         self._alpha: dict[str, bool] = {}
         self._mean_grey: dict[str, float] = {}
         self._content: dict[str, tuple | None] = {}
 
-    def add_bytes(self, data: bytes, ext: str) -> str:
-        asset_id = hashlib.sha256(data).hexdigest()[:16]
+    def add_bytes(self, data: bytes, ext: str, asset_id: str | None = None) -> str:
+        """Store a file's bytes. `asset_id` keeps the id the file was stored under before (a raster
+        the app made is named for its pixels, not its bytes); without one, the bytes name it."""
+        if asset_id is None or not _ID.fullmatch(asset_id):
+            asset_id = hashlib.sha256(data).hexdigest()[:16]
         if asset_id not in self._paths:
             ext = ext.lower() if ext.startswith(".") else "." + ext.lower()
             path = self.root / f"{asset_id}{ext}"
@@ -171,25 +198,44 @@ class AssetStore:
         return asset_id
 
     def add_array(self, arr: np.ndarray) -> str:
-        """Store an (H, W) grey or (H, W, 4) RGBA uint8 raster the app made (a painted mask or layer)."""
-        import io
+        """Store an (H, W) grey or (H, W, 4) RGBA uint8 raster the app made (a painted mask or layer).
 
-        from PIL import Image
-
-        buf = io.BytesIO()
-        Image.fromarray(arr).save(buf, format="PNG", compress_level=1)
-        asset_id = self.add_bytes(buf.getvalue(), ".png")
-        self._images[(asset_id, 0)], self._alpha[asset_id] = _to_rgba(arr)  # no need to decode what was just made
+        It is usable at once: its PNG is written on another thread, and path() waits for it."""
+        arr = np.ascontiguousarray(arr)
+        digest = hashlib.sha256(f"{arr.dtype.str}{arr.shape}".encode("ascii"))
+        digest.update(memoryview(arr).cast("B"))
+        asset_id = digest.hexdigest()[:16]
+        if asset_id not in self._paths:
+            if self._writer is None:
+                self._writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="asset-png")
+            path = self.root / f"{asset_id}.png"
+            self._writing[asset_id] = self._writer.submit(_write_png, arr, path)
+            self._paths[asset_id] = path
+        if (asset_id, 0) not in self._images:
+            self._images[(asset_id, 0)], self._alpha[asset_id] = _to_rgba(arr)  # no need to decode what was just made
         return asset_id
 
-    def add_file(self, path: Path) -> str:
+    def flush(self) -> None:
+        """Wait until every made raster is on disk."""
+        for asset_id in list(self._writing):
+            self._written(asset_id)
+
+    def _written(self, asset_id: str) -> None:
+        job = self._writing.pop(asset_id, None)
+        if job is not None:
+            job.result()
+
+    def add_file(self, path: Path, asset_id: str | None = None) -> str:
         path = Path(path)
-        return self.add_bytes(path.read_bytes(), path.suffix)
+        return self.add_bytes(path.read_bytes(), path.suffix, asset_id)
 
     def path(self, asset_id: str) -> Path:
-        return self._paths[asset_id]
+        path = self._paths[asset_id]
+        self._written(asset_id)
+        return path
 
     def remove(self, asset_id: str) -> None:
+        self._written(asset_id)
         path = self._paths.pop(asset_id, None)
         if path is not None:
             path.unlink(missing_ok=True)
