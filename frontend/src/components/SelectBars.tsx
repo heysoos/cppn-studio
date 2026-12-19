@@ -4,7 +4,7 @@ import { helpAttrs } from "../kit/help";
 import { selectedLayer, useApp } from "../state/store";
 import { DEFAULT_FILL, invertSelection, type FillMode } from "../state/selection";
 import { canvasRect } from "../render/scheduler";
-import { Colours, AboveTag, PixelsOrMask } from "./BrushBar";
+import { AboveTag, PixelsOrMask } from "./BrushBar";
 import { Segmented, Slider } from "./controls";
 
 /** In the fill bar: drop the selection, when there is one. */
@@ -112,7 +112,7 @@ export function FillBar() {
         ]}
         onChange={(mode) => setFill({ mode })}
       />
-      {target === "mask" ? (
+      {target === "mask" && (
         <Segmented
           value={brush.erase ? "erase" : "paint"}
           options={[
@@ -122,8 +122,6 @@ export function FillBar() {
           onChange={(mode) => setBrush({ erase: mode === "erase" })}
           help="Hide fills the mask so the layer goes; Reveal brings it back. A gradient fades from one to the other."
         />
-      ) : (
-        <Colours brush={brush} setBrush={setBrush} help="The colour fill lays down; a gradient starts with it." />
       )}
       <Slider label="Opacity" value={fill.opacity} min={0.01} max={1} displayScale={100} digits={0} suffix="%" resetTo={DEFAULT_FILL.opacity} help="How much the fill covers what is there." onChange={(v) => setFill({ opacity: v })} />
       <Deselect />

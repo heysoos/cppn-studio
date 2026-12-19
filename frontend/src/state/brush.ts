@@ -52,16 +52,33 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 
 /**
  * What a key does to the brush while the brush or eraser is the tool, or null if nothing:
- * `[` `]` size, Shift with them hardness, 0-9 opacity, X swaps the colours (on a mask, hide and reveal).
+ * `[` `]` size, Shift with them hardness, 0-9 opacity, X swaps the colours (on a mask, hide and reveal), D resets them.
  */
-export function brushKey(brush: Brush, key: string, shift: boolean, onMask: boolean, tool: "brush" | "eraser"): Partial<Brush> | null {
+export function brushKey(brush: Brush, key: string, shift: boolean, onMask: boolean, _tool: "brush" | "eraser"): Partial<Brush> | null {
   const down = key === "{" || (shift && key === "[");
   const up = key === "}" || (shift && key === "]");
   if (down || up) return { hardness: clamp(Math.round((brush.hardness + (up ? 0.25 : -0.25)) * 100) / 100, 0, 1) };
   if (key === "[" || key === "]") return { size: clamp(brush.size * (key === "]" ? 1.2 : 1 / 1.2), SIZE_RANGE[0], SIZE_RANGE[1]) };
   if (/^[0-9]$/.test(key)) return { opacity: key === "0" ? 1 : Number(key) / 10 };
-  if (key === "x") return onMask && tool === "brush" ? { erase: !brush.erase } : { colour: brush.background, background: brush.colour };
+  return colourKey(brush, key, onMask);
+}
+
+/**
+ * The two colours' keys, whichever tool is chosen: X swaps them, D puts them back to white over
+ * black. On a mask the pair is Reveal (white) and Hide (black): X flips them, D reveals.
+ */
+export function colourKey(brush: Brush, key: string, onMask: boolean): Partial<Brush> | null {
+  if (key === "x") return onMask ? { erase: !brush.erase } : { colour: brush.background, background: brush.colour };
+  if (key === "d") return onMask ? { erase: false } : { colour: DEFAULT_BRUSH.colour, background: DEFAULT_BRUSH.background };
   return null;
+}
+
+/** The colours the swatches show, front first: the pair on pixels, greys on a mask (a stroke's effect). */
+export function swatchColours(brush: Brush, onMask: boolean): [string, string] {
+  const reveal = "#ffffff"; // theme-ok: a mask's white
+  const hide = "#000000"; // theme-ok: a mask's black
+  if (onMask) return brush.erase ? [hide, reveal] : [reveal, hide];
+  return [brush.colour, brush.background];
 }
 
 /** The paint command for a finished stroke. The eraser removes pixels, and on a mask hides. */

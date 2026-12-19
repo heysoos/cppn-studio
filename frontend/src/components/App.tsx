@@ -8,6 +8,7 @@ import { CanvasView } from "./CanvasView";
 import { IconButton } from "./controls";
 import { CanvasSizeDialog, ConfirmDialog, ExportDialog, NewDocDialog, RecoveryDialog } from "./Dialogs";
 import { BrushBar } from "./BrushBar";
+import { ColourSwatches } from "./ColourSwatches";
 import { FillBar, MarqueeBar } from "./SelectBars";
 import { BrushIcon, BucketIcon, EraserIcon, FitIcon, MarqueeIcon, HandIcon, MoveIcon, RotateIcon, ScaleIcon, TypeIcon } from "./icons";
 import { CharacterBar } from "../text/CharacterBar";
@@ -28,9 +29,9 @@ const TOOLS: { tool: Tool; title: string; icon: JSX.Element }[] = [
   { tool: "rotate", title: "Rotate (R) · Shift snaps to 15°", icon: <RotateIcon /> },
   { tool: "scale", title: "Scale (S)", icon: <ScaleIcon /> },
   { tool: "marquee", title: "Marquee (M) · Shift squares · Alt from the centre · Ctrl+D or Esc deselects", icon: <MarqueeIcon /> },
-  { tool: "brush", title: "Brush (B) · [ ] size · Shift+[ ] hardness · 0-9 opacity · X swaps colours", icon: <BrushIcon /> },
+  { tool: "brush", title: "Brush (B) · [ ] size · Shift+[ ] hardness · 0-9 opacity · X swaps colours · D resets them", icon: <BrushIcon /> },
   { tool: "eraser", title: "Eraser (E) · removes pixels; on a mask, hides", icon: <EraserIcon /> },
-  { tool: "fill", title: "Fill (G) · click fills · drag lays a gradient", icon: <BucketIcon /> },
+  { tool: "fill", title: "Fill (G) · click fills · drag lays a gradient · uses the colours below", icon: <BucketIcon /> },
   { tool: "text", title: "Type (T) · click for a line · drag for a box · click text to edit", icon: <TypeIcon /> },
   { tool: "hand", title: "Hand (H, or hold Space)", icon: <HandIcon /> },
 ];
@@ -47,6 +48,7 @@ function Toolbar() {
         </IconButton>
       ))}
       <span className="toolbar-gap" />
+      <ColourSwatches />
       <IconButton title="Fit to window (Ctrl+0)" onClick={requestFit}>
         <FitIcon />
       </IconButton>

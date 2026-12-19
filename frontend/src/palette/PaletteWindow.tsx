@@ -10,6 +10,7 @@ import { Choice } from "../kit/Choice";
 import { helpAttrs } from "../kit/help";
 import { useMovable } from "../kit/move";
 import type { CPPNLayer, GradientStop, NetworkSpec } from "../protocol";
+import { dropColour, useRecentColours } from "../state/recent";
 import { newGestureId, useApp } from "../state/store";
 import { lchToRgb, rgbToHex } from "./colour";
 import {
@@ -198,6 +199,7 @@ export function PaletteWindow({ layer, onClose }: { layer: CPPNLayer; onClose: (
             </div>
             <WrapMix pal={shown} onChange={change} />
             <Stops stops={shown.stops} onChange={(gradient) => change({ gradient })} />
+            <RecentColours />
           </div>
         </div>
         <div className="pw-foot">
@@ -210,6 +212,35 @@ export function PaletteWindow({ layer, onClose }: { layer: CPPNLayer; onClose: (
           </Button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** The colours painted with lately, newest first: click sets the front colour, right-click forgets one. */
+function RecentColours() {
+  const recent = useRecentColours();
+  const setBrush = useApp((s) => s.setBrush);
+  const front = useApp((s) => s.brush.colour);
+  if (!recent.length) return null;
+  return (
+    <div className="pw-recent" role="listbox" aria-label="Recent">
+      <span className="pw-recent-head">Recent</span>
+      {recent.map((c) => (
+        <button
+          key={c}
+          type="button"
+          role="option"
+          aria-selected={c === front.toLowerCase()}
+          aria-label={c}
+          style={{ background: c }}
+          onClick={() => setBrush({ colour: c })}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            dropColour(c);
+          }}
+          {...helpAttrs(c, "A colour painted with lately.", "Click sets the front colour · right-click forgets it")}
+        />
+      ))}
     </div>
   );
 }

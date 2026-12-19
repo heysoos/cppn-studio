@@ -11,6 +11,8 @@ import { fitView, paddedRegion, plan, RequestLedger, wantedRegion, type View } f
 import { layerReach } from "../effects/space";
 import { PendingStrokes } from "../render/strokes";
 import { placeGroup, type GroupMove } from "../multi";
+import { rememberColours } from "../state/recent";
+import { toolCursor } from "../cursors";
 import { contentExtent, cursorFor, grabAt, handles, layerBox, scalePivot, type Box } from "../transformBox";
 import { marks, newGestureId, paints, selectedLayer, selectedLayers, useApp, type Brush, type Eyedropper } from "../state/store";
 import { strokeCommand } from "../state/brush";
@@ -427,7 +429,7 @@ export function CanvasView() {
 
     const unsubscribe = useApp.subscribe((state, previous) => {
       if (state.tool !== previous.tool || state.brush !== previous.brush || state.maskView !== previous.maskView || state.maskOverlay !== previous.maskOverlay || state.selectedId !== previous.selectedId || state.solo !== previous.solo || state.transforming !== previous.transforming || state.eyedropper !== previous.eyedropper) {
-        wrap.style.cursor = state.eyedropper ? "copy" : paints(state.tool) || state.tool === "marquee" || state.tool === "fill" ? "crosshair" : "";
+        wrap.style.cursor = toolCursor(state.tool, !!state.eyedropper);
         invalidate();
       }
       if (state.doc && state.needsFit && state.viewSize.width > 0) {
@@ -595,7 +597,7 @@ export function CanvasView() {
       }
       if (!drag && state.tool === "marquee" && !spaceHeld) {
         // a press inside the selection moves it
-        wrap.style.cursor = dragMode(state.selection, toDoc(event), event.shiftKey, event.altKey, state.marqueeOp) === "move" ? "move" : "crosshair";
+        wrap.style.cursor = dragMode(state.selection, toDoc(event), event.shiftKey, event.altKey, state.marqueeOp) === "move" ? "move" : toolCursor("marquee", false);
       }
       if (!drag && state.transforming && !paints(state.tool) && !spaceHeld) {
         // show what a press here would do
@@ -681,6 +683,7 @@ export function CanvasView() {
           s.stamper.lineTo(...toDevice(s.last[0], s.last[1]));
         }
         lastDab = { id: s.id, at: s.last, above: s.above };
+        if (s.tool === "brush" && s.on === "layer") rememberColours(s.brush.colour);
         s.stamper.finish();
         showFresh();
         useApp.getState().sendCmd({ ...strokeCommand(s.brush, s.tool, s.on, s.id, s.points, s.seed), ...(s.selection ? { selection: s.selection } : {}) } as Command, s.gesture);
@@ -718,6 +721,7 @@ export function CanvasView() {
             if (on === "layer") {
               landed();
               const flat = state.fill.mode === "colour" || Math.hypot(to[0] - draft.from[0], to[1] - draft.from[1]) < 1e-6;
+              rememberColours(...(flat ? [first] : [first, second]));
               const look: FillLook = { kind: flat ? "radial" : (state.fill.mode as "linear" | "radial"), colours: flat ? [first, first] : [first, second], opacity: state.fill.opacity, line: [draft.from, flat ? [draft.from[0] + 1, draft.from[1]] : to], selection: state.selection };
               landing = { look, layer: layer.id, seq: useApp.getState().lastSeq, timer: window.setTimeout(landed, 15000) };
             }

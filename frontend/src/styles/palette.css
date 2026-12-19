@@ -364,3 +364,28 @@
 .scrim-faint {
   background: var(--c-scrim-faint);
 }
+
+.pw-recent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  align-items: center;
+  margin-top: 6px;
+}
+.pw-recent-head {
+  flex-basis: 100%;
+  color: var(--c-ink-faint);
+  font-size: var(--fs-small);
+}
+.pw-recent button {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-1);
+  cursor: pointer;
+}
+.pw-recent button[aria-selected="true"] {
+  outline: 2px solid var(--c-accent);
+  outline-offset: 1px;
+}

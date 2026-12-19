@@ -880,13 +880,6 @@ input[type="range"]::-moz-range-thumb {
   background: var(--c-accent-soft);
 }
 
-.colour-pair {
-  position: relative;
-  width: 40px;
-  height: 30px;
-  flex: none;
-}
-
 .colour-swatch {
   position: absolute;
   width: 20px;
@@ -906,31 +899,77 @@ input[type="range"]::-moz-range-thumb {
   cursor: pointer;
 }
 
-.colour-colour {
+.tool-colours {
+  position: relative;
+  width: 34px;
+  height: 36px;
+  flex: none;
+  margin-bottom: var(--s-1);
+}
+
+.tool-colours .colour-swatch {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+}
+
+.tool-colour {
   left: 0;
   top: 0;
   z-index: 1;
 }
 
-.colour-background {
-  left: 10px;
-  top: 9px;
+.tool-background {
+  left: 12px;
+  top: 12px;
 }
 
-.colour-swap {
+.tool-swap,
+.tool-reset {
   position: absolute;
-  right: -4px;
-  top: -4px;
   padding: 0;
-  font-size: 11px;
-  line-height: 1;
   color: var(--c-ink-dim);
   background: none;
   border: none;
   cursor: pointer;
 }
 
-.colour-swap:hover {
+.tool-swap {
+  right: 0;
+  top: -3px;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.tool-reset {
+  left: 0;
+  bottom: 0;
+  width: 14px;
+  height: 14px;
+}
+
+.tool-reset i {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--c-line);
+}
+
+/* white over black, as the colours come back to */
+.tool-reset i:first-child {
+  left: 3px;
+  top: 3px;
+  background: var(--c-field);
+}
+
+.tool-reset i:last-child {
+  left: 0;
+  top: 0;
+  z-index: 1;
+  background: var(--c-ink);
+}
+
+.tool-swap:hover {
   color: var(--c-ink);
 }
 
