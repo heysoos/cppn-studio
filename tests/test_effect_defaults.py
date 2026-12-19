@@ -12,7 +12,7 @@ from cppn_studio.document.serialize import doc_from_json, doc_to_json
 from cppn_studio.effects import registry
 from cppn_studio.effects.base import Space, check_params, resolve
 
-from test_effects import ref_image, space_for
+from effect_helpers import ref_image, space_for
 
 KINDS = sorted(registry.effects())
 # adjustments: added, they change nothing until a setting is moved (like adjustment layers elsewhere)

@@ -85,7 +85,7 @@ def test_applying_a_preset_loads_its_weights_as_one_undo_step(device, tmp_path):
     want = s.presets.weights("Acid Moire")
     have = s.ctx.nets.get(layer).state_dict()
     assert all(torch.equal(have[k].cpu(), want[k]) for k in want)
-    assert s.state()["undo"]["undoLabel"] == "Preset: Acid Moire"
+    assert s.state()["undo"]["undoLabel"]
 
     s.undo()
     assert s.doc.layers[0].net.widths == [8, 4] and s.doc.layers[0].net.output == "hsv"

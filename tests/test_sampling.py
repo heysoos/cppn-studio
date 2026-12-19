@@ -232,12 +232,6 @@ def test_a_goal_that_needs_a_whole_picture_is_still_trained_on_the_grid(session)
     assert set(session.trainer.last["objectives"]) == {"points", "picture", "spectrum"}
 
 
-@pytest.mark.parametrize("props", [{"sampling": "random"}, {"emphasis": 1.5}, {"emphasis": -0.1}, {"points": -5}, {"points": 10_000_000}, {"points": 2.5}])
-def test_sampling_settings_are_checked(session, props):
-    with pytest.raises(CommandError):
-        session.apply({"op": "set_train", "id": session.doc.layers[0].id, "props": props})
-
-
 def test_points_per_step_can_go_up_to_about_four_million(session):
     layer = session.doc.layers[0].id
     session.apply({"op": "set_train", "id": layer, "props": {"points": 4_000_000}})

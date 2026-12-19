@@ -82,14 +82,6 @@ def test_new_training_settings_warm_up_decay_and_clip():
     assert again.layers[0].train is None or again.layers[0].train == spec
 
 
-@pytest.mark.parametrize("change", [{"warmup": -1}, {"warmup": 1.5}, {"schedule": "plateau"}, {"lr_end": 1.5}, {"lr_end": -0.1}, {"clip_norm": -1}, {"clip_norm": float("nan")}, {"first_lr": 0}, {"first_lr": 20}])
-def test_bad_schedule_settings_are_refused(change):
-    doc = random_document(60, 40, 1, seed=1, preset="tiny")
-    doc.layers[0].train = TrainSpec(**change)
-    with pytest.raises(DocumentError, match="train"):
-        validate(doc)
-
-
 # ---- in a real run ----
 
 

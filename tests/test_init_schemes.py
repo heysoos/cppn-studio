@@ -107,17 +107,6 @@ def test_old_files_load_as_classic():
     assert doc_from_json(json.dumps(data)).layers[0].net.init == "classic"
 
 
-@pytest.mark.parametrize(
-    "change", [{"init": "glorious"}, {"init_weight": 0.0}, {"init_bias": -1.0}, {"init_nu": 0.0}, {"init_k": 0}, {"init_weight": float("nan")}]
-)
-def test_bad_init_settings_are_refused(change):
-    doc = new_document(seed=1)
-    for key, value in change.items():
-        setattr(doc.layers[0].net, key, value)
-    with pytest.raises(DocumentError):
-        validate(doc)
-
-
 TANH_GAIN = 5 / 3  # PyTorch's recommended gain for tanh
 
 

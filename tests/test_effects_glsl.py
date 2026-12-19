@@ -11,7 +11,7 @@ from cppn_studio.effects import registry
 from cppn_studio.effects.base import Space, resolve
 from cppn_studio.net.coords import Region
 
-from test_effects import KINDS, ref_image, space_for
+from effect_helpers import KINDS, ref_image, space_for
 
 moderngl = pytest.importorskip("moderngl")
 
@@ -231,3 +231,43 @@ def test_parity_tone_curve_every_channel(ctx):
         "a": {"exposure": 0.2, "levels": [0.0, 1.0, 1.0, 0.1, 0.8]},
     }
     _check(ctx, "tone_curve", space_for(), {"curves": curves})
+
+
+PLACED = Transform(tx=0.2, ty=-0.1, rotation=0.5, scale=1.5)
+
+
+def test_parity_warps_off_centre(ctx):
+    space = Space(space_for().region, PLACED)
+    _check(ctx, "ripple", space, {"centre": [0.3, -0.2], "amount": 0.04, "wavelength": 0.2, "angle": 1.1})
+    _check(ctx, "ripple", space, {"centre": [0.3, -0.2], "amount": 0.04, "wavelength": 0.2, "shape": "Rings"})
+    _check(ctx, "polar", space, {"centre": [0.3, -0.2], "radius": 0.4, "angle": 0.9})
+    _check(ctx, "repeat", space, {"centre": [0.3, -0.2], "size": 0.3, "angle": 0.4})
+    _check(ctx, "repeat", space, {"centre": [0.3, -0.2], "size": 0.3, "angle": 0.4, "mirror": True})
+
+
+def test_parity_painterly_wide(ctx):
+    """Painterly far past six taps a side: the spread-out taps agree too; and at a few pixels."""
+    base = space_for()
+    _check(ctx, "painterly", Space(base.region, Transform(scale=4.0)), {"radius": 0.05})
+    _check(ctx, "painterly", base, {"radius": 0.08})
+
+
+def test_parity_shadow_outline_glow_wide(ctx):
+    space = Space(space_for().region, Transform(rotation=0.7, scale=3.0))
+    _check(ctx, "drop_shadow", space, {"distance": 0.1, "angle": 2.0, "blur": 0.05, "colour": "#3366cc"})
+    _check(ctx, "outline", space, {"width": 0.04, "smooth": 0.01, "colour": "#ffbf40"})
+    _check(ctx, "glow", space, {"radius": 0.08, "threshold": 0.3, "strength": 2.5, "colour": "#ff8040"})
+
+
+def test_parity_threshold_channels(ctx):
+    for channel in ("rgb", "rgba"):
+        _check(ctx, "threshold", space_for(), {"level": 0.4, "softness": 0.1, "channel": channel})
+
+
+def test_parity_every_colormap_map_and_channel(ctx):
+    mod = registry.effects()["colormap"]
+    choices = {p.name: p.choices for p in mod.SPEC.params}
+    for m in choices["map"]:
+        _check(ctx, "colormap", space_for(), {"map": m, "reverse": m == "turbo"})
+    for of in choices["of"]:
+        _check(ctx, "colormap", space_for(), {"of": of, "amount": 0.7})

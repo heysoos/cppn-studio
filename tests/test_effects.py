@@ -1,6 +1,7 @@
+"""What every effect promises, over the registry; the per-effect behaviour is in test_effects_<group>.py."""
+
 import json
 import math
-import re
 import warnings
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,39 +11,62 @@ import torch
 
 from cppn_studio.document.model import Transform
 from cppn_studio.effects import registry
-from cppn_studio.effects.base import Space, reach_of, resolve
+from cppn_studio.effects.base import GROUPS, Space, reach_of, resolve
 from cppn_studio.net.coords import Region
 
-KINDS = sorted(registry.effects())
+from effect_helpers import KINDS, defaults, ref_image, space_for
+
 FIXTURE = Path(__file__).parent / "fixtures" / "effect_space.json"
+# adjustments change nothing until a setting moves (test_effect_defaults)
+ADJUSTMENTS = ("brightness_contrast", "colour_balance", "levels", "hue_saturation", "tone_curve")
+TRAINS = [k for k in KINDS if registry.effects()[k].SPEC.training != "skip"]
+# local effects read no neighbours; unbounded reach has nothing to bound
+BOUNDED = [k for k in KINDS if not registry.effects()[k].SPEC.local
+           and not math.isinf(reach_of(registry.effects()[k].REACH, defaults(registry.effects()[k])))]
+# the icons made for the 14 px grid of the newer effects
+SCALED_ICON = [k for k in KINDS if k not in ("hue_saturation", "invert", "threshold", "tone_curve")]
+
+# kind: (group, training, local). Every effect's place in the registry.
+MARKS = {
+    "blur": ("Blur", "exact", False), "painterly": ("Blur", "soft", False), "sharpen": ("Blur", "exact", False),
+    "brightness_contrast": ("Colour", "exact", True), "colormap": ("Colour", "exact", True),
+    "colour_balance": ("Colour", "exact", True), "dither": ("Colour", "skip", True),
+    "gradient_map": ("Colour", "exact", True), "hue_saturation": ("Colour", "exact", True),
+    "invert": ("Colour", "exact", True), "levels": ("Colour", "exact", True),
+    "posterize": ("Colour", "soft", True), "tone_curve": ("Colour", "exact", True),
+    "vignette": ("Colour", "exact", True),
+    "choke": ("Alpha", "exact", False), "colour_to_alpha": ("Alpha", "exact", True), "opacity": ("Alpha", "exact", True),
+    "chromatic_aberration": ("Stylise", "exact", False), "grain": ("Stylise", "exact", True),
+    "halftone": ("Stylise", "soft", False), "pixelate": ("Stylise", "exact", False),
+    "drop_shadow": ("Shape", "exact", False), "fill": ("Shape", "exact", True),
+    "glow": ("Shape", "exact", False), "outline": ("Shape", "exact", False),
+    "edges": ("Edges", "exact", False), "emboss": ("Edges", "exact", False),
+    "mirror": ("Distort", "exact", False), "polar": ("Distort", "exact", False),
+    "repeat": ("Distort", "exact", False), "ripple": ("Distort", "exact", False), "twirl": ("Distort", "exact", False),
+    "threshold": ("Tone", "soft", True),
+}
+WARPS = ("mirror", "polar", "repeat", "ripple", "twirl")
+
+# Settings at which an effect leaves the picture as it was.
+IDENTITY = [
+    ("blur", {"radius": 0.0}), ("sharpen", {"amount": 0.0}), ("twirl", {"angle": 0.0}),
+    ("ripple", {"amount": 0.0, "shape": "Waves"}), ("ripple", {"amount": 0.0, "shape": "Rings"}),
+    ("glow", {"strength": 0.0}), ("glow", {"threshold": 1.0}),
+    ("gradient_map", {"amount": 0.0}), ("grain", {"amount": 0.0}), ("vignette", {"amount": 0.0}),
+    ("colormap", {"amount": 0.0}), ("opacity", {"amount": 1.0}),
+    ("brightness_contrast", {"brightness": 0.0, "contrast": 0.0}),
+    ("colour_balance", {"shadows": "#808080", "midtones": "#808080", "highlights": "#808080"}),
+    ("levels", {"black": 0.0, "white": 1.0, "midtones": 1.0}),
+]
+# Effects that never turn a transparent pixel into a visible one.
+KEEPS_TRANSPARENCY = ("brightness_contrast", "colour_balance", "opacity", "fill")
 
 
-def ref_image() -> torch.Tensor:
-    """64x48 premultiplied RGBA: a soft disc, a hard square, a gradient and transparency."""
-    h, w = 48, 64
-    yy, xx = torch.meshgrid(torch.arange(h).float(), torch.arange(w).float(), indexing="ij")
-    img = torch.zeros(h, w, 4)
-    d = ((xx - 16) ** 2 + (yy - 16) ** 2).sqrt()
-    a = (1 - d / 10).clamp(0, 1)
-    img[..., 0] += a * 0.9
-    img[..., 1] += a * 0.3
-    img[..., 3] += a
-    img[8:24, 36:52] = torch.tensor([0.1, 0.6, 0.8, 1.0])
-    g = (torch.arange(w).float() / (w - 1)) * 0.8 + 0.1
-    img[30:44, :, 0] = g * 0.5
-    img[30:44, :, 1] = g * 0.7
-    img[30:44, :, 2] = g
-    img[30:44, :, 3] = g
-    return img.clamp(0, 1)
-
-
-def space_for(w=64, h=48):
-    aspect = w / h
-    return Space(Region(-aspect, -1.0, aspect, 1.0, w, h), Transform())
-
-
-def defaults(mod):
-    return {p.name: p.default for p in mod.SPEC.params}
+def _noise(h=24, w=32, seed=5):
+    g = torch.Generator().manual_seed(seed)
+    x = torch.rand(h, w, 4, generator=g)
+    x[..., :3] *= x[..., 3:]
+    return x
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -69,11 +93,60 @@ def test_spec_complete(kind):
     assert 'viewBox="0 0 14 14"' in svg and "#" not in svg
 
 
+@pytest.mark.parametrize("kind", SCALED_ICON)
+def test_icon_is_the_scaled_group(kind):
+    svg = (registry.folder_of(kind) / "icon.svg").read_text()
+    assert 'stroke-width="1.6"' in svg and 'transform="scale(0.875)"' in svg
+
+
+def test_every_effect_is_in_the_marks_table():
+    assert set(MARKS) == set(KINDS)
+
+
 @pytest.mark.parametrize("kind", KINDS)
+def test_group_and_marks(kind):
+    mod = registry.effects()[kind]
+    assert (mod.SPEC.group, mod.SPEC.training, mod.SPEC.local) == MARKS[kind]
+    assert (mod.REACH == 0) == mod.SPEC.local
+    assert registry.is_warp(kind) == (kind in WARPS)
+    if kind in ("mirror", "polar", "repeat"):
+        assert mod.REACH == "inf"
+
+
+def test_stroke_is_the_label_of_outline():
+    assert registry.effects()["outline"].SPEC.label == "Stroke"  # the kind stays "outline", so saved projects still open
+
+
+def test_shape_group_sits_after_alpha():
+    assert GROUPS.index("Shape") == GROUPS.index("Alpha") + 1
+
+
+def test_colour_group_has_effects_named_before_dither():
+    colour = sorted(s.SPEC.label for s in registry.effects().values() if s.SPEC.group == "Colour")
+    assert colour.index("Dither") >= 2
+
+
+@pytest.mark.parametrize("kind,params", IDENTITY, ids=[f"{k}-{'-'.join(map(str, p.values()))[:24]}" for k, p in IDENTITY])
+def test_neutral_settings_leave_the_picture_alone(kind, params):
+    x = ref_image()
+    mod = registry.effects()[kind]
+    out = mod.apply(x, resolve(mod.SPEC, params, space_for()))
+    assert (out - x).abs().max() < 1e-5
+
+
+@pytest.mark.parametrize("kind", KEEPS_TRANSPARENCY)
+def test_transparent_stays_transparent(kind):
+    x = _noise()
+    x[:8] = 0
+    mod = registry.effects()[kind]
+    out = mod.apply(x, resolve(mod.SPEC, {}, space_for(32, 24)))
+    assert torch.all(out[:8] == 0)
+    assert torch.all(out[..., :3] <= out[..., 3:] + 1e-6)  # still premultiplied
+
+
+@pytest.mark.parametrize("kind", [k for k in KINDS if k not in ADJUSTMENTS])
 def test_defaults_change_something(kind):
     mod = registry.effects()[kind]
-    if kind in ("brightness_contrast", "colour_balance", "levels", "hue_saturation", "tone_curve"):
-        pytest.skip("an adjustment: no change until a setting moves (test_effect_defaults)")
     x = ref_image()
     base = space_for()
     # the 64x48 test picture is far smaller than a real canvas: scale sizes up so sharpen's small default radius still shows
@@ -84,22 +157,18 @@ def test_defaults_change_something(kind):
     assert (mod.apply(x, p) - x).abs().max() > 1 / 255
 
 
-@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("kind", TRAINS)
 def test_gradients_flow(kind):
     mod = registry.effects()[kind]
-    if mod.SPEC.training == "skip":
-        pytest.skip("not used in training")
     x = ref_image().requires_grad_(True)
     mod.apply(x, resolve(mod.SPEC, {}, space_for()), soft=True).sum().backward()
     assert torch.isfinite(x.grad).all() and x.grad.abs().sum() > 0
 
 
-@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("kind", BOUNDED)
 def test_reach_covers(kind):
     mod = registry.effects()[kind]
     reach = reach_of(mod.REACH, defaults(mod))
-    if mod.SPEC.local or math.isinf(reach):
-        pytest.skip("local or unbounded")
     space = space_for(96, 96)
     p = resolve(mod.SPEC, {}, space)
     base = torch.rand(96, 96, 4) * 0.5
@@ -179,74 +248,6 @@ def test_resolve_converts():
     r = resolve(spec, {"a": 5, "c": "a"}, space_for())
     assert r["a"] == 1.0 and r["c"] == 0 and r["f"] is True
     assert r["col"] == pytest.approx((1.0, 128 / 255, 0.0))
-
-
-def test_blur_keeps_constant():
-    mod = registry.effects()["blur"]
-    x = torch.zeros(20, 30, 4) + torch.tensor([0.2, 0.3, 0.1, 0.6])
-    out = mod.apply(x, {"radius": 3.0})
-    assert (out - x).abs().max() < 1e-5
-
-
-def test_blur_keeps_energy():
-    mod = registry.effects()["blur"]
-    space = space_for(64, 64)
-    x = torch.zeros(64, 64, 4)
-    x[32, 32] = 1.0
-    out = mod.apply(x, resolve(mod.SPEC, {"radius": 0.02}, space))
-    assert out[..., 3].sum().item() == pytest.approx(1.0, abs=1e-3)
-
-
-def test_blur_zero_is_identity():
-    mod = registry.effects()["blur"]
-    x = ref_image()
-    assert torch.equal(mod.apply(x, {"radius": 0.0}), x)
-
-
-def test_blur_reach():
-    mod = registry.effects()["blur"]
-    assert reach_of(mod.REACH, {"radius": 0.02}) == pytest.approx(0.06)
-
-
-def _blur_kernel(sigma: float) -> torch.Tensor:
-    """Blur's 1-D kernel by its rule: n = ceil(3 sigma) integer taps up to 16 a side; past that, 16 taps a
-    side at a stride of n / 16, each split between the two pixels around it by linear interpolation."""
-    n, K = max(1, math.ceil(3 * sigma)), 16
-    k = torch.zeros(2 * n + 1, dtype=torch.float64)
-    if n <= K:
-        for i in range(-n, n + 1):
-            k[i + n] = math.exp(-i * i / (2 * sigma * sigma))
-    else:
-        for i in range(-K, K + 1):
-            t = i * n / K
-            w = math.exp(-t * t / (2 * sigma * sigma))
-            f = math.floor(t)
-            a = t - f
-            k[f + n] += w * (1 - a)
-            if a > 0:
-                k[f + 1 + n] += w * a
-    return (k / k.sum()).float()
-
-
-def _conv_clamped(x: torch.Tensor, k: torch.Tensor, dim: int) -> torch.Tensor:
-    """Each pixel the weighted sum of its neighbours along `dim`, edges repeated."""
-    n = (len(k) - 1) // 2
-    size = x.shape[dim]
-    out = torch.zeros_like(x)
-    for j in range(-n, n + 1):
-        idx = (torch.arange(size) + j).clamp(0, size - 1)
-        out += k[j + n] * x.index_select(dim, idx)
-    return out
-
-
-@pytest.mark.parametrize("sigma", [4.0, 5.3, 20.0, 41.7])
-def test_blur_kernel_rule(sigma):
-    """Up to 16 taps a side the blur is a plain gaussian; past that its cost stays bounded (33 taps)."""
-    mod = registry.effects()["blur"]
-    x = ref_image()
-    want = _conv_clamped(_conv_clamped(x, _blur_kernel(sigma), 1), _blur_kernel(sigma), 0)
-    got = mod.apply(x, {"radius": sigma})
-    assert (got - want).abs().max() < 1e-5
 
 
 def test_catalogue_is_built_once():

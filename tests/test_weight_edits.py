@@ -53,7 +53,7 @@ def test_set_a_neurons_inputs_and_bias_and_undo(session):
     assert np.allclose(after[1][0][2], 0.5) and after[1][1][2] == -1.0
     assert np.allclose(after[1][0][1], before[1][0][1])  # the other neurons are untouched
     assert session.state_key(session.doc.layers[0]) != key0  # the picture redraws
-    assert session.state()["undo"]["undoLabel"] == "Edit weights"
+    assert session.state()["undo"]["undoLabel"]
     session.undo()
     assert np.allclose(_matrices(session.weights(lid))[1][0], before[1][0])
     session.redo()

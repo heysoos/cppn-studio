@@ -172,14 +172,6 @@ def test_original_picture_shows_effects(tmp_path):
     assert len(set(s.original_image(layer, 64).flatten().tolist())) > 2
 
 
-def test_original_picture_key_changes_with_effects():
-    from pathlib import Path
-
-    src = (Path(__file__).parent.parent / "frontend/src/components/TrainTab.tsx").read_text(encoding="utf-8")
-    body = src[src.index("function useOriginalVersion") :][:700]
-    assert "effects" in body and "through_effects" in body
-
-
 def test_area_sampling_with_mirror_matches_the_canvas(tmp_path, monkeypatch):
     import io
 

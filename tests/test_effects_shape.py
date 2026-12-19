@@ -1,22 +1,31 @@
-"""The Shape group (Stroke, Fill, Drop shadow, Glow) and Brightness / contrast, Colour balance, Opacity."""
+"""The Shape group: Stroke (outline), Fill, Drop shadow and Glow."""
+
+import math
 
 import pytest
 import torch
 
+from cppn_studio.document.model import Transform
 from cppn_studio.effects import registry
-from cppn_studio.effects.base import GROUPS, resolve
+from cppn_studio.effects.base import Space, resolve
 
-from test_effects import space_for
-
-NEW = ("brightness_contrast", "colour_balance", "opacity", "fill")
+from effect_helpers import ref_image, space_for
 
 
-def run(kind, params, x):
+def run(kind, params, x, space=None, soft=False):
     mod = registry.effects()[kind]
-    return mod.apply(x, resolve(mod.SPEC, params, space_for(x.shape[1], x.shape[0])), False)
+    space = space or space_for(x.shape[1], x.shape[0])
+    return mod.apply(x, resolve(mod.SPEC, params, space), soft)
 
 
-def noise(h=24, w=32, seed=5):
+def square(h=48, w=64, colour=(0.2, 0.6, 0.9)):
+    """An opaque square (rows 16..32, cols 24..40) on transparency."""
+    x = torch.zeros(h, w, 4)
+    x[16:32, 24:40] = torch.tensor([*colour, 1.0])
+    return x
+
+
+def noise(h=48, w=64, seed=3):
     g = torch.Generator().manual_seed(seed)
     x = torch.rand(h, w, 4, generator=g)
     x[..., :3] *= x[..., 3:]
@@ -27,66 +36,55 @@ def straight(x):
     return x[..., :3] / x[..., 3:].clamp_min(1e-6)
 
 
-def test_shape_group_sits_after_alpha():
-    assert GROUPS.index("Shape") == GROUPS.index("Alpha") + 1
+def test_outline_rings_the_shape_in_its_colour():
+    x = square()
+    space = space_for()
+    out = run("outline", {"colour": "#ff0000", "width": 0.05, "smooth": 0.005}, x, space)  # width 2.4 px
+    assert torch.allclose(out[16:32, 24:40], x[16:32, 24:40], atol=1e-5)  # the shape itself is kept
+    near = out[24, 41]  # a pixel and a half right of the square
+    assert near[3] > 0.95 and near[0] > 0.95 and near[1] < 0.05
+    assert out[24, 50, 3] < 0.01 and out[2, 2, 3] < 1e-6  # past the width: nothing
 
 
-def test_groups_and_names():
-    fx = registry.effects()
-    assert {k: fx[k].SPEC.group for k in ("outline", "fill", "drop_shadow", "glow")} == dict.fromkeys(("outline", "fill", "drop_shadow", "glow"), "Shape")
-    assert fx["outline"].SPEC.label == "Stroke"  # the kind stays "outline", so saved projects still open
-    assert {k: fx[k].SPEC.group for k in ("brightness_contrast", "colour_balance", "opacity")} == {
-        "brightness_contrast": "Colour", "colour_balance": "Colour", "opacity": "Alpha"}
-    for k in NEW:
-        assert fx[k].SPEC.training == "exact" and fx[k].SPEC.local and fx[k].REACH == 0
+def test_outline_on_nothing_is_nothing():
+    x = torch.zeros(48, 64, 4)
+    assert run("outline", {}, x).abs().max() < 1e-6
 
 
-def test_colour_group_has_effects_named_before_dither():
-    colour = sorted(s.SPEC.label for s in registry.effects().values() if s.SPEC.group == "Colour")
-    assert colour.index("Dither") >= 2
+def test_drop_shadow_falls_at_its_offset():
+    x = square()
+    space = space_for()
+    # distance 0.125 of the short side (48 px) = 6 px; angle 0 points along +cols
+    out = run("drop_shadow", {"distance": 0.125, "angle": 0.0, "blur": 0.0, "opacity": 0.5, "colour": "#000000"}, x, space)
+    assert torch.allclose(out[16:32, 24:40], x[16:32, 24:40], atol=1e-5)
+    shadow = out[24, 43]
+    assert shadow[3].item() == pytest.approx(0.5, abs=1e-3) and shadow[:3].abs().max() < 1e-5
+    assert out[24, 20, 3] < 1e-6  # nothing on the other side
+    # a quarter turn sends it down the rows
+    down = run("drop_shadow", {"distance": 0.125, "angle": math.pi / 2, "blur": 0.0, "opacity": 1.0}, x, space)
+    assert down[35, 30, 3] > 0.99 and down[24, 43, 3] < 1e-6
 
 
-@pytest.mark.parametrize("kind", NEW)
-def test_transparent_stays_transparent(kind):
-    x = noise()
-    x[:8] = 0
-    out = run(kind, {}, x)
-    assert torch.all(out[:8] == 0)
-    assert torch.all(out[..., :3] <= out[..., 3:] + 1e-6)  # still premultiplied
+def test_drop_shadow_turns_with_the_layer():
+    x = square()
+    base = space_for()
+    turned = Space(base.region, Transform(rotation=math.pi / 2))
+    a = run("drop_shadow", {"distance": 0.125, "angle": 0.0, "blur": 0.0, "opacity": 1.0}, x, turned)
+    b = run("drop_shadow", {"distance": 0.125, "angle": math.pi / 2, "blur": 0.0, "opacity": 1.0}, x, base)
+    assert torch.allclose(a, b, atol=1e-5)
 
 
-def test_brightness_contrast():
-    x = noise()
-    assert torch.allclose(run("brightness_contrast", {"brightness": 0.0, "contrast": 0.0}, x), x, atol=1e-6)
-    up = run("brightness_contrast", {"brightness": 0.5, "contrast": 0.0}, x)
-    assert straight(up).mean() > straight(x).mean() and torch.equal(up[..., 3], x[..., 3])
-    hi = run("brightness_contrast", {"brightness": 0.0, "contrast": 0.6}, x)
-    assert straight(hi).std() > straight(x).std()
-    lo = run("brightness_contrast", {"brightness": 0.0, "contrast": -0.6}, x)
-    assert straight(lo).std() < straight(x).std()
-
-
-def test_colour_balance():
-    x = noise()
-    grey = {"shadows": "#808080", "midtones": "#808080", "highlights": "#808080"}
-    assert torch.allclose(run("colour_balance", grey, x), x, atol=1e-6)
-    warm = run("colour_balance", {**grey, "highlights": "#ff8000"}, x)
-    s0, s1 = straight(x), straight(warm)
-    bright = s0.mean(-1) > 0.7
-    assert (s1[..., 0] - s0[..., 0])[bright].mean() > 0.05  # highlights pushed to red
-    assert (s1[..., 2] - s0[..., 2])[bright].mean() < -0.05
-    dark = s0.max(-1).values < 0.2
-    assert (s1 - s0)[dark].abs().max() < (s1 - s0)[bright].abs().mean()  # shadows barely move
-
-
-def test_opacity():
-    x = noise()
-    assert torch.allclose(run("opacity", {"amount": 0.25}, x), x * 0.25)
-    assert torch.allclose(run("opacity", {"amount": 1.0}, x), x)
+def test_glow_spreads_light_round_bright_parts():
+    x = torch.zeros(48, 64, 4)
+    x[22:26, 30:34] = 1.0
+    out = run("glow", {"radius": 0.1, "threshold": 0.5, "strength": 4.0, "colour": "#ffffff"}, x)
+    assert out[24, 38, 3] > 0.05 and out[24, 38, 0] > 0.05  # light past the bright square
+    assert out[2, 2, 3] < 1e-3  # but not far off
+    assert (out[..., :3] <= out[..., 3:] + 1e-5).all()
 
 
 def test_fill():
-    x = noise()
+    x = noise(24, 32, 5)
     out = run("fill", {"colour": "#ff0000", "amount": 1.0}, x)
     assert torch.equal(out[..., 3], x[..., 3])
     assert torch.allclose(out[..., 0], x[..., 3]) and torch.allclose(out[..., 1:3], torch.zeros_like(out[..., 1:3]))
