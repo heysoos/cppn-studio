@@ -352,8 +352,14 @@ export type TextProps = {
   vscale: number;
   baseline: number;
   caps: boolean;
+  /** Forced styles: drawn on any face, whether or not it has a bold or italic of its own. */
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  script: TextScript;
   box: [number, number] | null;
 };
+export type TextScript = "none" | "sub" | "super";
 export type TextAlign = "left" | "center" | "right" | "justify";
 export type StrokePosition = "outside" | "center" | "inside";
 export type TextLayer = LayerBase & TextProps & { kind: "text"; /** Renamed by hand: the name no longer follows the text. */ named: boolean };

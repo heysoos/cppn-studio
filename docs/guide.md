@@ -181,7 +181,7 @@ any time.
 ## Text
 
 - The **text** tool (T): click for point text, which grows along its line, or drag a box for paragraph text, which wraps inside it. Type on the canvas; Esc or another tool finishes.
-- The **Character** bar along the top and the **Type** section in the Layer tab set the font, size, leading, tracking, kerning, alignment, stroke, scale, baseline and caps. Size and Leading scrub gently; Shift is finer.
+- The **Character** bar along the top and the **Type** section in the Layer tab set the font, size, leading, tracking, kerning, alignment, stroke, scale, baseline and caps. Size and Leading scrub gently; Shift is finer. Hover a font in the list to see it on the text; ↑↓ try each, Esc goes back, and with the list closed ↑↓ on the font button step through the fonts. The **B I U** and subscript/superscript buttons force those styles on any font (right-click clears them).
 - A paragraph box never loses text: a **+** on its corner means lines are hidden, and double-clicking a handle fits the box to the text.
 - The box handles reshape the box and the text reflows (Shift keeps proportions, Alt resizes from the centre). Ctrl+drag, the Scale tool or the transform box scale the whole layer instead, and the size shows in pt.
 - **Convert to point / paragraph text** is in the Type section and the layer's right-click menu; nothing moves.

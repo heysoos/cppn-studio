@@ -436,6 +436,8 @@ def test_layout_matches_the_cases_the_ui_is_held_to(case):
 
     lay = layout(case["text"], CASES["metrics"], CASES["dpi"], **case["opts"])
     got = {"glyphs": [asdict(g) for g in lay.glyphs], "lines": [asdict(l) for l in lay.lines], "size": lay.size, "ascent": lay.ascent, "descent": lay.descent, "bounds": list(lay.bounds), "overflow": lay.overflow, "fit": lay.fit}
+    if "rules" in case["expected"]:
+        got["rules"] = [list(r) for r in lay.rules]
     assert json.dumps(got, sort_keys=True) == json.dumps(case["expected"], sort_keys=True)
 
 
@@ -466,3 +468,114 @@ def test_wrong_types_are_refused_by_name(session, props, word):
     with pytest.raises(CommandError, match=word) as e:
         session.apply({"op": "set_text", "id": made, "props": props})
     assert "bad command" not in str(e.value)
+
+
+# ------------------------------------------------------------------ forced bold, italic, underline, scripts
+
+
+def test_faux_styles_default_off_and_save_with_the_layer():
+    layer = text_layer()
+    assert (layer.bold, layer.italic, layer.underline, layer.script) == (False, False, False, "none")
+    mine = text_layer(bold=True, italic=True, underline=True, script="sub")
+    doc = Document(canvas=CANVAS, layers=[mine])
+    assert doc_from_json(doc_to_json(doc)) == doc
+
+
+def test_documents_saved_before_faux_styles_open_unchanged():
+    data = json.loads(doc_to_json(Document(canvas=CANVAS, layers=[text_layer()])))
+    for key in ("bold", "italic", "underline", "script"):
+        del data["layers"][0][key]
+    layer = doc_from_json(json.dumps(data)).layers[0]
+    assert (layer.bold, layer.italic, layer.underline, layer.script) == (False, False, False, "none")
+
+
+@pytest.mark.parametrize("bad", [{"script": "up"}, {"script": 1}, {"bold": "yes"}, {"italic": 1}, {"underline": None}])
+def test_bad_faux_style_values_are_refused(bad):
+    with pytest.raises(DocumentError):
+        validate(Document(canvas=CANVAS, layers=[text_layer(**bad)]))
+
+
+def test_set_text_takes_the_faux_styles_and_they_change_the_render_key(session):
+    made = session.apply({"op": "add_text", "props": {"text": "a"}})
+    before = render_key(session.doc.layers[-1], session.doc)
+    session.apply({"op": "set_text", "id": made, "props": {"bold": True, "script": "super"}})
+    layer = session.doc.layers[-1]
+    assert layer.bold and layer.script == "super"
+    assert render_key(layer, session.doc) != before
+    with pytest.raises(CommandError):
+        session.apply({"op": "set_text", "id": made, "props": {"script": "tiny"}})
+    with pytest.raises(CommandError):
+        session.apply({"op": "set_text", "id": made, "props": {"bold": "yes"}})
+
+
+def test_metrics_carry_underline_and_script_values(index):
+    m = font_metrics(arial(index))
+    assert m["underlineThickness"] > 0 > m["underlinePosition"]
+    assert 0 < m["subscriptSize"] < m["upm"] and m["superscriptOffset"] > 0 and m["subscriptOffset"] > 0
+
+
+def test_scripts_are_smaller_and_shifted(index):
+    plain = lay(index, "ab")
+    up = lay(index, "ab", script="super")
+    down = lay(index, "ab", script="sub")
+    assert up.size < plain.size and down.size < plain.size
+    assert up.glyphs[1].x < plain.glyphs[1].x  # narrower advances
+    assert up.glyphs[0].y < plain.glyphs[0].y < down.glyphs[0].y  # y is down
+    assert plain.glyphs[0].y == 0
+
+
+def test_underline_is_a_rule_under_each_line_from_its_first_to_its_last_letter(index):
+    out = lay(index, "ab \ncd", underline=True)
+    assert len(out.rules) == 2
+    first = out.rules[0]
+    assert first[0] == pytest.approx(out.lines[0].x) and first[1] == pytest.approx(out.lines[0].x + out.lines[0].width)
+    assert first[2] < first[3] and first[2] > out.lines[0].y  # below the baseline
+    assert lay(index, "ab").rules == []
+
+
+def test_faux_bold_thickens_the_letters_and_keeps_their_places(ctx):
+    plain = draw(text_layer(text="l"), ctx=ctx)[..., 3]
+    bold = draw(text_layer(text="l", bold=True), ctx=ctx)[..., 3]
+    assert bold.sum() > plain.sum() * 1.15
+    x0, _, x1, _ = ink_box(plain)
+    bx0, _, bx1, _ = ink_box(bold)
+    assert bx0 <= x0 and bx1 >= x1 and (bx0 + bx1) / 2 == pytest.approx((x0 + x1) / 2, abs=1.1)
+
+
+def test_faux_italic_leans_the_letters_right(ctx):
+    def lean(alpha):
+        h = alpha.shape[0]
+        ys, xs = torch.nonzero(alpha > 0.5, as_tuple=True)
+        top, bottom = ys < (ys.min() + ys.max()) / 2, ys >= (ys.min() + ys.max()) / 2
+        return xs[top].float().mean().item() - xs[bottom].float().mean().item()
+
+    plain = draw(text_layer(text="l"), ctx=ctx)[..., 3]
+    slanted = draw(text_layer(text="l", italic=True), ctx=ctx)[..., 3]
+    assert abs(lean(plain)) < 0.5 and lean(slanted) > 3.0
+    # tan(12 degrees) of the height between the two halves' centres
+    assert lean(slanted) == pytest.approx(0.2126 * 0.5 * (ink_box(slanted)[3] - ink_box(slanted)[1]), rel=0.25)
+
+
+def test_underline_draws_a_line_below_the_baseline(ctx):
+    plain = draw(text_layer(text="H"), ctx=ctx)[..., 3]
+    under = draw(text_layer(text="H", underline=True), ctx=ctx)[..., 3]
+    assert ink_box(under)[3] > ink_box(plain)[3]
+    assert under.sum() > plain.sum()
+    row = ink_box(under)[3] - 1
+    assert (under[row] > 0.5).sum() >= (ink_box(plain)[2] - ink_box(plain)[0]) * 0.9  # spans the letter
+
+
+def test_super_and_subscript_draw_smaller_and_off_the_line(ctx):
+    plain = ink_box(draw(text_layer(text="x"), ctx=ctx)[..., 3])
+    up = ink_box(draw(text_layer(text="x", script="super"), ctx=ctx)[..., 3])
+    down = ink_box(draw(text_layer(text="x", script="sub"), ctx=ctx)[..., 3])
+    assert up[3] - up[1] < plain[3] - plain[1] and up[3] < plain[3] < down[3]
+
+
+@pytest.mark.parametrize("position", ["outside", "center", "inside"])
+def test_faux_styles_take_a_stroke_and_a_turn_too(ctx, position):
+    layer = text_layer(text="Hi", bold=True, italic=True, underline=True, stroke_width=3.0, stroke_position=position, stroke_color="#ff0000", transform=Transform(rotation=0.2, scale=0.8))
+    out = draw(layer, ctx=ctx)
+    assert out[..., 3].sum() > 0 and torch.isfinite(out).all()
+    straight = draw(text_layer(text="Hi", bold=True, italic=True, underline=True, stroke_width=3.0, stroke_position=position, stroke_color="#ff0000"), ctx=ctx)
+    assert (straight[..., 0] > 0.9).any() and (straight[..., 2] < 0.1).any()  # red stroke appears

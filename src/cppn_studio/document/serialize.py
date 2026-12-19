@@ -24,6 +24,7 @@ from .model import (
     Mask,
     STROKE_POSITIONS,
     TEXT_ALIGNS,
+    TEXT_SCRIPTS,
     TextLayer,
     NetworkSpec,
     Objective,
@@ -276,9 +277,11 @@ def _validate_text(layer: TextLayer, fail) -> None:
         fail("stroke width must be between 0 and 1000 pixels")
     if layer.align not in TEXT_ALIGNS:
         fail(f"align must be one of {TEXT_ALIGNS}, got {layer.align!r}")
+    if layer.script not in TEXT_SCRIPTS:
+        fail(f"script must be one of {TEXT_SCRIPTS}, got {layer.script!r}")
     if layer.stroke_position not in STROKE_POSITIONS:
         fail(f"stroke position must be one of {STROKE_POSITIONS}, got {layer.stroke_position!r}")
-    for name in ("kerning", "caps", "named"):
+    for name in ("kerning", "caps", "bold", "italic", "underline", "named"):
         if not isinstance(getattr(layer, name), bool):
             fail(f"{name} must be true or false")
     if layer.box is not None:

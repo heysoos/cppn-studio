@@ -223,7 +223,8 @@
   height: 22px;
 }
 
-.align-buttons {
+.align-buttons,
+.style-buttons {
   display: inline-flex;
   gap: 1px;
 }
