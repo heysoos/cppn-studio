@@ -118,20 +118,6 @@
   width: 104px;
 }
 
-/* the More row hangs under the bar, out of its flow: opening it moves nothing on the bar */
-.char-bar .char-more {
-  position: absolute;
-  top: calc(100% - 1px);
-  left: -1px;
-  right: -1px;
-  padding: var(--s-1) var(--s-2);
-  background: var(--c-bench-2);
-  border: 1px solid var(--c-line);
-  border-top-color: var(--c-line-soft);
-  border-radius: 0 0 var(--r-2) var(--r-2);
-  box-shadow: var(--shadow-pop);
-}
-
 .char-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
