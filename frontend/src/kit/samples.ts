@@ -45,3 +45,9 @@ export function samplingHint(s: Samples, every: number, masked: boolean): string
   const dots = every > 1 ? `a dot for every ${every} × ${every}` : "one dot each";
   return `${s.sampling === "area" ? "Fitted to the targets: " : ""}${w} × ${h} = ${n(s.count)} pixels a step, ${dots}${where}.`;
 }
+
+// The engine's last answer for each layer, so the Sampling picture opens on it instead of a
+// whole-canvas placeholder that flips to the real samples a moment later.
+const lastSamples = new Map<string, Samples>();
+export const rememberSamples = (layerId: string, s: Samples) => void lastSamples.set(layerId, s);
+export const recallSamples = (layerId: string): Samples | null => lastSamples.get(layerId) ?? null;

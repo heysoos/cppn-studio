@@ -51,3 +51,14 @@ describe("samplingHint", () => {
     expect(samplingHint({ ...s, count: 300, points: Array(300).fill([0.5, 0.5]) }, 1, false)).toBe("300 points a step, drawn afresh each step, denser where the target has detail.");
   });
 });
+
+describe("the last samples of each layer", () => {
+  it("are remembered, so coming back to the picture shows them at once", async () => {
+    const { recallSamples, rememberSamples } = await import("./samples");
+    expect(recallSamples("nobody")).toBeNull();
+    const s = { sampling: "area", grid: [4, 3], box: [0.2, 0.1, 0.8, 0.9], count: 12, points: [] } as const;
+    rememberSamples("L1", s as never);
+    expect(recallSamples("L1")).toEqual(s);
+    expect(recallSamples("L2")).toBeNull();
+  });
+});

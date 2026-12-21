@@ -122,7 +122,7 @@ def _net(d: dict) -> NetworkSpec:
 
 # Training settings added after files were first saved, as they were before: an old file trains as
 # it did. New documents take TrainSpec's own defaults.
-LEGACY_TRAIN = {"warmup": 0, "schedule": "step", "clip_norm": 0.0, "first_lr": 1.0}
+LEGACY_TRAIN = {"warmup": 0, "schedule": "step", "clip_norm": 0.0, "first_lr": 1.0, "sampling": "grid"}
 
 
 def train_spec(d: dict | None) -> TrainSpec | None:

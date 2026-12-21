@@ -241,7 +241,7 @@ class TrainSpec:
     # Where a step looks: "grid" (an even grid over the whole canvas), "area" (that grid fitted to the
     # part the targets cover), "scatter" (points drawn afresh every step, more where the targets have
     # detail) or "patches" (the grid, and close-up squares where the targets have detail).
-    sampling: str = "grid"
+    sampling: str = "area"  # files from before sampling existed load as "grid" (serialize.LEGACY_TRAIN)
     emphasis: float = 0.5  # scatter: 0 spreads the points evenly, 1 follows the targets' detail
     points: int = 0  # scatter: points per step; 0 = as many as the even grid has
     # "patches": besides the even grid, every step looks at a few close-up squares of the canvas

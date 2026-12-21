@@ -27,8 +27,8 @@ describe("whether there is training to stop", () => {
 });
 
 describe("the sampling settings", () => {
-  it("start as the engine does, and keep the old behaviour by default", () => {
-    expect(DEFAULT_TRAIN.sampling).toBe("grid");
+  it("start as the engine does, on the target", () => {
+    expect(DEFAULT_TRAIN.sampling).toBe("area");
     expect(DEFAULT_TRAIN.points).toBe(0);
     expect(TRAIN.sampling.options.map((o) => o.value)).toEqual(["grid", "area", "scatter", "patches"]);
     expect(TRAIN.emphasis.default).toBe(DEFAULT_TRAIN.emphasis);

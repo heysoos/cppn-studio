@@ -20,7 +20,7 @@ import { fromDoc, shapeFrom, type Frac, type Patches } from "../patches";
 import { PatchStrip, usePatches } from "./PatchStrip";
 import { GoalChart } from "./GoalChart";
 import { KeepColourFixed, RatesLink, RatesMark } from "./RatesLink";
-import { gridDots, samplingHint, type Samples } from "../kit/samples";
+import { gridDots, recallSamples, rememberSamples, samplingHint, type Samples } from "../kit/samples";
 import { afterRemove, selectedGoal } from "../kit/goals";
 import { AnchorIcon, Bars, Block, CheckedPicture, Choice, FadeProfile, helpAttrs, IconRow, Setting } from "../kit";
 import { TRAIN } from "../settings/train";
@@ -1182,48 +1182,6 @@ export function TrainTab({ layer }: { layer: CPPNLayer }) {
           ),
         },
         {
-          name: "Learning",
-          icon: <RailLearningIcon />,
-          content: (
-            <Section fixed title="Learning" actions={<RatesMark layer={layer} />}>
-              <LrGroup chart={lrChart}>
-                <Setting spec={TRAIN.lr} value={spec.lr} onChange={(lr, g) => set({ lr }, g)} />
-                {!cosine && <Setting spec={TRAIN.lr_decay} value={spec.lr_decay} onChange={(lr_decay, g) => set({ lr_decay }, g)} />}
-                {!cosine && spec.lr_decay < 1 && <Setting spec={TRAIN.decay_every} value={spec.decay_every} onChange={(decay_every, g) => set({ decay_every: Math.max(1, Math.round(decay_every)) }, g)} />}
-                <div {...helpAttrs("Stop after", "How many steps a run takes. 0 trains until you stop it.")}>
-                  <IconRow icon="stop">
-                    <NumberField label="Stop after" resetTo={0} value={spec.max_steps} digits={0} suffix=" steps" onCommit={(v) => set({ max_steps: Math.max(0, Math.round(v)) })} />
-                  </IconRow>
-                </div>
-              </LrGroup>
-              <RatesLink layer={layer} />
-              <Setting spec={TRAIN.optimizer} value={spec.optimizer} onChange={(optimizer) => set({ optimizer: optimizer as TrainSpec["optimizer"] })} />
-              <KeepColourFixed layer={layer} />
-            </Section>
-          ),
-        },
-        {
-          name: "Warmup and gradients",
-          label: "Warmup",
-          icon: <RailWarmupIcon />,
-          content: (
-            <Section fixed title="Warmup and gradients">
-              <LrGroup chart={lrChart}>
-                <Setting spec={TRAIN.warmup} value={spec.warmup} onChange={(warmup, g) => set({ warmup: Math.max(0, Math.round(warmup)) }, g)} />
-                <Setting spec={TRAIN.schedule} value={spec.schedule} onChange={(schedule) => set({ schedule: schedule as TrainSpec["schedule"] })} />
-                {spec.schedule === "cosine" && <Setting spec={TRAIN.lr_end} value={spec.lr_end} onChange={(lr_end, g) => set({ lr_end }, g)} />}
-              </LrGroup>
-              <Setting spec={TRAIN.clip_norm} value={spec.clip_norm} onChange={(clip_norm, g) => set({ clip_norm }, g)} />
-              <Setting spec={TRAIN.ema} value={spec.ema ?? 0} onChange={(ema, g) => set({ ema }, g)} />
-              <Setting spec={TRAIN.first_lr} value={spec.first_lr} onChange={(first_lr, g) => set({ first_lr }, g)} />
-              {layer.net.fourier && layer.net.activation !== "sine" && (layer.net.fourier_mode ?? "classic") !== "classic" && (
-                <Setting spec={TRAIN.fourier_anneal} value={spec.fourier_anneal ?? 0} onChange={(v, g) => set({ fourier_anneal: Math.max(0, Math.round(v)) }, g)} />
-              )}
-              <Setting spec={TRAIN.grad_norm} value={spec.grad_norm} onChange={(grad_norm) => set({ grad_norm })} />
-            </Section>
-          ),
-        },
-        {
           name: "Sampling",
           icon: <RailSamplingIcon />,
           content: (
@@ -1269,6 +1227,48 @@ export function TrainTab({ layer }: { layer: CPPNLayer }) {
               <IconRow icon="refresh">
                 <NumberField label="Repaint every" resetTo={DEFAULT_TRAIN.preview_every} value={spec.preview_every} digits={0} suffix=" steps" onCommit={(v) => set({ preview_every: Math.max(1, Math.round(v)) })} />
               </IconRow>
+            </Section>
+          ),
+        },
+        {
+          name: "Learning",
+          icon: <RailLearningIcon />,
+          content: (
+            <Section fixed title="Learning" actions={<RatesMark layer={layer} />}>
+              <LrGroup chart={lrChart}>
+                <Setting spec={TRAIN.lr} value={spec.lr} onChange={(lr, g) => set({ lr }, g)} />
+                {!cosine && <Setting spec={TRAIN.lr_decay} value={spec.lr_decay} onChange={(lr_decay, g) => set({ lr_decay }, g)} />}
+                {!cosine && spec.lr_decay < 1 && <Setting spec={TRAIN.decay_every} value={spec.decay_every} onChange={(decay_every, g) => set({ decay_every: Math.max(1, Math.round(decay_every)) }, g)} />}
+                <div {...helpAttrs("Stop after", "How many steps a run takes. 0 trains until you stop it.")}>
+                  <IconRow icon="stop">
+                    <NumberField label="Stop after" resetTo={0} value={spec.max_steps} digits={0} suffix=" steps" onCommit={(v) => set({ max_steps: Math.max(0, Math.round(v)) })} />
+                  </IconRow>
+                </div>
+              </LrGroup>
+              <RatesLink layer={layer} />
+              <Setting spec={TRAIN.optimizer} value={spec.optimizer} onChange={(optimizer) => set({ optimizer: optimizer as TrainSpec["optimizer"] })} />
+              <KeepColourFixed layer={layer} />
+            </Section>
+          ),
+        },
+        {
+          name: "Warmup and gradients",
+          label: "Warmup",
+          icon: <RailWarmupIcon />,
+          content: (
+            <Section fixed title="Warmup and gradients">
+              <LrGroup chart={lrChart}>
+                <Setting spec={TRAIN.warmup} value={spec.warmup} onChange={(warmup, g) => set({ warmup: Math.max(0, Math.round(warmup)) }, g)} />
+                <Setting spec={TRAIN.schedule} value={spec.schedule} onChange={(schedule) => set({ schedule: schedule as TrainSpec["schedule"] })} />
+                {spec.schedule === "cosine" && <Setting spec={TRAIN.lr_end} value={spec.lr_end} onChange={(lr_end, g) => set({ lr_end }, g)} />}
+              </LrGroup>
+              <Setting spec={TRAIN.clip_norm} value={spec.clip_norm} onChange={(clip_norm, g) => set({ clip_norm }, g)} />
+              <Setting spec={TRAIN.ema} value={spec.ema ?? 0} onChange={(ema, g) => set({ ema }, g)} />
+              <Setting spec={TRAIN.first_lr} value={spec.first_lr} onChange={(first_lr, g) => set({ first_lr }, g)} />
+              {layer.net.fourier && layer.net.activation !== "sine" && (layer.net.fourier_mode ?? "classic") !== "classic" && (
+                <Setting spec={TRAIN.fourier_anneal} value={spec.fourier_anneal ?? 0} onChange={(v, g) => set({ fourier_anneal: Math.max(0, Math.round(v)) }, g)} />
+              )}
+              <Setting spec={TRAIN.grad_norm} value={spec.grad_norm} onChange={(grad_norm) => set({ grad_norm })} />
             </Section>
           ),
         },
@@ -1367,10 +1367,11 @@ function SamplingView({ layer, spec, src, boxes, hot, draw }: { layer: CPPNLayer
   const masked = spec.mask_aware && !!layer.mask;
   const maskKey = hashKey(JSON.stringify([layer.mask, layer.transform]));
   const key = JSON.stringify([spec.resolution, spec.sampling, spec.emphasis, spec.points, spec.mask_aware, spec.objectives, layer.mask, layer.transform, layer.net.output, canvas.width_px, canvas.height_px, others]);
-  const [samples, setSamples] = useState<Samples | null>(null);
+  const [samples, setSamples] = useState<Samples | null>(() => recallSamples(layer.id));
   // Scattered points are drawn afresh every step: while this layer trains, the picture keeps
   // asking for the ones the last step really used, so they move as the training does.
   const moving = useApp((s) => s.training?.layer === layer.id && s.training.status === "running") && spec.sampling === "scatter";
+  useEffect(() => setSamples(recallSamples(layer.id)), [layer.id]); // another layer: its own last samples, not this one's
   useEffect(() => {
     let live = true;
     let busy = false;
@@ -1379,7 +1380,11 @@ function SamplingView({ layer, spec, src, boxes, hot, draw }: { layer: CPPNLayer
       busy = true;
       fetch(`/api/layers/${layer.id}/samples?most=600`)
         .then((r) => (r.ok ? r.json() : null))
-        .then((got) => live && setSamples(got))
+        .then((got) => {
+          if (!live) return;
+          if (got) rememberSamples(layer.id, got);
+          setSamples(got);
+        })
         .catch(() => live && setSamples(null))
         .finally(() => (busy = false));
     };

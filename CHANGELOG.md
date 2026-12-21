@@ -118,6 +118,9 @@ Projects from 0.2.1 open and look the same.
 
 ### Training
 
+- New layers sample on **Target** (the grid fitted to the image goals); older projects keep
+  Canvas. **Sampling** sits right below Goals, and its picture no longer flashes the whole-canvas
+  grid when you come back to it.
 - Changing a trained network's shape (a layer, wider layers, more inputs or latent) keeps the
   trained weights: new neurons start silent, a layer added at the end passes its input through.
   Only a new seed or starting setting rerolls, and that asks **Cancel** or **Reroll**.

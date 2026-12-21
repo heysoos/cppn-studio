@@ -262,7 +262,7 @@ export const DEFAULT_TRAIN: TrainSpec = {
   freeze_fraction: 0,
   scope: "layer",
   mask_aware: false,
-  sampling: "grid",
+  sampling: "area",
   emphasis: 0.5,
   points: 0,
   patches: 8,

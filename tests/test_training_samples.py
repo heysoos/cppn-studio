@@ -30,7 +30,7 @@ def session(device, tmp_path):
     s.apply({"op": "set_net", "id": layer, "props": {"widths": [8], "output": "rgba"}})
     asset = s.import_asset(_left_third(), "third.png")["id"]
     objective = {"id": "img", "kind": "image", "asset": asset, "fit": "stretch", "channels": "rgb", "outside": "clear"}
-    s.apply({"op": "set_train", "id": layer, "props": {"objectives": [objective], "resolution": 64}})
+    s.apply({"op": "set_train", "id": layer, "props": {"objectives": [objective], "resolution": 64, "sampling": "grid"}})
     return s
 
 

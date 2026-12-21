@@ -326,7 +326,7 @@ def test_a_layer_with_transparency_becomes_solid_where_its_target_is_and_stays_f
 def test_the_empty_part_of_a_target_does_not_pull_on_transparency(session):
     layer = _rgba_layer(session)
     asset = session.import_asset(_half_see_through(), "half.png")["id"]
-    session.apply({"op": "set_train", "id": layer, "props": {"resolution": 64, "objectives": [{"id": "img", "kind": "image", "asset": asset, "fit": "stretch", "channels": "a"}]}})
+    session.apply({"op": "set_train", "id": layer, "props": {"resolution": 64, "sampling": "grid", "objectives": [{"id": "img", "kind": "image", "asset": asset, "fit": "stretch", "channels": "a"}]}})
     session.train_start(layer)
     session.train_run(0.05, until_step=1)  # sets the run up
     trainer = session.trainer

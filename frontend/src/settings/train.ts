@@ -130,7 +130,7 @@ export const TRAIN = {
   sampling: choice({
     label: "Area",
     help: "Which places a training step compares with the target. Point at each choice to read what it does.",
-    default: "grid",
+    default: "area",
     options: [
       { value: "grid", label: "Canvas", glyph: "sGrid", help: "An even grid over the whole canvas, the same every step." },
       { value: "area", label: "Target", glyph: "sArea", help: "The even grid, fitted to the part of the canvas the image goals cover, so it is seen more closely." },

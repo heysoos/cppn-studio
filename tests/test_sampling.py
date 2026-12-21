@@ -93,10 +93,30 @@ def test_the_grid_is_not_magnified_without_limit():
     assert crop[0] <= 64 * S.MAX_ZOOM + 1 and region.width >= 2 and region.height >= 2
 
 
-def test_training_is_on_the_whole_canvas_unless_asked(session):
-    trainer, _ = _train(session, _corner_png())
+def test_canvas_sampling_trains_on_the_whole_canvas(session):
+    trainer, _ = _train(session, _corner_png(), sampling="grid")
     assert trainer._slice["region"] == canvas_region(session.doc.canvas, 64, 43)
-    assert session.doc.layers[0].train.sampling == "grid"
+
+
+def test_new_layers_sample_the_target_by_default():
+    from cppn_studio.document.model import TrainSpec
+
+    assert TrainSpec().sampling == "area"
+
+
+def test_a_file_from_before_sampling_keeps_the_whole_canvas():
+    from cppn_studio.document.serialize import train_spec
+
+    assert train_spec({"objectives": []}).sampling == "grid"
+    assert train_spec({"objectives": [], "sampling": "area"}).sampling == "area"
+
+
+def test_target_sampling_without_a_picture_goal_uses_the_whole_canvas(session):
+    layer = session.doc.layers[0].id
+    session.apply({"op": "set_train", "id": layer, "props": {"resolution": 64, "objectives": []}})
+    assert session.doc.layers[0].train.sampling == "area"
+    got = session.training_samples(layer)
+    assert got["box"] == [0.0, 0.0, 1.0, 1.0]
 
 
 def test_target_area_sampling_trains_on_the_part_the_target_covers(session):
