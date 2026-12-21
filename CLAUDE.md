@@ -69,5 +69,7 @@ cd frontend; npm run build                         type-check and build the UI i
   `uv lock` after changing them.
 - Never commit or modify `target_images/` or `saves/` (the user's own files).
 - The user runs the native app; it only picks up changes after a UI rebuild and a restart.
+- UI changes are driven and screenshotted in the real UI in every state before they're called
+  done (`docs/ui-style.md`, rules 20–30 and "Done means").
 - Write a failing test before a fix or feature. Keep the UI plain: visual controls over text
   menus, right-click resets a control, rarely used settings folded away.

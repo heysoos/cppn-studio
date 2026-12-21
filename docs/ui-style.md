@@ -88,6 +88,28 @@ in `frontend/src/kit/`; the gallery shows them all (open the app with `?kit`, e.
 19. **Per-layer switches live on the row, in one column each.** Eye (shown), solo dot (shown by
     itself), target. Each is a `SweepButton`: press and drag down the column to set a run of
     layers. Panel-wide buttons in the Layers header add or remove layers only.
+20. **Use it before you ship it.** Every UI change is driven in the real UI, and its states (idle,
+    hover, pressed, open, closed, after each related key, after undo/redo, after switching tools)
+    are screenshotted and looked at. Passing tests alone is not done.
+21. **Dense settings get icons.** A group of more than about four numeric settings (like
+    Photoshop's Character panel) uses small icon labels beside the value, grouped in rows, not a
+    column of word labels. Extends rule 3.
+22. **Nothing moves when something opens.** Opening a fold, a menu or a popover never shifts the
+    controls already on screen.
+23. **Keys never leave visual residue.** Shortcuts don't move focus; focus rings show only for
+    Tab navigation (`:focus-visible`, with pointer-initiated focus cleared).
+24. **Switching tools closes the old tool's state**, and tool-specific UI belongs to its tool.
+    Enter and Esc commit or cancel; they never change the tool.
+25. **One source of truth per value.** Every view of a value (canvas handles, the Layer tab, the
+    floating bar) updates live from the same state; no field shows a stale or uncommitted value.
+26. **Keyboard parity.** Any picker that steps with arrows works like the blend-mode control: an
+    armed outline, and the arrows step it while it is closed.
+27. **Sliders track the pointer from the first pixel.** Pointer capture on press; no dead zone.
+28. **Captions are professional and terse:** "Enter: apply · Esc: cancel", "D: default colours".
+    Never "puts it back", "keeps it", "resets them".
+29. **New objects start from defaults**, not from the last edited one.
+30. **Feel is a feature.** An edit the user makes directly (delete, fill, stroke) shows within a
+    frame; if the engine is slower, show a local preview first.
 
 ## Losses
 
@@ -121,3 +143,13 @@ new kind of comparison is one entry in `CATEGORIES` plus a token in `themes/toke
       crosses a line and no text is wider than its box. Run it with the panel at 320 px.
 - [ ] Its words are in the vocabulary (rule 14), and it looks like a control at any value.
 - [ ] Anything the approved mockup draws for it is drawn: see `dev/ui-mockup-parity.md`.
+
+## Done means
+
+A UI change is done only when every answer is yes. Each report lists the states it screenshotted.
+
+- [ ] Was it driven in the real UI, and was each state (idle, hover, pressed, open, closed, after
+      each related key, after undo/redo, after switching tools) screenshotted and looked at?
+- [ ] After pressing every related key, is there no stray focus ring or moved focus?
+- [ ] Does switching tools close this tool's state, and do Enter and Esc leave the tool as it was?
+- [ ] Does every view of each value it touches update live, with no stale or uncommitted field?
