@@ -2,9 +2,9 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "cppn-studio",
+      "name": "cppn-maker",
       "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "cppn_studio.cli", "app", "--no-window", "--port", "8765", "--idle-exit", "300", "--max-minutes", "120"],
+      "runtimeArgs": ["-m", "cppn_maker.cli", "app", "--no-window", "--port", "8765"],
       "port": 8765
     }
   ]
