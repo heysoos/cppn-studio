@@ -93,10 +93,18 @@ export type Rendered = { toLocal: Affine; region: Region; asset?: string; invert
 // raster, and the old raster only makes sense with the old placement: it is shown as it was
 // rendered until the new one is here. While the image is the same, a raster follows its layer.
 
+// Apply mask and Rasterize do the same to a live layer: its network's picture (no image behind it)
+// becomes pixels on the canvas, placement reset and mask gone; undo turns them back. The old raster
+// is shown as rendered, with the mask it was drawn with, until the new one is here.
+
+/** Whether the raster on show was made from another picture than the layer holds now. */
+export function pictureReplaced(layer: Layer, raster: Rendered): boolean {
+  return raster.asset !== (layer.kind === "image" || layer.kind === "pixels" ? layer.asset : undefined);
+}
+
 /** Document point -> texture coordinate of a layer's cached raster. */
 export function layerLookup(layer: Layer, raster: Rendered): Affine {
-  const replaced = (layer.kind === "image" || layer.kind === "pixels") && raster.asset !== undefined && raster.asset !== layer.asset;
-  return docToUv(raster.toLocal, replaced ? raster.toLocal : localAffine(layer.transform), raster.region);
+  return docToUv(raster.toLocal, pictureReplaced(layer, raster) ? raster.toLocal : localAffine(layer.transform), raster.region);
 }
 
 /** The same for a layer's cached mask raster, with whether to invert what is read from it. */

@@ -3,7 +3,7 @@
 import { layerGroups } from "../targetView";
 import type { Affine, Doc, EffectSpec, Frame, Layer, Region } from "../protocol";
 import { canvasRect, fillsGaps, hidesBelow, keepWhole, showWhole, type Cached, type View } from "../render/scheduler";
-import { invert, layerLookup, localAffine, maskLookup, toMat3 } from "./affine";
+import { invert, layerLookup, localAffine, maskLookup, pictureReplaced, toMat3 } from "./affine";
 import { EffectFailed, EffectRunner, effectKey, planPasses } from "../effects/runner";
 import { shortSide } from "../effects/space";
 import { drawsBlank, type PendingStrokes } from "../render/strokes";
@@ -221,7 +221,10 @@ export class Compositor {
       if (!layer || !layer.visible || layer.opacity <= 0) this.dropEffected(id);
     }
     for (const [id, raster] of this.masks) {
-      if (!live.get(id)?.mask) {
+      const layer = live.get(id);
+      const shown = this.layers.get(id);
+      // a mask frozen into new pixels is still drawn with the old picture until that is replaced
+      if (!layer || (!layer.mask && !(shown && pictureReplaced(layer, shown)))) {
         this.gl.deleteTexture(raster.tex);
         this.masks.delete(id);
       }
@@ -382,7 +385,7 @@ export class Compositor {
     gl.uniform1i(p.loc("uFromEffects"), fx ? 1 : 0);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, backdrop);
-    const mask = layer.mask ? this.masks.get(layer.id) : undefined;
+    const mask = layer.mask || pictureReplaced(layer, raster) ? this.masks.get(layer.id) : undefined;
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, mask ? mask.tex : this.white);
 
@@ -397,7 +400,7 @@ export class Compositor {
     gl.uniform1i(p.loc("uMaskOverlay"), live && this.overlay === layer.id ? 1 : 0);
     gl.uniformMatrix3fv(p.loc("uLayerUv"), false, toMat3(lookup));
     gl.uniform1i(p.loc("uHasMask"), mask ? 1 : 0);
-    if (mask && layer.mask) {
+    if (mask) {
       const look = maskLookup(layer, mask);
       gl.uniformMatrix3fv(p.loc("uMaskUv"), false, toMat3(look.uv));
       gl.uniform1i(p.loc("uMaskInvert"), look.invert ? 1 : 0); // mask rasters arrive un-inverted
