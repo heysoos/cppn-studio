@@ -460,6 +460,7 @@ export function CanvasView() {
       // an undo or redo in the middle of a marquee drag ends the drag: it would build on the selection undone
       if (draft?.tool === "marquee" && state.selection !== previous.selection) {
         draft = null;
+        drag = null; // the rest of the drag does nothing
         invalidate();
       }
       if (state.tool !== previous.tool || state.brush !== previous.brush || state.maskView !== previous.maskView || state.maskOverlay !== previous.maskOverlay || state.selectedId !== previous.selectedId || state.solo !== previous.solo || state.transforming !== previous.transforming || state.eyedropper !== previous.eyedropper) {
