@@ -2,7 +2,7 @@
 // changes how cached rasters are composited.
 import { isText } from "../text/model";
 import { convertLabel, convertText } from "../text/convert";
-import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes } from "react";
 import { chooseImages, onFrame, send } from "../net/socket";
 import { placeMenu } from "../place";
 import type { Command, Layer } from "../protocol";
@@ -14,6 +14,7 @@ import { isSoloing, toggleSolo } from "../solo";
 import { newGestureId, paints, useApp } from "../state/store";
 import { Icon } from "../effects/icons";
 import { hasPixels, layerKind } from "../layers/kinds";
+import { dropIndex, dropSide, type Side } from "../layers/reorder";
 import { TextThumb } from "../text/CharacterBar";
 import { afterTransform, applyMask, chooseTool, rasterize } from "../actions";
 import { liveRun, trainingMark } from "../training";
@@ -37,6 +38,28 @@ export function fxMarkerProps(layer: Pick<Layer, "id" | "effects_on">, sendCmd: 
       e.preventDefault();
       e.stopPropagation(); // not the layer's own menu
       set(true);
+    },
+  };
+}
+
+/** The blend mode's help and reset: right-click resets it to Normal. */
+export function blendProps(layer: Pick<Layer, "id" | "blend">, sendCmd: (cmd: Command) => void): HTMLAttributes<HTMLElement> {
+  return {
+    ...helpAttrs("Blend mode", "How the layer mixes with the layers below it.", "Arrow keys step through the modes · Right-click resets to Normal"),
+    onContextMenu: (e) => {
+      e.preventDefault();
+      if (layer.blend !== "normal") sendCmd({ op: "set_layer", id: layer.id, props: { blend: "normal" } });
+    },
+  };
+}
+
+/** The opacity's help and reset: right-click resets it to 100%. */
+export function opacityProps(layer: Pick<Layer, "id" | "opacity">, sendCmd: (cmd: Command) => void): HTMLAttributes<HTMLElement> {
+  return {
+    ...helpAttrs("Opacity", "How much of the layer shows.", "Drag · Right-click resets to 100%"),
+    onContextMenu: (e) => {
+      e.preventDefault();
+      if (layer.opacity !== 1) sendCmd({ op: "set_layer", id: layer.id, props: { opacity: 1 } });
     },
   };
 }
@@ -81,6 +104,9 @@ type SweepKind = "visible" | "solo" | "target";
 let sweep: { kind: SweepKind; value: boolean; gesture: string } | null = null;
 if (typeof window !== "undefined") window.addEventListener("pointerup", () => (sweep = null));
 
+/** The layer whose row is being dragged to reorder (drag events do not say until the drop). */
+let dragging: string | null = null;
+
 const SWEEP_KEYS = "Click switches · Press and drag across rows to set several";
 
 /** `title` is the short name on the button; `help` is what the help bar adds. */
@@ -115,18 +141,26 @@ function SweepButton({ kind, on, apply, title, help, keys = SWEEP_KEYS, classNam
 const KIND_LABEL = { cppn: "CPPN", pixels: "Pixel", image: "Image", text: "Text" } as const;
 
 /** The right-click menu of a layer row. */
-function RowMenu({ layer, index, at, onClose }: { layer: Layer; index: number; at: { x: number; y: number }; onClose: () => void }) {
+export function RowMenu({ layer, index, at, onClose }: { layer: Layer; index: number; at: { x: number; y: number }; onClose: () => void }) {
   const sendCmd = useApp((s) => s.sendCmd);
   const setBrush = useApp((s) => s.setBrush);
   const maskView = useApp((s) => s.maskView);
   const setMaskView = useApp((s) => s.setMaskView);
   useEffect(() => {
     const close = () => onClose();
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopImmediatePropagation(); // only the menu closes: solos and the tool stay as they are
+      onClose();
+    };
     window.addEventListener("pointerdown", close);
     window.addEventListener("blur", close);
+    window.addEventListener("keydown", key, true);
     return () => {
       window.removeEventListener("pointerdown", close);
       window.removeEventListener("blur", close);
+      window.removeEventListener("keydown", key, true);
     };
   }, [onClose]);
   const item = (label: string, action: () => void, disabled = false) => (
@@ -166,10 +200,11 @@ function RowMenu({ layer, index, at, onClose }: { layer: Layer; index: number; a
       {layer.mask && item(maskView === layer.id ? "Hide mask" : "Show mask", () => setMaskView(maskView === layer.id ? null : layer.id))}
       {layer.mask && item("Apply mask", () => applyMask(layer.id))}
       {layer.mask && item("Delete mask", () => sendCmd({ op: "set_mask", id: layer.id, mask: null }))}
-      {item("Delete layer", () => sendCmd({ op: "remove_layer", id: layer.id }))}
       {item(layer.clip ? "Release" : "Clip", () => sendCmd({ op: "set_layer", id: layer.id, props: { clip: !layer.clip } }), index === 0 && !layer.clip)}
       {!hasPixels(layer) && item("Rasterize", () => rasterize(layer.id))}
       {isText(layer) && item(convertLabel(layer), () => convertText(layer))}
+      <li role="separator" className="menu-sep" />
+      {item("Delete layer", () => sendCmd({ op: "remove_layer", id: layer.id }))}
     </ul>
   );
 }
@@ -195,7 +230,7 @@ function Row({ layer, index }: { layer: Layer; index: number }) {
   const maskKey = useApp((s) => s.maskKeys[layer.id]);
   const setMaskView = useApp((s) => s.setMaskView);
   const [renaming, setRenaming] = useState(false);
-  const [dropTarget, setDropTarget] = useState(false);
+  const [dropTarget, setDropTarget] = useState<Side | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const setProp = (prop: "visible" | "target") => (value: boolean, gesture: string) => sendCmd({ op: "set_layer", id: layer.id, props: { [prop]: value } }, gesture);
   // what the layer is, shown as a coloured tag and stripe; a training target (any kind) gets a red row and a Target tag beside it
@@ -224,7 +259,7 @@ function Row({ layer, index }: { layer: Layer; index: number }) {
         if (!selected) afterTransform(() => select(layer.id));
         setMenu({ x: e.clientX, y: e.clientY });
       }}
-      data-drop={dropTarget || undefined}
+      data-drop={dropTarget ?? undefined}
       draggable={!renaming}
       onPointerDown={(e) => {
         // Shift-click selects a run of layers, Ctrl-click adds or removes one; what is then changed applies to all of them
@@ -237,17 +272,29 @@ function Row({ layer, index }: { layer: Layer; index: number }) {
         if (sweep) return e.preventDefault(); // sweeping the eye or target column, not moving the layer
         e.dataTransfer.setData("text/layer", layer.id);
         e.dataTransfer.effectAllowed = "move";
+        dragging = layer.id;
       }}
+      onDragEnd={() => (dragging = null)}
       onDragOver={(e) => {
+        // a line above or below the row shows where the layer lands; files dropped here go to the window
+        if (!dragging || !e.dataTransfer.types.includes("text/layer")) return;
         e.preventDefault();
-        setDropTarget(true);
+        const box = e.currentTarget.getBoundingClientRect();
+        const side = dropSide(e.clientY, box.top, box.height);
+        const from = useApp.getState().doc?.layers.findIndex((l) => l.id === dragging) ?? -1;
+        setDropTarget(from >= 0 && dropIndex(from, index, side) !== null ? side : null);
       }}
-      onDragLeave={() => setDropTarget(false)}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropTarget(null);
+      }}
       onDrop={(e) => {
-        e.preventDefault();
-        setDropTarget(false);
         const id = e.dataTransfer.getData("text/layer");
-        if (id && id !== layer.id) sendCmd({ op: "move_layer", id, index });
+        if (!id) return;
+        e.preventDefault();
+        setDropTarget(null);
+        const from = useApp.getState().doc?.layers.findIndex((l) => l.id === id) ?? -1;
+        const to = from >= 0 ? dropIndex(from, index, dropSide(e.clientY, e.currentTarget.getBoundingClientRect().top, e.currentTarget.getBoundingClientRect().height)) : null;
+        if (to !== null) sendCmd({ op: "move_layer", id, index: to });
       }}
     >
       <SweepButton kind="visible" on={layer.visible} apply={setProp("visible")} title={layer.visible ? "Hide" : "Show"} help="Shows or hides the layer.">
@@ -439,8 +486,10 @@ export function LayersPanel() {
 
       {selected && (
         <div className="blend-bar">
-          <Select value={selected.blend} options={blendModes.length ? blendModes : [selected.blend]} onChange={(blend) => sendCmd({ op: "set_layer", id: selected.id, props: { blend } })} />
-          <label className="opacity">
+          <span className="blend-mode" {...blendProps(selected, sendCmd)}>
+            <Select value={selected.blend} options={blendModes.length ? blendModes : [selected.blend]} onChange={(blend) => sendCmd({ op: "set_layer", id: selected.id, props: { blend } })} />
+          </span>
+          <label className="opacity" {...opacityProps(selected, sendCmd)}>
             <input
               type="range"
               min={0}
@@ -450,6 +499,9 @@ export function LayersPanel() {
               aria-label="Opacity"
               onPointerDown={() => {
                 gesture.current = newGestureId();
+              }}
+              onKeyDown={() => {
+                gesture.current = newGestureId(); // each arrow key is its own step, not part of the last drag
               }}
               onChange={(e) => sendCmd({ op: "set_layer", id: selected.id, props: { opacity: Number(e.target.value) } }, gesture.current)}
             />

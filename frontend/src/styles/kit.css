@@ -68,6 +68,11 @@ kbd.key {
   white-space: nowrap;
 }
 
+/* before punctuation the cap sits against it: "`M`." reads as one word, not "M ." */
+kbd.key[data-tight] {
+  margin-right: 0;
+}
+
 /* Anything linked to what is under the mouse. */
 .meter-row[data-lit],
 .kit-card[data-lit],

@@ -11,7 +11,7 @@ export function KeyText({ text }: { text: string }) {
     <>
       {parts.map((part, i) =>
         i % 2 ? (
-          <kbd key={i} className="key">
+          <kbd key={i} className="key" data-tight={/^[.,;:!?)]/.test(parts[i + 1] ?? "") ? "" : undefined}>
             {part}
           </kbd>
         ) : (

@@ -172,6 +172,12 @@ select {
   cursor: default;
 }
 
+.menu-list .menu-sep {
+  height: 1px;
+  margin: var(--s-1) 0;
+  background: var(--c-line);
+}
+
 .menu-list button:hover {
   background: var(--c-accent-soft);
 }
@@ -643,6 +649,13 @@ input[type="range"]::-moz-range-thumb {
   color: var(--c-accent);
 }
 
+/* a switch that is on stays on under the pointer, a shade stronger */
+.icon-button[data-active]:hover:not(:disabled) {
+  background: var(--c-accent-soft);
+  color: var(--c-accent);
+  filter: brightness(1.15);
+}
+
 .swatch {
   width: 28px;
   height: 22px;
@@ -725,6 +738,11 @@ input[type="range"]::-moz-range-thumb {
   align-items: center;
   padding: 0 var(--s-3) var(--s-2);
   flex: none;
+}
+
+.blend-mode {
+  display: grid;
+  min-width: 0;
 }
 
 .opacity {
@@ -983,8 +1001,12 @@ input[type="range"]::-moz-range-thumb {
   gap: var(--s-2);
 }
 
-.layer-row[data-drop] {
+.layer-row[data-drop="above"] {
   box-shadow: inset 0 2px 0 var(--c-accent);
+}
+
+.layer-row[data-drop="below"] {
+  box-shadow: inset 0 -2px 0 var(--c-accent);
 }
 
 .layer-thumb {
@@ -1395,6 +1417,10 @@ input[type="range"]::-moz-range-thumb {
   border-radius: var(--r-1);
   box-shadow: var(--shadow-pop);
   user-select: text;
+}
+
+.toast[data-kind="info"] {
+  cursor: pointer;
 }
 
 .toast[data-kind="error"] {

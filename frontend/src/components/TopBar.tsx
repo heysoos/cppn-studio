@@ -1,9 +1,10 @@
 // Project name, File and View menus (the theme is under View), undo/redo and export.
 import { useEffect, useRef, useState } from "react";
+import { helpAttrs } from "../kit/help";
 import { afterTransform, newProject, openExport, openProject, openRecent, redo, saveProject, saveProjectAs, undo, useUi } from "../actions";
 import { useApp } from "../state/store";
 import { applyTheme, THEMES } from "../themes";
-import { Button, IconButton } from "./controls";
+import { IconButton } from "./controls";
 import { RedoIcon, UndoIcon } from "./icons";
 
 /** A menu item; one with `items` opens a submenu beside it, and `pic` is a picture shown before the label. */
@@ -47,7 +48,7 @@ function Entries({ items, close }: { items: Item[]; close: () => void }) {
   );
 }
 
-function Menu({ label, items }: { label: string; items: Item[] }) {
+function Menu({ label, items, help }: { label: string; items: Item[]; help: string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -64,7 +65,7 @@ function Menu({ label, items }: { label: string; items: Item[] }) {
   }, [open]);
   return (
     <div className="menu" ref={ref}>
-      <button type="button" className="menu-button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <button type="button" className="menu-button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} {...helpAttrs(label, help, "Click opens · `Esc` closes")}>
         {label}
       </button>
       {open && (
@@ -100,6 +101,7 @@ export function TopBar() {
       <span className="brand">CPPN Studio</span>
       <Menu
         label="File"
+        help="New, open, save and export the project; canvas size."
         items={[
           { label: "New…", keys: "Ctrl+N", run: () => void newProject() },
           { label: "Open…", keys: "Ctrl+O", run: () => void openProject() },
@@ -116,6 +118,7 @@ export function TopBar() {
       />
       <Menu
         label="View"
+        help="Fit the canvas to the window; the colour theme."
         items={[
           { label: "Fit to window", keys: "Ctrl+0", run: requestFit },
           ...THEMES.map((t) => ({
@@ -140,9 +143,9 @@ export function TopBar() {
         {project.name}
         {project.dirty && <span className="dirty" title="Unsaved changes" aria-label="Unsaved changes" />}
       </span>
-      <Button kind="primary" onClick={openExport}>
+      <button type="button" className="button button-primary" onClick={openExport} {...helpAttrs("Export", "Renders the picture at full size to a file.", "`Ctrl+E`")}>
         Export
-      </Button>
+      </button>
     </header>
   );
 }

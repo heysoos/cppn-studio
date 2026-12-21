@@ -5,7 +5,8 @@ import { onCopy, onPaste } from "../input/clipboard";
 import { dropPointerFocus } from "../input/focus";
 import { onShortcut } from "../input/shortcuts";
 import { uploadAsset } from "../net/socket";
-import { newGestureId, selectedLayer, useApp, type EngineStatus } from "../state/store";
+import { newGestureId, selectedLayer, useApp, type EngineStatus, type PanelTab } from "../state/store";
+import type { Layer } from "../protocol";
 import { CanvasView } from "./CanvasView";
 import { CompactMeters, IconButton } from "./controls";
 import { CanvasSizeDialog, ConfirmDialog, ExportDialog, NewDocDialog, RecoveryDialog } from "./Dialogs";
@@ -19,10 +20,10 @@ import { CharacterBar } from "../text/CharacterBar";
 import { LayersPanel } from "./LayersPanel";
 import { helpAttrs } from "../kit/help";
 import { HelpBar, HoverScope } from "../kit/HoverScope";
-import { KeyText } from "../kit/keyText";
 import { LayerTab } from "./LayerTab";
 import { NetworkTab } from "./NetworkTab";
 import { TopBar } from "./TopBar";
+import { Toast } from "./Toast";
 import { TrainTab } from "./TrainTab";
 import { WeightsDrawer } from "./WeightsDrawer";
 import { AllEffectsHost } from "../effects/AllEffects";
@@ -104,6 +105,37 @@ function Splitter({ kind }: { kind: "width" | "layers" }) {
   );
 }
 
+/** The tabs over the layer's settings, each with its help. */
+export function PanelTabs({ layer, shown, training, setTab }: { layer: Layer; shown: string; training: boolean; setTab: (tab: PanelTab) => void }) {
+  const effects = layer.effects.length;
+  return (
+    <div className="tabs" role="tablist">
+      {layer.kind === "cppn" && (
+        <button type="button" role="tab" aria-selected={shown === "network"} {...helpAttrs("Network", "The layer's network: its inputs, layers, output and weights.")} onClick={() => setTab("network")}>
+          <Icon name="network" />
+          Network
+        </button>
+      )}
+      {layer.kind === "cppn" && (
+        <button type="button" role="tab" aria-selected={shown === "train"} {...helpAttrs("Train", "Trains the network towards target layers.")} onClick={() => setTab("train")}>
+          <Icon name="train" />
+          Train
+          {training && <span className="dirty" title="Training" />}
+        </button>
+      )}
+      <button type="button" role="tab" aria-selected={shown === "layer"} {...helpAttrs("Layer", "Name, mask, position and type of the layer.")} onClick={() => setTab("layer")}>
+        <Icon name="layer" />
+        Layer
+      </button>
+      <button type="button" role="tab" aria-selected={shown === "effects"} {...helpAttrs("Effects", "Effects applied to the layer, in order.")} aria-label={tabLabel(layer)} onClick={() => setTab("effects")}>
+        <Icon name="fx" />
+        Effects
+        {effects > 0 && <span className="tab-count">{effects}</span>}
+      </button>
+    </div>
+  );
+}
+
 function Properties() {
   const layer = useApp(selectedLayer);
   const tab = useApp((s) => s.panelTab);
@@ -113,33 +145,9 @@ function Properties() {
   if (!layer) return <p className="empty">Select a layer to change it.</p>;
   // Network and Train are for CPPN layers only; every layer has Layer and Effects
   const shown = layer.kind === "cppn" || tab === "effects" ? tab : "layer";
-  const effects = layer.effects.length;
   return (
     <div className="properties">
-      <div className="tabs" role="tablist">
-        {layer.kind === "cppn" && (
-          <button type="button" role="tab" aria-selected={shown === "network"} onClick={() => setTab("network")}>
-            <Icon name="network" />
-            Network
-          </button>
-        )}
-        {layer.kind === "cppn" && (
-          <button type="button" role="tab" aria-selected={shown === "train"} onClick={() => setTab("train")}>
-            <Icon name="train" />
-            Train
-            {training && <span className="dirty" title="Training" />}
-          </button>
-        )}
-        <button type="button" role="tab" aria-selected={shown === "layer"} onClick={() => setTab("layer")}>
-          <Icon name="layer" />
-          Layer
-        </button>
-        <button type="button" role="tab" aria-selected={shown === "effects"} aria-label={tabLabel(layer)} onClick={() => setTab("effects")}>
-          <Icon name="fx" />
-          Effects
-          {effects > 0 && <span className="tab-count">{effects}</span>}
-        </button>
-      </div>
+      <PanelTabs layer={layer} shown={shown} training={training} setTab={setTab} />
       {count > 1 && (
         <p className="multi-note" {...helpAttrs("Several layers", "Names, typed positions and latents stay per layer.", "`Shift`-click adds a run of layers · `Ctrl`-click adds or removes one")}>
           {count} layers selected · showing {layer.name} · edits apply to all
@@ -212,27 +220,6 @@ function StatusBar() {
         </>
       )}
     </footer>
-  );
-}
-
-function Toast() {
-  const message = useApp((s) => s.message);
-  const clear = useApp((s) => s.clearMessage);
-  useEffect(() => {
-    if (!message || message.kind === "error") return;
-    const timer = window.setTimeout(clear, 5000);
-    return () => window.clearTimeout(timer);
-  }, [message, clear]);
-  if (!message) return null;
-  return (
-    <div className="toast" data-kind={message.kind} role={message.kind === "error" ? "alert" : "status"}>
-      <span>
-        <KeyText text={message.text} />
-      </span>
-      <button type="button" onClick={clear}>
-        Dismiss
-      </button>
-    </div>
   );
 }
 

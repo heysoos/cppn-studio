@@ -151,7 +151,7 @@ describe("the question", () => {
     const order = ["Don&#x27;t Apply", ">Cancel<", ">Apply<"].map((s) => html.indexOf(s));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((x, y) => x - y)).toEqual(order);
-    expect(html).toContain('<kbd class="key">Enter</kbd>: apply · <kbd class="key">Esc</kbd>: cancel');
+    expect(html).toContain('<kbd class="key" data-tight="">Enter</kbd>: apply · <kbd class="key" data-tight="">Esc</kbd>: cancel');
   });
 
   it("Enter is the default button (Apply, Reroll), Esc cancels", () => {

@@ -84,7 +84,15 @@ _LAYER_LABELS = {
 
 
 # On/off properties: the undo step says which way it went, as Photoshop's history does.
-_ON_OFF_LABELS = {"target": ("Make target", "Remove target"), "visible": ("Show layer", "Hide layer")}
+_ON_OFF_LABELS = {
+    "target": ("Make target", "Remove target"),
+    "visible": ("Show layer", "Hide layer"),
+    "clip": ("Clip to the layer below", "Release clip"),
+    "effects_on": ("Effects on", "Effects off"),
+}
+
+# A sweep down the eye or target column is one step over several layers: its label says so.
+_PLURAL_LABELS = {"Show layer": "Show layers", "Hide layer": "Hide layers", "Make target": "Make targets", "Remove target": "Remove targets"}
 
 
 def _layer_label(props: dict) -> str:
@@ -178,6 +186,8 @@ class _Entry:
     # layer id -> its restore points (NetRegistry.marks) on each side of the step
     before_marks: dict = field(default_factory=dict)
     after_marks: dict = field(default_factory=dict)
+    # the layers a gesture's commands named, so a sweep over several gets a plural label
+    layer_ids: set = field(default_factory=set)
 
 
 def _b64(t: torch.Tensor) -> str:
@@ -344,6 +354,7 @@ class Session(TextOps):
         self.trainer: Trainer | None = None
         self.watch_grads = False  # whether runs record their gradients for the weights view (see Trainer.watch_grads)
         self._applying_gesture: str | None = None  # the gesture of the command being applied
+        self._applying_layer: str | None = None  # and the layer it names, if one
         self._segment: dict | None = None  # weights and step count when the current run segment began
         # layer id -> what was changed while it trained: [{step, kind, key, label, from?, to?, text, gesture}]
         self.train_events: dict[str, list[dict]] = {}
@@ -438,6 +449,7 @@ class Session(TextOps):
         self._originals, self._trainings, self._edits = {}, {}, {}
         self._copied_marks, self._preset_ids = {}, set()
         self._applying_gesture = gesture
+        self._applying_layer = cmd.get("id") if isinstance(cmd.get("id"), str) else None
         try:
             label, created, copy_from = handler(new_doc, cmd)
             _fit_rates(new_doc, outs)
@@ -455,6 +467,7 @@ class Session(TextOps):
         if not touches_weights and doc_to_json(new_doc) == before:
             return created  # nothing changed (e.g. a palette put back as it was): no undo step to land on
         self._commit(new_doc, before, label, gesture, copy_from)
+        self._applying_layer = None
         self._log_changes(before, gesture)
         for layer in self.doc.layers:  # a copy keeps the original of the layer it was made from
             if layer.id in self._originals:
@@ -579,6 +592,10 @@ class Session(TextOps):
         last = self._undo[-1] if self._undo else None
         if gesture is not None and last is not None and last.gesture == gesture:
             last.after = doc_to_json(new_doc)
+            if self._applying_layer is not None:
+                last.layer_ids.add(self._applying_layer)
+                if len(last.layer_ids) > 1 and label == last.label and label in _PLURAL_LABELS:
+                    last.label = _PLURAL_LABELS[label]
             last.after_weights.update(after_weights)
             for i, state in before_weights.items():
                 last.before_weights.setdefault(i, state)
@@ -591,7 +608,7 @@ class Session(TextOps):
             if json.loads(last.after) == json.loads(last.before) and not last.before_weights and not last.before_training:
                 self._undo.pop()  # the gesture ended where it began (a cancelled transform): nothing to undo
         else:
-            self._undo.append(_Entry(label, before, doc_to_json(new_doc), before_weights, after_weights, gesture, before_training, dict.fromkeys(before_training), before_marks, after_marks))
+            self._undo.append(_Entry(label, before, doc_to_json(new_doc), before_weights, after_weights, gesture, before_training, dict.fromkeys(before_training), before_marks, after_marks, {self._applying_layer} - {None}))
             del self._undo[:-UNDO_DEPTH]
         self._redo.clear()
         self.dirty = True
