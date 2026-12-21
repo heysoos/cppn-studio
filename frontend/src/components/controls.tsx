@@ -392,9 +392,10 @@ export function Button({ children, onClick, kind = "plain", disabled, title, hel
   );
 }
 
-export function IconButton({ children, onClick, title, active, disabled, help }: { children: ReactNode; onClick: () => void; title: string; active?: boolean; disabled?: boolean; help?: string }) {
+/** `title` names the button (bold in the help bar); `keys` is its keys line, keys written `Ctrl+D`. */
+export function IconButton({ children, onClick, title, active, disabled, help, keys }: { children: ReactNode; onClick: () => void; title: string; active?: boolean; disabled?: boolean; help?: string; keys?: string }) {
   return (
-    <button type="button" className="icon-button" data-active={active || undefined} onClick={onClick} aria-label={title} disabled={disabled} {...helpAttrs(undefined, help ?? title)}>
+    <button type="button" className="icon-button" data-active={active || undefined} onClick={onClick} aria-label={title} disabled={disabled} {...(keys ? helpAttrs(title, help ?? "", keys) : helpAttrs(undefined, help ?? title))}>
       {children}
     </button>
   );

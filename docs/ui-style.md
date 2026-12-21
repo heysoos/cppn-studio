@@ -26,13 +26,13 @@ in `frontend/src/kit/`; the gallery shows them all (open the app with `?kit`, e.
    result next to its sliders, updated as they move. A slider alone is not enough.
 4. **Help in the help bar, not in tooltips.** Every control takes `help`; the help bar under the
    canvas shows it while the mouse is over it, after the label in bold. Write it as a short plain
-   sentence that does not repeat the label. Say what the extremes do. Outside the settings panel,
-   a `HoverScope` (the Layers panel, the top bar, the tools, dialogs) the same text shows as a tooltip, by
-   itself (`installTooltips` in `kit/help.ts`): nothing is ever left without hover text.
+   sentence that does not repeat the label. Say what the extremes do. Outside a `HoverScope` (the
+   Layers panel, the top bar, the tools, dialogs) help and plain titles go to the same help bar
+   (`installHelp` in `kit/help.ts`): no browser tooltips, and nothing is left without help.
    - **Two lines at most: 120 characters.** Say what the control is for, not how it works
      inside; no citations. `helpText.test.ts` fails on longer help.
    - **Gestures go on the keys line, never in the help.** The help bar's third line says how to
-     use what is pointed at ("Drag, Shift for fine · right-click resets · Alt-click locks"). Kit
+     use what is pointed at ("Drag, `Shift` for fine · Right-click resets · `Alt`-click locks"). Kit
      controls write it themselves from what they can do (`dragKeys`, `clickKeys` in
      `kit/help.ts`); a custom control passes it as `helpAttrs(name, help, keys)`.
    - **⟲ means "starts the network again".** A setting with `rebuilds: true` (or a control with
@@ -108,8 +108,17 @@ in `frontend/src/kit/`; the gallery shows them all (open the app with `?kit`, e.
     Full-width meters keep the knob under the pointer. In compact bars (brush bar, Character
     bar) a drag is scrubby, as on Photoshop's labels: a step per pixel tuned to the setting, Shift
     for fine.
-28. **Captions are professional and terse:** "Enter: apply · Esc: cancel", "D: default colours".
+28. **Captions are professional and terse:** "`Enter`: apply · `Esc`: cancel", "`D`: default colours".
     Never "puts it back", "keeps it", "resets them".
+    - **Keys are key caps.** A keyboard key in any help, keys line, caption, toast or dialog text
+      is written as `code`, as in Markdown: "`Ctrl+T` transforms", "`Alt`-click locks". `KeyText`
+      (`kit/keyText.tsx`) draws it as a key cap; aria-labels get it plain. Never write a key as
+      "(B)": a button's key goes on its keys line (`IconButton keys="`Ctrl+D`"`). Mouse gestures
+      (click, drag, right-click) are words, not caps.
+    - **Sentence case.** The bold name, the help, and each part of a keys line (between " · ")
+      start with a capital: "Drag moves · Right-click resets". Labels and names are sentence case
+      too ("Fit to window", not "Fit To Window"); proper names and acronyms keep theirs (CPPN, RGB).
+    `helpText.test.ts` holds every help string to both.
 29. **New objects start from defaults**, not from the last edited one.
 30. **Feel is a feature.** An edit the user makes directly (delete, fill, stroke) shows within a
     frame; if the engine is slower, show a local preview first.

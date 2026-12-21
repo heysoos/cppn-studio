@@ -217,10 +217,6 @@
   font-size: 11px;
   color: var(--c-ink-faint);
 }
-.pw-keys b {
-  color: var(--c-ink-dim);
-  font-weight: 600;
-}
 
 .pal-presets {
   display: grid;

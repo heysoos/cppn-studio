@@ -55,7 +55,7 @@ export function EquationWindow({ inputs, side, onClose }: { inputs: ReactNode; s
         <div className="pw-head eqw-head" {...win.handle}>
           Inputs
           <span className="eqw-what">equations · functions · Fourier · latent</span>
-          <button type="button" className="pw-x" aria-label="Close" onClick={onClose} {...helpAttrs("Close", "Closes the editor. Edits stay.", "Esc closes")}>
+          <button type="button" className="pw-x" aria-label="Close" onClick={onClose} {...helpAttrs("Close", "Closes the editor. Edits stay.", "`Esc` closes")}>
             ×
           </button>
         </div>

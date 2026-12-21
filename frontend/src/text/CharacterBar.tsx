@@ -35,7 +35,7 @@ export function CharacterBar() {
 /** The Type section of the Layer tab, for a text layer. */
 export function TextSettings({ layer }: { layer: TextLayer }) {
   return (
-    <Section title="Type" help="The text's font and settings. Type on the canvas with the Type tool (T), or double-click the text." actions={<ResetCharButton onReset={() => resetText(layer.id)} />}>
+    <Section title="Type" help="The text's font and settings. Type on the canvas with the Type tool, `T`, or double-click the text." actions={<ResetCharButton onReset={() => resetText(layer.id)} />}>
       <CharControls values={charValues(layer)} onChange={(props, gesture) => setText(layer.id, props, gesture)} onTry={(p) => tryText(layer.id, p)} />
       <div className="row">
         <button type="button" className="button" onClick={() => convertText(layer)} {...helpAttrs(convertLabel(layer), convertHelp(layer), "Also on the layer's right-click menu")}>

@@ -5,7 +5,7 @@
 import { useUi } from "../actions";
 import { colourOnMask } from "../input/shortcuts";
 import { helpAttrs } from "../kit/help";
-import { colourKey, DEFAULT_BRUSH, DEFAULT_COLOURS_KEY, swatchColours } from "../state/brush";
+import { colourKey, DEFAULT_BRUSH, DEFAULT_COLOURS_KEY, SWAP_COLOURS_KEY, swatchColours } from "../state/brush";
 import { useApp } from "../state/store";
 
 export function ColourSwatches() {
@@ -17,7 +17,7 @@ export function ColourSwatches() {
   const reset = () => setBrush(colourKey(brush, "d", onMask)!);
   const swatch = (which: "colour" | "background", value: string, name: string, help: string) =>
     onMask ? (
-      <button type="button" className={`colour-swatch tool-${which}`} style={{ background: value }} aria-label={name} onClick={swap} {...helpAttrs(name, "On a mask the colours are Reveal (white) and Hide (black).", "Click swaps · X swaps · D reveals")} />
+      <button type="button" className={`colour-swatch tool-${which}`} style={{ background: value }} aria-label={name} onClick={swap} {...helpAttrs(name, "On a mask the colours are Reveal (white) and Hide (black).", "Click swaps · `X` swaps · `D` reveals")} />
     ) : (
       <button
         type="button"
@@ -25,7 +25,7 @@ export function ColourSwatches() {
         style={{ background: value }}
         aria-label={name}
         onClick={() => useUi.getState().open(which === "colour" ? "paint-fg" : "paint-bg")}
-        {...helpAttrs(name, help, `Click opens the colour window · right-click resets · X: swap colours · ${DEFAULT_COLOURS_KEY}`)}
+        {...helpAttrs(name, help, `Click opens the colour window · Right-click resets · ${SWAP_COLOURS_KEY} · ${DEFAULT_COLOURS_KEY}`)}
         onContextMenu={(e) => {
           e.preventDefault();
           setBrush({ [which]: DEFAULT_BRUSH[which] });
@@ -34,12 +34,12 @@ export function ColourSwatches() {
     );
   return (
     <div className="tool-colours">
-      {swatch("background", back, "Background colour", "The second colour: where a gradient ends, and what X swaps in.")}
+      {swatch("background", back, "Background colour", "The second colour: where a gradient ends, and what `X` swaps in.")}
       {swatch("colour", front, "Foreground colour", "The colour the brush, fill, gradient start and new text use.")}
-      <button type="button" className="tool-swap" aria-label="Swap colours" onClick={swap} {...helpAttrs("Swap colours", "Swaps the two colours.", "X")}>
+      <button type="button" className="tool-swap" aria-label="Swap colours" onClick={swap} {...helpAttrs("Swap colours", "Swaps the two colours.", "`X`")}>
         ⇄
       </button>
-      <button type="button" className="tool-reset" aria-label="Default colours" onClick={reset} {...helpAttrs("Default colours", "White over black; on a mask, Reveal.", "D")}>
+      <button type="button" className="tool-reset" aria-label="Default colours" onClick={reset} {...helpAttrs("Default colours", "White over black; on a mask, Reveal.", "`D`")}>
         <i />
         <i />
       </button>

@@ -22,6 +22,6 @@ describe("the colour window", () => {
     expect(html).not.toContain('aria-label="Saturation"');
   });
   it("says Enter: apply · Esc: cancel", () => {
-    expect(html).toContain("<b>Enter</b>: apply · <b>Esc</b>: cancel");
+    expect(html).toContain('<kbd class="key">Enter</kbd>: apply · <kbd class="key">Esc</kbd>: cancel');
   });
 });

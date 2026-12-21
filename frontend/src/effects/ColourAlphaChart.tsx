@@ -44,7 +44,7 @@ export function ColourAlphaChart({ colour, range, falloff, defaults, onChange }:
     <div
       ref={ref}
       className="fx-c2a"
-      {...helpAttrs("Colour to alpha", "Colours by distance from the removed one, as transparent as the effect leaves them; the line is their opacity.", "Drag a mark: range or falloff · right-click resets")}
+      {...helpAttrs("Colour to alpha", "Colours by distance from the removed one, as transparent as the effect leaves them; the line is their opacity.", "Drag a mark: range or falloff · Right-click resets")}
       onPointerDown={(e) => {
         const v = at(e);
         // the nearer mark; at the same place, the falloff end when right of it

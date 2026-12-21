@@ -27,7 +27,7 @@ export function Bars({ values, min, max, base = Math.max(min, Math.min(max, 0)),
   const span = max - min;
   const y = (v: number) => height - ((v - min) / span) * height;
   return (
-    <div className="kit-bars" data-link={link} style={{ "--n": values.length } as React.CSSProperties} {...helpAttrs(label, help, `Drag a bar up or down, Shift for fine${resetTo !== undefined ? " · right-click resets" : ""}`)}>
+    <div className="kit-bars" data-link={link} style={{ "--n": values.length } as React.CSSProperties} {...helpAttrs(label, help, `Drag a bar up or down, \`Shift\` for fine${resetTo !== undefined ? " · Right-click resets" : ""}`)}>
       {values.map((v0, i) => {
         const v = local?.i === i ? local.v : v0;
         const top = Math.min(y(v), y(base));

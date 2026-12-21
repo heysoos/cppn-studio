@@ -50,7 +50,7 @@ export function ShapeRows({ layer, onWidths, onActivations }: { layer: CPPNLayer
               data-link={`act:${i}`}
               data-link-also={`layer:${i}`}
               data-changed={act(i) !== defaultAct(i) || undefined}
-              {...helpAttrs("Activation", `Layer ${i + 1}'s activation: ${activationHelp(act(i))}. The weights stay.`, "Click for the next one · right-click resets")}
+              {...helpAttrs("Activation", `Layer ${i + 1}'s activation: ${activationHelp(act(i))}. The weights stay.`, "Click for the next one · Right-click resets")}
               onClick={() => setAct(i, nextAct(act(i)))}
               onContextMenu={(e) => {
                 e.preventDefault();

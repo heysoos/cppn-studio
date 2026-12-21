@@ -50,6 +50,24 @@
   font-weight: var(--fw-strong);
 }
 
+/* A key in help text, written `Ctrl+T`: a small key cap, as code is in Markdown (KeyText). It
+   keeps to the line's height, so the help bar never grows. */
+kbd.key {
+  display: inline-block;
+  padding: 0 4px;
+  margin: 0 1px;
+  border: 1px solid var(--c-line);
+  border-bottom-width: 2px;
+  border-radius: var(--r-1);
+  background: var(--c-bench);
+  color: var(--c-ink-dim);
+  font: inherit;
+  font-size: 0.9em;
+  line-height: 1.25;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+
 /* Anything linked to what is under the mouse. */
 .meter-row[data-lit],
 .kit-card[data-lit],

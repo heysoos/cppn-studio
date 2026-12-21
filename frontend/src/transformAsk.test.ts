@@ -147,11 +147,11 @@ describe("other ways out of a transform ask too", () => {
 
 describe("the question", () => {
   it("is the confirm dialog with three buttons: Don't Apply, Cancel, Apply; a terse caption", () => {
-    const html = renderToStaticMarkup(createElement(ConfirmBox, { confirm: { title: "Apply the transformation?", text: "Enter: apply · Esc: cancel", ok: "Apply", other: "Don't Apply", resolve: () => {} } }));
+    const html = renderToStaticMarkup(createElement(ConfirmBox, { confirm: { title: "Apply the transformation?", text: "`Enter`: apply · `Esc`: cancel", ok: "Apply", other: "Don't Apply", resolve: () => {} } }));
     const order = ["Don&#x27;t Apply", ">Cancel<", ">Apply<"].map((s) => html.indexOf(s));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((x, y) => x - y)).toEqual(order);
-    expect(html).toContain("Enter: apply · Esc: cancel");
+    expect(html).toContain('<kbd class="key">Enter</kbd>: apply · <kbd class="key">Esc</kbd>: cancel');
   });
 
   it("Enter is the default button (Apply, Reroll), Esc cancels", () => {

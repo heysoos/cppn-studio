@@ -118,7 +118,7 @@ export function NetDiagram({ layer, width, onCycleAct, onWidths, onOutput, onPic
           e.preventDefault();
           if (net.output !== NETWORK.output.default) onOutput(NETWORK.output.default);
         }}
-        {...helpAttrs("Output", `${OUT_NAME[net.output]}: what the last layer's values become.`, "Click for the next kind · right-click: RGB · ⟲ starts the network again")}
+        {...helpAttrs("Output", `${OUT_NAME[net.output]}: what the last layer's values become.`, "Click for the next kind · Right-click goes back to RGB · ⟲ starts the network again")}
       >
         {chans ? (
           chans.map(([l, c], k) => (
@@ -193,7 +193,7 @@ export function NetDiagram({ layer, width, onCycleAct, onWidths, onOutput, onPic
               e.preventDefault();
               setUnits(b.index, NETWORK.width.default);
             }}
-            {...helpAttrs(`Layer ${b.index + 1}`, `${b.units} units: taller means more.`, `Drag up or down (40 px doubles), Shift for fine · right-click: ${NETWORK.width.default}`)}
+            {...helpAttrs(`Layer ${b.index + 1}`, `${b.units} units: taller means more.`, `Drag up or down (40 px doubles), \`Shift\` for fine · Right-click goes back to ${NETWORK.width.default}`)}
           >
             <rect className="net-bar-hit" x={b.x - 14} y={b.top - 16} width="28" height={b.h + 16} />
             <rect className="net-bar" x={b.x - 9} y={b.top} width="18" height={b.h} rx="4" />

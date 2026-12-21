@@ -186,7 +186,7 @@ function Band({
           which === 0
             ? "The coarsest detail that counts."
             : "The finest detail that counts.",
-          "Drag · right-click resets",
+          "Drag · Right-click resets",
         )}
       >
         <line x1={at * w} x2={at * w} y1={0} y2={h - FOOT} />

@@ -19,6 +19,7 @@ import { CharacterBar } from "../text/CharacterBar";
 import { LayersPanel } from "./LayersPanel";
 import { helpAttrs } from "../kit/help";
 import { HelpBar, HoverScope } from "../kit/HoverScope";
+import { KeyText } from "../kit/keyText";
 import { LayerTab } from "./LayerTab";
 import { NetworkTab } from "./NetworkTab";
 import { TopBar } from "./TopBar";
@@ -34,13 +35,13 @@ function Toolbar() {
   return (
     <nav className="toolbar" aria-label="Tools">
       {TOOLS.map((t) => (
-        <IconButton key={t.tool} title={t.title} active={tool === t.tool} onClick={() => chooseTool(t.tool)}>
+        <IconButton key={t.tool} title={t.name} help={t.help} keys={t.keys} active={tool === t.tool} onClick={() => chooseTool(t.tool)}>
           {t.icon}
         </IconButton>
       ))}
       <span className="toolbar-gap" />
       <ColourSwatches />
-      <IconButton title="Fit to window (Ctrl+0)" onClick={requestFit}>
+      <IconButton title="Fit to window" help="Fits the whole canvas in the window." keys="`Ctrl+0`" onClick={requestFit}>
         <FitIcon />
       </IconButton>
     </nav>
@@ -81,7 +82,7 @@ function Splitter({ kind }: { kind: "width" | "layers" }) {
       role="separator"
       aria-orientation={kind === "width" ? "vertical" : "horizontal"}
       title="Resize"
-      {...helpAttrs("Resize", kind === "width" ? "The side panel's width; remembered." : "Layers list height; remembered.", "Drag resizes · double-click resets")}
+      {...helpAttrs("Resize", kind === "width" ? "The side panel's width; remembered." : "Layers list height; remembered.", "Drag resizes · Double-click resets")}
       onDoubleClick={() => save(undefined)}
       onPointerDown={(e) => {
         e.preventDefault();
@@ -140,7 +141,7 @@ function Properties() {
         </button>
       </div>
       {count > 1 && (
-        <p className="multi-note" title="Shift-click: a run of layers · Ctrl-click: add or remove one. Names, typed positions and latents stay per layer.">
+        <p className="multi-note" {...helpAttrs("Several layers", "Names, typed positions and latents stay per layer.", "`Shift`-click adds a run of layers · `Ctrl`-click adds or removes one")}>
           {count} layers selected · showing {layer.name} · edits apply to all
         </p>
       )}
@@ -225,7 +226,9 @@ function Toast() {
   if (!message) return null;
   return (
     <div className="toast" data-kind={message.kind} role={message.kind === "error" ? "alert" : "status"}>
-      <span>{message.text}</span>
+      <span>
+        <KeyText text={message.text} />
+      </span>
       <button type="button" onClick={clear}>
         Dismiss
       </button>

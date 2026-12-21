@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { toolCursor } from "./cursors";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MoveIcon } from "./components/icons";
+import { MOVE_SHAPE, toolCursor } from "./cursors";
 import type { Tool } from "./state/store";
 
 describe("the canvas cursor", () => {
@@ -17,5 +19,14 @@ describe("the canvas cursor", () => {
     const tools: Tool[] = ["move", "hand", "brush", "eraser", "marquee", "fill", "text"];
     const bucket = tools.filter((t) => toolCursor(t, false) === "var(--cursor-fill)");
     expect(bucket).toEqual(["fill"]);
+  });
+});
+
+describe("the Move tool", () => {
+  it("is Photoshop's: an arrow with a four-way cross, the same picture on its button and as its cursor", () => {
+    expect(renderToStaticMarkup(<MoveIcon />)).toContain(MOVE_SHAPE);
+    const cursor = toolCursor("move", false);
+    expect(cursor).toContain(encodeURIComponent(MOVE_SHAPE));
+    expect(cursor).toMatch(/\) \d+ \d+, default$/); // hotspot at the arrow's tip; a plain arrow where SVG cursors fail
   });
 });

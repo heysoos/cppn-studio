@@ -49,7 +49,7 @@ export function confirmKey(key: string, confirm: { enter?: boolean }): boolean |
  * the layers, Cancel stays in it. True when the transform is over (or there was none). */
 export async function leaveTransform(): Promise<boolean> {
   if (!useApp.getState().transforming) return true;
-  const answer = await question("Apply the transformation?", "Enter: apply · Esc: cancel", "Apply", { other: "Don't Apply" });
+  const answer = await question("Apply the transformation?", "`Enter`: apply · `Esc`: cancel", "Apply", { other: "Don't Apply" });
   if (answer === false || !useApp.getState().transforming) return answer !== false;
   if (answer === "other") useApp.getState().cancelTransform();
   else useApp.getState().setTransforming(false);
@@ -162,7 +162,7 @@ export function clearInside(state: AppState): void {
 export function cutSelected(): void {
   const state = useApp.getState();
   if (!state.selection) {
-    state.notify("Select an area to cut (M)", "info");
+    state.notify("Select an area to cut with the Marquee, `M`.", "info");
     return;
   }
   if (!selectedLayer(state)) return;

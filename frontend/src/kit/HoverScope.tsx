@@ -8,7 +8,8 @@
 //   Links join a drawing to its setting elsewhere: never give siblings in one section the same
 //   link, or hovering any of them lights them all (the layout audit flags it).
 import { useEffect, useRef, type ReactNode } from "react";
-import { HELP_DEFAULT, pointedHelp, useHelp } from "./help";
+import { HELP_DEFAULT, pointedHelp, useHelp, type Help } from "./help";
+import { KeyText } from "./keyText";
 
 export function HoverScope({ children, bodyClass = "" }: { children: ReactNode; bodyClass?: string }) {
   const root = useRef<HTMLDivElement>(null);
@@ -45,23 +46,32 @@ export function HoverScope({ children, bodyClass = "" }: { children: ReactNode; 
   );
 }
 
-/** Two lines of help and a line of keys: what is pointed at in a HoverScope, or how to get help
+/** Two lines of help and a line of keys (keys written `Ctrl+T` show as key caps): what is pointed at in a HoverScope, or how to get help
  * when nothing is. Always the same height, so nothing moves as help comes and goes. */
 export function HelpBar() {
   const help = useHelp((s) => s.help);
+  return <HelpLines help={help} />;
+}
+
+/** The help bar's lines for this help. */
+export function HelpLines({ help }: { help: Help }) {
   return (
     <div className="help-bar" aria-live="polite">
       <p className="help-text">
         {help ? (
           <>
             {help.name && <b>{help.name}. </b>}
-            {help.text}
+            <KeyText text={help.text} />
           </>
         ) : (
           HELP_DEFAULT
         )}
       </p>
-      {help?.keys && <p className="help-keys">{help.keys}</p>}
+      {help?.keys && (
+        <p className="help-keys">
+          <KeyText text={help.keys} />
+        </p>
+      )}
     </div>
   );
 }

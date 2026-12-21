@@ -15,7 +15,7 @@ function Deselect() {
   const setSelection = useApp((s) => s.setSelection);
   if (!selection) return null;
   return (
-    <button type="button" className="button" onClick={() => setSelection(null)} {...helpAttrs("Deselect", "Drops the selection: the fill covers all of the layer again.", "Ctrl+D · Esc")}>
+    <button type="button" className="button" onClick={() => setSelection(null)} {...helpAttrs("Deselect", "Drops the selection: the fill covers all of the layer again.", "`Ctrl+D` · `Esc`")}>
       Deselect
     </button>
   );
@@ -32,13 +32,13 @@ function SelectionButtons() {
   };
   return (
     <>
-      <button type="button" className="button" onClick={all} {...helpAttrs("Select all", "Selects the whole canvas.", "Ctrl+A")}>
+      <button type="button" className="button" onClick={all} {...helpAttrs("Select all", "Selects the whole canvas.", "`Ctrl+A`")}>
         All
       </button>
-      <button type="button" className="button" disabled={!selection} onClick={() => selection && setSelection(invertSelection(selection))} {...helpAttrs("Invert", "Selects everything that was not selected, and nothing that was.", "Ctrl+Shift+I")}>
+      <button type="button" className="button" disabled={!selection} onClick={() => selection && setSelection(invertSelection(selection))} {...helpAttrs("Invert", "Selects everything that was not selected, and nothing that was.", "`Ctrl+Shift+I`")}>
         Invert
       </button>
-      <button type="button" className="button" disabled={!selection} onClick={() => setSelection(null)} {...helpAttrs("Deselect", "Drops the selection: tools work on all of the layer again.", "Ctrl+D · Esc · Ctrl+Shift+D brings it back")}>
+      <button type="button" className="button" disabled={!selection} onClick={() => setSelection(null)} {...helpAttrs("Deselect", "Drops the selection: tools work on all of the layer again.", "`Ctrl+D` · `Esc` · `Ctrl+Shift+D` brings it back")}>
         Deselect
       </button>
     </>
@@ -67,8 +67,8 @@ export function MarqueeBar() {
         value={op}
         options={[
           { value: "new", label: "New", help: "A drag makes a new selection; a drag inside the selection moves it. Arrows nudge it." },
-          { value: "add", label: "Add", help: "A drag adds to the selection. Hold Shift for one drag." },
-          { value: "subtract", label: "Subtract", help: "A drag takes away from the selection. Hold Alt for one drag." },
+          { value: "add", label: "Add", help: "A drag adds to the selection. Hold `Shift` for one drag." },
+          { value: "subtract", label: "Subtract", help: "A drag takes away from the selection. Hold `Alt` for one drag." },
         ]}
         onChange={setOp}
         resetTo="new"
@@ -136,7 +136,7 @@ export function FillBar() {
             e.preventDefault();
             setFill({ stops: null });
           }}
-          {...helpAttrs("Gradient colours", "The colours a gradient fades through: foreground to background until you edit them.", "Click opens presets, harmonies and stops · right-click resets")}
+          {...helpAttrs("Gradient colours", "The colours a gradient fades through: foreground to background until you edit them.", "Click opens presets, harmonies and stops · Right-click resets")}
         />
       )}
       <Slider label="Opacity" value={fill.opacity} min={0.01} max={1} displayScale={100} digits={0} suffix="%" resetTo={DEFAULT_FILL.opacity} help="How much the fill covers what is there." onChange={(v) => setFill({ opacity: v })} />

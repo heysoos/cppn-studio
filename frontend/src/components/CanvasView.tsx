@@ -449,6 +449,7 @@ export function CanvasView() {
     observer.observe(wrap);
     resize();
 
+    wrap.style.cursor = toolCursor(useApp.getState().tool, !!useApp.getState().eyedropper);
     const unsubscribe = useApp.subscribe((state, previous) => {
       if (state.tool !== previous.tool || state.brush !== previous.brush || state.maskView !== previous.maskView || state.maskOverlay !== previous.maskOverlay || state.selectedId !== previous.selectedId || state.solo !== previous.solo || state.transforming !== previous.transforming || state.eyedropper !== previous.eyedropper) {
         wrap.style.cursor = toolCursor(state.tool, !!state.eyedropper);

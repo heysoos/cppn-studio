@@ -13,6 +13,7 @@ import { caret, caretPoint, highlights, hit, lineAt, ordered, replace, selected,
 import { fontState, loadFontList, metricsOf, readyFace, resolveFace, useFonts } from "./fonts";
 import { boxFromDrag, docToText, textExtent, textToScreen, unitOf } from "./geometry";
 import { keyForArmedPicker, textKey } from "./keys";
+import { clickableText } from "./hitTest";
 import { layoutText, type Layout } from "./layout";
 import { isText } from "./model";
 import { commitText, editingLayer, editText, startText, typeInto, typeText, useTextEdit } from "./session";
@@ -57,12 +58,12 @@ export function textBox(layer: TextLayer, ready: () => void): Box | null {
   return layerBox(layer.transform, doc.canvas.width_px / doc.canvas.height_px, textExtent([x0 - pad, y0 - pad, Math.max(x1, x0 + 1) + pad, y1 + pad], unitOf(doc.canvas)));
 }
 
-/** The topmost shown text layer with text (or its box) under a document point, and the place hit. */
+/** The topmost text layer the canvas shows with text (or its box) under a document point, and the
+ * place hit. A training target is text like any other, where its view shows it. */
 function textAt(x: number, y: number, slack: number): { layer: TextLayer; lay: Layout; place: number } | null {
-  const doc = useApp.getState().doc;
+  const { doc, targetView, solo } = useApp.getState();
   if (!doc) return null;
-  for (const layer of [...doc.layers].reverse()) {
-    if (!isText(layer) || !layer.visible || layer.target) continue;
+  for (const layer of clickableText(doc, targetView, solo)) {
     const lay = layoutOf(layer, doc.canvas.dpi);
     if (!lay) continue;
     const unit = unitOf(doc.canvas);
@@ -430,9 +431,9 @@ function EditMarks({ layer, lay, sel, screen }: { layer: TextLayer; lay: Layout;
 
 const RESIZE = ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"];
 const BOX_HELP = "Resize the box: the text reflows, its size stays. A + on the corner: some lines are hidden below the box.";
-const BOX_KEYS = "Drag reshapes · Shift keeps proportions · Alt from the centre · Ctrl+drag scales everything · double-click fits the height";
+const BOX_KEYS = "Drag reshapes · `Shift` keeps proportions · `Alt` from the centre · `Ctrl`+drag scales everything · Double-click fits the height";
 const POINT_HELP = "Scale the type: glyphs and stroke together.";
-const POINT_KEYS = "Drag scales · Alt from the centre";
+const POINT_KEYS = "Drag scales · `Alt` from the centre";
 
 /** A text layer's frame and its handles while it is typed into: the paragraph box, or a light
  * outline round point text. A box too short for its text shows a + on its bottom-right handle. */

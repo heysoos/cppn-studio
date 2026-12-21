@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, Section, Slider, TextField } from "../components/controls";
 import { CloseIcon, HarmonyIcon, RampIcon, WaveIcon } from "../components/icons";
 import { helpAttrs } from "../kit/help";
+import { KeyText } from "../kit/keyText";
 import { useMovable } from "../kit/move";
 import type { GradientStop } from "../protocol";
 import { useApp } from "../state/store";
@@ -46,7 +47,7 @@ function Shell({ title, name, tabs, onCancel, onUse, children, side, compact }: 
         <div className="pw-head" {...win.handle}>
           {title}
           {tabs}
-          <button type="button" className="pw-x" aria-label="Close" onClick={onCancel} {...helpAttrs("Close", "Closes without applying.", "Esc")}>
+          <button type="button" className="pw-x" aria-label="Close" onClick={onCancel} {...helpAttrs("Close", "Closes without applying.", "`Esc`")}>
             <CloseIcon />
           </button>
         </div>
@@ -56,7 +57,7 @@ function Shell({ title, name, tabs, onCancel, onUse, children, side, compact }: 
         </div>
         <div className="pw-foot">
           <span className="pw-keys">
-            <b>Enter</b>: apply · <b>Esc</b>: cancel
+            <KeyText text="`Enter`: apply · `Esc`: cancel" />
           </span>
           <Button onClick={onCancel}>Cancel</Button>
           <Button kind="primary" onClick={onUse}>
@@ -128,7 +129,7 @@ export function ColourWindow({ which, onClose }: { which: "colour" | "background
             ArrowUp: () => put(h, s, Math.min(1, v + d(e))),
           })
         }
-        {...helpAttrs("Saturation and value", "Across: saturation. Up: value.", "Drag · arrows step, Shift for larger steps")}
+        {...helpAttrs("Saturation and value", "Across: saturation. Up: value.", "Drag · Arrows step, `Shift` for larger steps")}
       >
         <i className="cp-sv-mark" style={{ left: `${s * 100}%`, top: `${(1 - v) * 100}%`, background: value }} />
       </div>
@@ -148,7 +149,7 @@ export function ColourWindow({ which, onClose }: { which: "colour" | "background
             ArrowRight: () => put(Math.min(360, h + (e.shiftKey ? 10 : 1)), s, v),
           })
         }
-        {...helpAttrs("Hue", "The colour's hue, 0° to 360°.", "Drag · arrows step, Shift for larger steps")}
+        {...helpAttrs("Hue", "The colour's hue, 0° to 360°.", "Drag · Arrows step, `Shift` for larger steps")}
       >
         <i className="cp-hue-mark" style={{ left: `${(h / 360) * 100}%`, background: hsvToHex(h, 1, 1) }} />
       </div>

@@ -76,7 +76,7 @@ export function PatchStrip({ patches, hot, onHot, drawing, onDraw, onRemove, onC
             aria-label="Draw a patch"
             aria-pressed={drawing}
             onClick={() => onDraw(!drawing)}
-            {...helpAttrs("Draw a patch", "Outline any shape on the picture above: every step looks at it, and only inside it.", "Click, then drag on the picture · Esc cancels")}
+            {...helpAttrs("Draw a patch", "Outline any shape on the picture above: every step looks at it, and only inside it.", "Click, then drag on the picture · `Esc` cancels")}
           >
             <PlusIcon />
           </button>

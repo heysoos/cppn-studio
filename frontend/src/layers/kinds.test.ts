@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Layer } from "../protocol";
-import { brushOnPick, brushTarget, hasPixels, strokeWhere } from "./kinds";
+import { brushOnPick, brushTarget, hasPixels, layerKind, strokeWhere } from "./kinds";
 
 const base = { id: "a", name: "a", visible: true, opacity: 1, blend: "normal", mask: null } as unknown as Layer;
 const cppn = { ...base, kind: "cppn" } as Layer;
@@ -28,5 +28,15 @@ describe("layer kinds", () => {
     expect(strokeWhere(cppn, "layer", "eraser")).toBe("locked");
     expect(strokeWhere(cppn, "mask", "eraser")).toBe("here");
     expect(strokeWhere(pixels, "layer", "brush")).toBe("here");
+  });
+});
+
+describe("layerKind", () => {
+  it("is what the layer is, whether or not it is a training target", () => {
+    const text = { ...base, kind: "text" } as Layer;
+    for (const [layer, kind] of [[cppn, "cppn"], [imported, "image"], [pixels, "pixels"], [text, "text"]] as const) {
+      expect(layerKind({ ...layer, target: false } as Layer)).toBe(kind);
+      expect(layerKind({ ...layer, target: true } as Layer)).toBe(kind);
+    }
   });
 });
