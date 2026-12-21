@@ -1,6 +1,6 @@
 // All effects: every effect in a window over the middle of the screen, like TouchDesigner's operator
 // list. Type to search, arrows move, Enter or a click adds to the selected layer. The pin on a row
-// puts it in + Effect. Follows out/ui-mockups/batch3 (section 2).
+// puts it in + Effect.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useUi } from "../actions";
 import { describe } from "../input/keys";

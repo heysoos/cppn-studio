@@ -46,7 +46,7 @@ def _run(kind: str, pixel: torch.Tensor, **params) -> list[float]:
 
 def test_the_colour_group_holds_the_three():
     kinds = {k: m.SPEC for k, m in registry.effects().items() if m.SPEC.group == "Colour"}
-    assert {"tone_curve", "hue_saturation", "invert"} <= set(kinds)  # later colour effects (Levels, ...) join them
+    assert {"tone_curve", "hue_saturation", "invert"} <= set(kinds)  # other colour effects may join them
     assert all(kinds[k].training == "exact" and kinds[k].local for k in ("tone_curve", "hue_saturation", "invert"))
 
 

@@ -1,4 +1,4 @@
-// One word for one thing, in British spelling (docs/ui-style.md, "Words"). This reads the UI's
+// One word for one thing, in British spelling (docs/ui-style.md, rule 14). This reads the UI's
 // source and fails on a word the vocabulary has replaced.
 import { describe, expect, it } from "vitest";
 
@@ -12,7 +12,7 @@ const REPLACED: [RegExp, string][] = [
   [/Import mask/, "+ Mask: adding is always + Noun"],
   [/Show only this layer/, "the solo dot on the layer row"],
   [/helpAttrs\("Curve/, "Tone curve: the curve is always named for what it does"],
-  // a label is one or two words, never a sentence (docs/ui-style.md, "Words")
+  // a label is one or two words, never a sentence (docs/ui-style.md, rule 14)
   [/Add a mask and paint on it|Paint on the mask/, "Paint mask, or + Mask"],
   [/Show the mask|Back to the picture/, "Show mask / Hide mask"],
   [/Remove the mask/, "Delete mask"],

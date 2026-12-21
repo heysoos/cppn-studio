@@ -7,8 +7,8 @@ from pathlib import Path
 
 
 def app_home() -> Path:
-    """`$CPPN_STUDIO_HOME`, else `~/.cppn-studio`. Before the rename the app was CPPN Maker: its
-    folder (`~/.cppn-maker`) and variable (`$CPPN_MAKER_HOME`) are still used when nothing newer is."""
+    """`$CPPN_STUDIO_HOME`, else `~/.cppn-studio`. The folder and variable of older versions
+    (`~/.cppn-maker`, `$CPPN_MAKER_HOME`) are used when only they exist."""
     override = os.environ.get("CPPN_STUDIO_HOME") or os.environ.get("CPPN_MAKER_HOME")
     if override:
         return Path(override)

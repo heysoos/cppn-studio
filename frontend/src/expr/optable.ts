@@ -1,5 +1,4 @@
-// Copied from the website repo's cppn-expr package (the engine's src/cppn_studio/net/expr.py mirrors it).
-// Group colours are theme tokens here.
+// The engine's src/cppn_studio/net/expr.py mirrors this table. Group colours are theme tokens.
 // The single table of expression ops: name, arity, group, description, the
 // JS implementation (thumbnails, range sampling, tests) and the WGSL body
 // (shader interpreter). Both implement the same *total* semantics — no op

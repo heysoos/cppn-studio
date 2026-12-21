@@ -1,4 +1,4 @@
-"""Draw the launch screen's background, src/cppn_studio/app/splash.jpg, from the first website preset.
+"""Draw the launch screen's background, src/cppn_studio/app/splash.jpg, from the first trained preset.
 
 The picture is drawn once here and shipped, because the splash has to appear before PyTorch loads.
 

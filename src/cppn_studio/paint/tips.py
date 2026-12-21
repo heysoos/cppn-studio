@@ -39,7 +39,7 @@ class Tip:
     scatter: float = 0.0
 
 
-# Round tips are spaced closely enough that their strokes are the old line brush's within a pixel,
+# Round tips are spaced closely enough that their strokes are the plain line brush's within a pixel,
 # even at the largest size.
 PRESETS: dict[str, dict] = {
     "hard": {"tip": Tip(hardness=1.0), "flow": 1.0},
@@ -146,7 +146,7 @@ def stroke_window(height: int, width: int, points, radius: float, tip: Tip) -> t
 
 
 def _falloff(d: torch.Tensor, radius: float, hardness: float, pixel: torch.Tensor | None = None, rho: float = 1.0) -> torch.Tensor:
-    """Coverage at distance `d` from a dab's centre: the old line brush's profile.
+    """Coverage at distance `d` from a dab's centre: the plain line brush's profile.
 
     For an ellipse `d` is measured in units of its long radius; `pixel` is then the distance to the
     edge in pixels, for a hard edge one pixel wide all round.

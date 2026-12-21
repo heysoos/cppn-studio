@@ -1,7 +1,7 @@
 // The palette window: opened from the Output section's palette bar. Tabs are the ways of making
 // stops (presets, a harmony wheel, cosine waves, colours picked off a picture); the right column is
 // this layer's real picture, the bar and the stops themselves. Every edit goes to the layer at once
-// as one undo step; Cancel puts the palette back. Follows out/ui-mockups/batch4 (B3, with B1 and B2).
+// as one undo step; Cancel puts the palette back.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pic, useLayerPicture } from "../effects/EffectsTab";
 import { Button, IconButton, NumberField, Slider } from "../components/controls";

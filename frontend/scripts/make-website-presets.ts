@@ -1,7 +1,8 @@
-// Converts the CPPN presets of the sibling `website` repo into this engine's layout.
+// Converts the trained presets, defined in a sibling `website` checkout (not part of this repo),
+// into this engine's layout.
 //   npx vite-node scripts/make-website-presets.ts
 // Writes src/cppn_studio/net/website_presets.json (recipes, latents and weights, tensor by tensor)
-// and tests/fixtures/website_presets.json (colours from a forward pass over the website's own flat
+// and tests/fixtures/website_presets.json (colours from a forward pass over the source's own flat
 // weight layout, which the engine must reproduce).
 import { writeFileSync } from "node:fs";
 import { computeWeightLayout, legacyWeightCount, migrateWeightsFromXYR } from "../../../website/src/components/simulations/cppn/cppn-codegen";
@@ -40,7 +41,7 @@ for (const preset of CPPN_PRESETS) {
   const w0 = widths[0];
   const n = cfg.inputs.length;
 
-  // the latent of the website's still render: phase 0, per-dimension offsets from seed 0
+  // the latent of the source's still render: phase 0, per-dimension offsets from seed 0
   const rand = makePRNG(0);
   const offsets = Array.from({ length: Z_DIM }, () => rand() * 2 * Math.PI);
   const bands = Math.max(1, Math.min(4, Math.round(cfg.motion.bands)));
@@ -74,7 +75,7 @@ for (const preset of CPPN_PRESETS) {
     weights,
   });
 
-  // reference colours, straight from the flat layout the website's shader reads
+  // reference colours, straight from the flat layout the source's shader reads
   const programs = cfg.inputs.map((src) => {
     const ast = parse(src);
     const prog = compile(ast);

@@ -1,7 +1,7 @@
 // Network presets as pictures: each tile is what choosing that preset gives. A preset resets the
 // whole recipe (inputs, zoom, colour output, shape …) except what is locked, and the tiles are
 // drawn with the locked settings merged in, so they always show the picture a click would make.
-// The website's presets come first (they bring their weights and latent), then the plain shapes,
+// The trained presets come first (they bring their weights and latent), then the plain shapes,
 // then the ones you saved. A tile shows the preset's network alone, without the layer's effects:
 // at tile size an effect's detail (halftone dots, grain) falls below a pixel and only half of it shows.
 import { useEffect, useMemo, useRef, useState } from "react";

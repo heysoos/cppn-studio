@@ -1,4 +1,4 @@
-"""Per-layer activations, and the presets brought over from the website with their weights."""
+"""Per-layer activations, and the trained presets with their weights."""
 
 import json
 from pathlib import Path

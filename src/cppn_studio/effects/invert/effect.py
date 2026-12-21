@@ -1,4 +1,4 @@
-"""Invert: turns the colours over, light to dark; the layer's old Invert colour setting."""
+"""Invert: turns the colours over, light to dark."""
 
 from __future__ import annotations
 

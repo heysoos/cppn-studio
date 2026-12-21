@@ -1,11 +1,9 @@
 """The one network implementation. Preview, training and export all evaluate this.
 
-The maths follows the notebooks (cppn_exploration/cppn.py and training_siren.ipynb):
-
 tanh:  U = inp(inputs) + zin(z_scale * z); U = tanh(hidden_i(U)) ...; out = sigmoid(readout(U))
        (no activation between the input sum and the first hidden layer)
-       spec.activations can name another activation per layer, the input sum being layer 0; the
-       presets from the website use that (theirs is U = act0(input sum); U = act_i(hidden_i(U)))
+       spec.activations can name an activation per layer, the input sum being layer 0:
+       U = act_0(input sum); U = act_i(hidden_i(U))
 tanh + Fourier features: "classic" sends inputs through proj, then amp * cos/sin(p * freq + phase),
        then inp. The other modes are Tancik et al.'s: one set of waves B, then
        inp(cat[cos(2 pi B v), sin(2 pi B v)]), with fourier_scale in cycles across SPAN.
@@ -132,7 +130,7 @@ def shape_signature(spec: NetworkSpec) -> tuple:
 
 def _init_signature(spec: NetworkSpec) -> tuple:
     if spec.init == "classic":
-        return ()  # as before the setting existed
+        return ()  # the default draw: nothing to add
     if spec.init in STANDARD_INITS:
         return (spec.init,)  # the scales do not apply
     return (spec.init, spec.init_weight, spec.init_bias, spec.init_nu, spec.init_k)
@@ -317,7 +315,7 @@ def _init(net: CPPNNet, spec: NetworkSpec) -> None:
         _normal(net.phase, 1.0, g)
         _uniform(net.inp.weight, 1.0 / math.sqrt(net.inp.in_features), g)
     elif spec.init == "classic":
-        _uniform(net.inp.weight, 1.0, g)  # each coordinate had its own Linear(1, w0) in the notebooks
+        _uniform(net.inp.weight, 1.0, g)  # as if each coordinate had its own Linear(1, w0)
     if spec.init != "classic":
         _init_scheme(net, spec, g)
         return

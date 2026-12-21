@@ -1,4 +1,4 @@
-"""Network presets: the website's (with weights), the built-in shapes, and the user's (home/presets.json)."""
+"""Network presets: trained ones (with weights), the built-in shapes, and the user's (home/presets.json)."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from ..document.model import NetworkSpec
 from ..net.cppn import CPPNNet
 from ..net.presets import PRESETS
 
-WEBSITE_FILE = Path(__file__).parent.parent / "net" / "website_presets.json"  # frontend/scripts/make-website-presets.ts
+WEBSITE_FILE = Path(__file__).parent.parent / "net" / "website_presets.json"  # made by frontend/scripts/make-website-presets.ts
 
 
 @functools.lru_cache(maxsize=1)

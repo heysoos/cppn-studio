@@ -19,7 +19,7 @@ def test_values_and_ranges_match_the_typescript_evaluator(case):
     for value, want in zip(got, case["values"]):
         assert value == pytest.approx(want, rel=1e-6, abs=1e-6), case["src"]  # the UI keeps constants as 32-bit floats
     if "t + px" in case["src"]:
-        return  # the website samples time and pointer positions for the range; here they are always 0
+        return  # the reference range varies time and pointer position; here they are always 0
     mid, half = expr.value_range(case["src"])
     assert mid == pytest.approx(case["mid"], rel=1e-6, abs=1e-6) and half == pytest.approx(case["half"], rel=1e-6, abs=1e-6)
 

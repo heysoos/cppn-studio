@@ -303,8 +303,8 @@ SEQUENCES = [
 
 @pytest.mark.parametrize("seq", SEQUENCES, ids=["-".join(s) for s in SEQUENCES])
 def test_white_paint_stays_white_through_transforms_fills_and_undo(session, seq):
-    """The owner saw a white brush layer turn black around a transform and a fill. Every mix of
-    them here must keep each visible pixel white (the only colour used)."""
+    """A white brush layer stays white through transforms, fills and undo: every mix of them here
+    keeps each visible pixel white (the only colour used)."""
     lid = _paint(session)
     sel = {"shape": "rect", "box": [-0.3, -0.3, 0.3, 0.3]}
     for step in seq:

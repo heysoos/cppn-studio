@@ -106,7 +106,7 @@ def _net(d: dict) -> NetworkSpec:
     d = dict(d)
     if "inputs" not in d:
         d["inputs"] = _legacy_inputs(d)
-    d.setdefault("first_omega0", 30.0)  # the default before it became 15
+    d.setdefault("first_omega0", 30.0)  # older files: the previous default
     if d.get("output") == "rgba":  # before schema 5 transparency was an output of its own
         d["output"], d["alpha"] = "rgb", True
     return NetworkSpec(
@@ -133,8 +133,8 @@ def train_spec(d: dict | None) -> TrainSpec | None:
 
 
 def fold_freeze_readout(spec: TrainSpec, net: NetworkSpec) -> None:
-    """The old "Keep the colour layer fixed" (trainable "freeze_readout") is now a frozen Out column
-    in spec.rates: one place says whether the colour layer trains."""
+    """Older files' "Keep the colour layer fixed" (trainable "freeze_readout") as a frozen Out column
+    in spec.rates, so one setting says whether the colour layer trains."""
     if spec.trainable != "freeze_readout":
         return
     from ..net.weights import chain_sizes

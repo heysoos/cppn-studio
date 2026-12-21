@@ -47,7 +47,7 @@ export function rand(seed: number, i: number, k: number): number {
   return hash32(seed, i, k) / 4294967296;
 }
 
-/** The old line brush's profile at distance `d`; `pixel` is the distance to an ellipse's edge in pixels. */
+/** The plain line brush's profile at distance `d`; `pixel` is the distance to an ellipse's edge in pixels. */
 function falloff(d: number, radius: number, hardness: number, pixel?: number, rho = 1): number {
   const soft = radius * (1 - hardness);
   if (soft * rho <= 1) return Math.min(1, Math.max(0, (pixel ?? radius - d) + 0.5));

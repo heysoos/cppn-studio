@@ -1,6 +1,5 @@
 // What the network is fed: up to eight formulas over x, y, r and a, each with a thumbnail of what it
-// looks like across the canvas. Ported from the website's inputs page: type a formula, or roll
-// one; lock the ones you like before rolling the rest.
+// looks like across the canvas. Type a formula, or roll one; lock the ones you like before rolling the rest.
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { MAX_INPUTS } from "../expr/compile";
 import { evalProgram, makeVars } from "../expr/eval-js";

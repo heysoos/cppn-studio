@@ -1,5 +1,5 @@
 // The Effects tab: the layer's effects as a chain of numbered steps, read like text, then the
-// selected step's settings. Follows out/ui-mockups/effects/chain.html.
+// selected step's settings.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CurveEditor, LevelsRow } from "../components/CurveEditor";
 import { HueWheel } from "../components/HueWheel";
@@ -619,7 +619,7 @@ function EffectSettings({ layer, raw, effect, index, spec }: { layer: Layer; raw
   const n = index + 1;
   const paramControl = (p: EffectParam): ReactNode => {
     if (spec.kind === "hue_saturation" && (p.name === "hue" || p.name === "saturation")) {
-      // the Layer tab's old hue and saturation controls: coloured strips, tied to the wheel above
+      // hue and saturation as coloured strips (the Layer settings' specs), tied to the wheel above
       const layerSpec = p.name === "hue" ? LAYER.hue : LAYER.saturation;
       return (
         <Held>

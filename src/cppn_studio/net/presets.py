@@ -1,4 +1,4 @@
-"""Hidden-width presets, taken from the configurations marked as pretty in the Dissertation sandbox notebook."""
+"""Hidden-width presets: layer widths that make good pictures."""
 
 PRESETS: dict[str, list[int]] = {
     "default": [512, 128, 64, 32, 16, 16, 3],

@@ -127,7 +127,7 @@ def from_affine(m: list[float]) -> tuple[Transform, bool]:
 def compose(outer: Transform, inner: Transform) -> Transform:
     """The placement that applies `inner` first, then `outer` (the nearest one when they shear)."""
     if outer.uniform and inner.uniform:
-        # a turn and a size each: the long-standing exact formula, so similarity documents are untouched
+        # a turn and a size each: composed exactly
         c, s = math.cos(outer.rotation), math.sin(outer.rotation)
         k = outer.scale_x
         return Transform(

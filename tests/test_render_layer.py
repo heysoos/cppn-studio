@@ -260,7 +260,7 @@ def test_random_document_validates_and_names_layers():
     assert random_document(30, 20, 1, seed=1, preset="tiny").layers[0].net.widths == [512, 64, 3]
 
 
-# ---- review fix: the mip level must not depend on the tile ----
+# ---- the mip level must not depend on the tile ----
 
 
 @pytest.mark.parametrize("scale, rotation", [(0.5, 0.0), (0.25, 0.0), (0.5, 0.6), (1.0, 0.3)])

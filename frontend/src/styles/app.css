@@ -955,7 +955,7 @@ input[type="range"]::-moz-range-thumb {
   border: 1px solid var(--c-line);
 }
 
-/* white over black, as the colours come back to */
+/* what reset gives: white over black */
 .tool-reset i:first-child {
   left: 3px;
   top: 3px;
