@@ -156,6 +156,17 @@ export type Eyedropper = { pick: (hex: string, done: boolean) => void; cancel?: 
 
 const EMPTY_UNDO: UndoInfo = { canUndo: false, canRedo: false, undoLabel: null, redoLabel: null };
 
+/** After a delete the layer below is selected, as in Photoshop; the bottom layer going selects the new bottom. */
+function selectionAfterDelete(state: AppState, id: string): Partial<AppState> {
+  const layers = state.doc?.layers ?? [];
+  const index = layers.findIndex((l) => l.id === id);
+  const selectedIds = state.selectedIds.filter((s) => s !== id);
+  if (index < 0 || selectedIds.length) return selectedIds.length === state.selectedIds.length ? {} : { selectedIds, selectedId: selectedIds[selectedIds.length - 1] };
+  const rest = layers.filter((l) => l.id !== id);
+  const next = rest.length ? rest[Math.max(0, index - 1)].id : null;
+  return next ? { selectedIds: [next], selectedId: next } : { selectedIds: [], selectedId: null };
+}
+
 function applyState(state: AppState, msg: StateMessage): Partial<AppState> {
   // A reply to an older edit: newer local edits are still in flight, and applying it would snap them back.
   // What it made is still selected once the newer edits land (a stroke right after its new pixel layer).
@@ -332,7 +343,7 @@ export const useApp = create<AppState>()((set, get) => ({
     for (const each of cmds) {
       const state = get();
       const seq = state.lastSeq + 1;
-      set({ doc: applyLocal(state.doc!, each), lastSeq: seq });
+      set({ doc: applyLocal(state.doc!, each), lastSeq: seq, ...(each.op === "remove_layer" ? selectionAfterDelete(state, each.id) : {}) });
       sender(shared ? { type: "cmd", seq, cmd: each, gesture: shared } : { type: "cmd", seq, cmd: each });
     }
   },

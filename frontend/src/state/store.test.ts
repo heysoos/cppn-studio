@@ -163,6 +163,25 @@ describe("store reconciliation", () => {
     expect(useApp.getState().selectedId).toBe("a");
   });
 
+  it("Delete selects the layer below, as Photoshop does; deleting the bottom one selects the new bottom", () => {
+    const { receive, select, sendCmd } = useApp.getState();
+    receive(stateMsg(doc(cppn("a"), cppn("b"), cppn("c"))));
+    select("b");
+    sendCmd({ op: "remove_layer", id: "b" });
+    expect(useApp.getState().selectedIds).toEqual(["a"]);
+    sendCmd({ op: "remove_layer", id: "a" });
+    expect(useApp.getState().selectedIds).toEqual(["c"]);
+  });
+
+  it("deleting several selected layers selects the one below the lowest of them", () => {
+    const { receive, select, sendCmd } = useApp.getState();
+    receive(stateMsg(doc(cppn("a"), cppn("b"), cppn("c"), cppn("d"))));
+    select("b");
+    select("c", "toggle");
+    for (const id of ["b", "c"]) sendCmd({ op: "remove_layer", id });
+    expect(useApp.getState().selectedIds).toEqual(["a"]);
+  });
+
   it("selects the layer and the effect an example is about", () => {
     const { receive } = useApp.getState();
     const fx = { id: "fx-1", kind: "threshold", params: {}, enabled: true };
