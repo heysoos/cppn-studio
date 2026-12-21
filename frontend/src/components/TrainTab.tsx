@@ -5,6 +5,7 @@ import type { CSSProperties, PointerEvent as RPointerEvent, ReactNode, RefObject
 import { useEffect, useRef, useState } from "react";
 import { chooseImage, send } from "../net/socket";
 import { DEFAULT_TRAIN, type CPPNLayer, type HistoryRow, type Objective, type TrainEvent, type TrainSpec } from "../protocol";
+import { shownLosses } from "../kit/lastLosses";
 import { EVENT_KINDS, eventMarks, markHelp, rateSteps, type EventMark } from "../kit/events";
 import { CHART_FULL, lossAxis, panView, pinnedHeight, shownSteps, wheelZooms, zoomView, type ChartView } from "../kit/chartView";
 import { channelChoices, toggleChannel, trainedChannels } from "../channels";
@@ -26,7 +27,7 @@ import { afterRemove, selectedGoal } from "../kit/goals";
 import { AnchorIcon, Bars, Block, CheckedPicture, Choice, FadeProfile, helpAttrs, IconRow, Setting } from "../kit";
 import { TRAIN } from "../settings/train";
 import { needsGrid } from "../effects/catalogue";
-import { CATEGORIES, describeObjective, goalBadge, goalItem, goalName, METHODS, OBJECTIVE, OTHER_GOALS, SOURCES, weightBar, type AddItem, type GoalBadge, type GoalMethod, type GoalSource } from "../settings/objectives";
+import { aimsAtLayers, CATEGORIES, describeObjective, goalBadge, goalItem, goalName, METHODS, OBJECTIVE, OTHER_GOALS, SOURCES, weightBar, type AddItem, type GoalBadge, type GoalMethod, type GoalSource } from "../settings/objectives";
 
 const title = goalName;
 
@@ -658,7 +659,7 @@ function hashKey(text: string): string {
 function useThumb(o: Objective, layerId: string): string | undefined {
   const version = useOriginalVersion(layerId);
   const aim = useAimSrc(layerId, o, 64, "clear");
-  if (o.kind === "image" && (o.source === "layers" || o.source === "layer")) return `center / cover no-repeat url(${aim}), var(--checker)`;
+  if (aimsAtLayers(o)) return `center / cover no-repeat url(${aim}), var(--checker)`;
   if (o.asset && (o.source === "image" || o.spectrum === "image")) return `center / cover no-repeat url(/api/assets/${o.asset}/thumb?size=64)`;
   if ((o.source === "original" || o.kind === "anchor") && version) return `center / cover no-repeat url(/api/layers/${layerId}/original?size=64&v=${version})`;
   if (o.source === "vignette") return `radial-gradient(ellipse closest-side, var(--c-ink) ${Math.round(o.size * (1 - o.softness) * 100)}%, var(--c-well) ${Math.round(o.size * 100)}%)`;
@@ -1026,6 +1027,7 @@ export function TrainTab({ layer }: { layer: CPPNLayer }) {
     };
   }, [layer.id, leftOff, live === null]);
   const history = live ?? kept.history;
+  const losses = shownLosses(status, history);
   const events = liveEvents ?? kept.events;
   const caps = useApp((s) => s.trainCaps);
   const spec: TrainSpec = layer.train ?? DEFAULT_TRAIN;
@@ -1156,7 +1158,7 @@ export function TrainTab({ layer }: { layer: CPPNLayer }) {
             <div className="legend">
               <span>
                 <span className="series-dot" style={{ background: "var(--c-ink)" }} />
-                Total {fmt(status?.losses.total)}
+                Total {fmt(losses.total)}
               </span>
               {status && <span>Learning rate {fmt(status.lr)}</span>}
             </div>
@@ -1179,7 +1181,7 @@ export function TrainTab({ layer }: { layer: CPPNLayer }) {
                       key={o.id}
                       objective={o}
                       index={i}
-                      value={status?.losses.objectives[o.id]}
+                      value={losses.objectives[o.id]}
                       layerId={layer.id}
                       hasAlpha={layer.net.alpha}
                       onChange={(patch, gesture) => setObjective(o.id, patch, gesture)}
