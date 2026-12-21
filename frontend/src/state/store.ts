@@ -7,7 +7,7 @@ import type { Command, Doc, EffectSpec, HistoryRow, Layer, Preset, ProjectInfo, 
 import { applyLocal } from "./applyCmd";
 import { brushOnPick } from "../layers/kinds";
 import { DEFAULT_BRUSH, type Brush } from "./brush";
-import { DEFAULT_FILL, type FillSettings, type Selection, type SelectionOp, type SelectionShape } from "./selection";
+import { DEFAULT_FILL, selectionAfterDoc, type FillSettings, type Selection, type SelectionOp, type SelectionShape } from "./selection";
 
 /** The properties panel's tabs: all four for a CPPN layer, Layer and Effects for the others. */
 export type PanelTab = "network" | "train" | "layer" | "effects";
@@ -402,3 +402,10 @@ export function newGestureId(): string {
   gestureCounter += 1;
   return `g${Date.now().toString(36)}-${gestureCounter}`;
 }
+
+// A selection goes with its layer's pixels when the layer is moved, scaled or turned (and back on undo).
+useApp.subscribe((state, prev) => {
+  if (state.doc === prev.doc || !state.selection) return;
+  const selection = selectionAfterDoc(state.selection, prev.doc, state.doc, prev.selectedId);
+  if (selection !== state.selection) useApp.setState({ selection });
+});

@@ -1,8 +1,12 @@
 // The marquee's selection and the Fill tool's command. A selection is a rectangle or an ellipse in
 // document coordinates; the engine reads the same shape (paint/selection.py).
+import type { Affine, Doc, Layer, Transform } from "../protocol";
+import { apply, compose, invert, placeAffine } from "../gl/affine";
 
 export type SelectionShape = "rect" | "ellipse";
-type Part = { shape: SelectionShape; box: [number, number, number, number] };
+/** `matrix`, when there is one, places the shape (its box is then in its own space) in the document:
+ * a shape that turned or stretched with the layer it was drawn on. */
+type Part = { shape: SelectionShape; box: [number, number, number, number]; matrix?: Affine };
 export type SelectionOp = "new" | "add" | "subtract";
 /** One shape, then more added or taken away in order; `invert` selects everything else. */
 export type Selection = Part & { more?: (Part & { op: "add" | "subtract" })[]; invert?: boolean };
@@ -53,11 +57,46 @@ export function invertSelection(sel: Selection): Selection {
 }
 
 export function moveSelection(sel: Selection, dx: number, dy: number): Selection {
-  const shift = <P extends Part>(p: P): P => ({ ...p, box: [p.box[0] + dx, p.box[1] + dy, p.box[2] + dx, p.box[3] + dy] });
-  return { ...shift(sel), ...(sel.more ? { more: sel.more.map(shift) } : {}) };
+  return transformSelection(sel, [1, 0, 0, 1, dx, dy]);
 }
 
-function partHas(p: Part, [x, y]: [number, number]): boolean {
+/** Every shape of the selection carried by `m` (document -> document). A move or a scale along the
+ * axes keeps a plain box; a turn or a slant gives the shape a matrix. */
+export function transformSelection(sel: Selection, m: Affine): Selection {
+  const axial = Math.abs(m[1]) < 1e-12 && Math.abs(m[2]) < 1e-12;
+  const carry = <P extends Part>(p: P): P => {
+    if (!p.matrix && axial) {
+      const [ax, ay] = apply(m, p.box[0], p.box[1]);
+      const [bx, by] = apply(m, p.box[2], p.box[3]);
+      return { ...p, box: [Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)] };
+    }
+    return { ...p, matrix: compose(m, p.matrix ?? [1, 0, 0, 1, 0, 0]) };
+  };
+  return { ...carry(sel), ...(sel.more ? { more: sel.more.map(carry) } : {}) };
+}
+
+/** The selection carried along when its layer's placement goes from `from` to `to`: it stays on the same pixels. */
+export function followLayer(sel: Selection, from: Transform, to: Transform): Selection {
+  return transformSelection(sel, compose(placeAffine(to), invert(placeAffine(from))));
+}
+
+const sameTransform = (a: Transform, b: Transform) => a.tx === b.tx && a.ty === b.ty && a.rotation === b.rotation && a.scale_x === b.scale_x && a.scale_y === b.scale_y;
+const withoutPlace = (l: Layer) => JSON.stringify({ ...l, transform: null });
+
+/** The selection after the document changed from `prev` to `next`: when only the placement of the
+ * layer `id` changed (moved, scaled, turned; or that undone), the selection goes with its pixels.
+ * Anything else changing with it (its pixels redrawn in place) leaves the selection where it is. */
+export function selectionAfterDoc(sel: Selection | null, prev: Doc | null, next: Doc | null, id: string | null): Selection | null {
+  if (!sel || !prev || !next || !id || prev === next) return sel;
+  const a = prev.layers.find((l) => l.id === id);
+  const b = next.layers.find((l) => l.id === id);
+  if (!a || !b || a === b || sameTransform(a.transform, b.transform)) return sel;
+  if (withoutPlace(a) !== withoutPlace(b)) return sel;
+  return followLayer(sel, a.transform, b.transform);
+}
+
+function partHas(p: Part, at: [number, number]): boolean {
+  const [x, y] = p.matrix ? apply(invert(p.matrix), at[0], at[1]) : at;
   const [x0, y0, x1, y1] = p.box;
   if (p.shape === "rect") return x >= x0 && x <= x1 && y >= y0 && y <= y1;
   const rx = Math.max((x1 - x0) / 2, 1e-9);
@@ -70,6 +109,23 @@ export function selectionHas(sel: Selection, p: [number, number]): boolean {
   let inside = partHas(sel, p);
   for (const part of sel.more ?? []) inside = part.op === "add" ? inside || partHas(part, p) : inside && !partHas(part, p);
   return sel.invert ? !inside : inside;
+}
+
+/** The document box [x0, y0, x1, y1] the selection lies in, or null when it is inverted (it then
+ * reaches everywhere). The engine's bounds() (paint/selection.py). */
+export function selectionBounds(sel: Selection): [number, number, number, number] | null {
+  if (sel.invert) return null;
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const p of [sel, ...(sel.more ?? []).filter((m) => m.op === "add")]) {
+    const [x0, y0, x1, y1] = p.box;
+    for (const [x, y] of [[x0, y0], [x1, y0], [x0, y1], [x1, y1]]) {
+      const [dx, dy] = p.matrix ? apply(p.matrix, x, y) : [x, y];
+      xs.push(dx);
+      ys.push(dy);
+    }
+  }
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
 
 /** What a marquee drag from `at` does: Shift adds, Alt subtracts, a plain drag inside the selection moves it. */
@@ -110,6 +166,24 @@ export function snapAngle(from: [number, number], to: [number, number]): [number
 type ToScreen = (x: number, y: number) => [number, number];
 
 function tracePart(ctx: CanvasRenderingContext2D, part: Part, toScreen: ToScreen): void {
+  if (part.matrix) {
+    // a turned or slanted shape: its outline, carried point by point
+    const [x0, y0, x1, y1] = part.box;
+    const outline: [number, number][] =
+      part.shape === "rect"
+        ? [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+        : Array.from({ length: 96 }, (_, i) => {
+            const t = (i / 96) * Math.PI * 2;
+            return [(x0 + x1) / 2 + ((x1 - x0) / 2) * Math.cos(t), (y0 + y1) / 2 + ((y1 - y0) / 2) * Math.sin(t)] as [number, number];
+          });
+    outline.forEach(([x, y], i) => {
+      const [sx, sy] = toScreen(...apply(part.matrix!, x, y));
+      if (i) ctx.lineTo(sx, sy);
+      else ctx.moveTo(sx, sy);
+    });
+    ctx.closePath();
+    return;
+  }
   const [x0, y0] = toScreen(part.box[0], part.box[1]);
   const [x1, y1] = toScreen(part.box[2], part.box[3]);
   if (part.shape === "rect") ctx.rect(x0, y0, x1 - x0, y1 - y0);

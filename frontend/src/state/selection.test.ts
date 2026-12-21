@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { snapAngle, combineSelection, dragMode, marqueeResult, fillCommand, invertSelection, moveSelection, selectionFromDrag, selectionHas, type FillSettings } from "./selection";
+import { snapAngle, combineSelection, dragMode, followLayer, marqueeResult, fillCommand, invertSelection, moveSelection, selectionAfterDoc, selectionBounds, selectionFromDrag, selectionHas, type FillSettings } from "./selection";
 
 describe("marquee", () => {
   it("spans the drag, any way round", () => {
@@ -112,5 +112,53 @@ describe("combining with an inverted selection", () => {
     let sel = box as ReturnType<typeof combineSelection>;
     for (let i = 0; i < 70; i++) sel = combineSelection(sel, hole, "add");
     expect(sel!.more!.length).toBe(64);
+  });
+});
+
+describe("a selection follows its layer's pixels", () => {
+  const box = { shape: "rect" as const, box: [-0.2, -0.1, 0.2, 0.1] as [number, number, number, number] };
+  const T = (patch: Partial<{ tx: number; ty: number; rotation: number; scale_x: number; scale_y: number }>) => ({ tx: 0, ty: 0, rotation: 0, scale_x: 1, scale_y: 1, ...patch });
+
+  it("moved and scaled: still a box, moved and scaled with the layer", () => {
+    const moved = followLayer(box, T({}), T({ tx: 0.5, scale_x: 2, scale_y: 2 }));
+    expect(moved.box.map((v) => +v.toFixed(6))).toEqual([0.1, -0.2, 0.9, 0.2]);
+    expect(moved.matrix).toBeUndefined();
+  });
+
+  it("turned: the shape turns with it, and holds what the layer's pixels now cover", () => {
+    const turned = followLayer(box, T({ tx: 0.1 }), T({ tx: 0.1, rotation: Math.PI / 2 }));
+    // the box reached 0.3 left of the layer's origin; after a quarter turn it reaches 0.3 above it
+    expect(selectionHas(turned, [0.1, -0.25])).toBe(true);
+    expect(selectionHas(turned, [-0.15, 0])).toBe(false);
+    expect(selectionHas(box, [-0.15, 0])).toBe(true);
+  });
+
+  it("every shape follows, added and subtracted", () => {
+    const sel = { ...box, more: [{ shape: "ellipse" as const, box: [0.3, 0.3, 0.5, 0.5] as [number, number, number, number], op: "add" as const }] };
+    const moved = followLayer(sel, T({}), T({ tx: 1 }));
+    expect(moved.more![0].box).toEqual([1.3, 0.3, 1.5, 0.5]);
+  });
+
+  it("follows a transform made to the selected layer, and back on undo; not a redraw of its pixels", () => {
+    const layer = (transform: ReturnType<typeof T>, asset = "a") => ({ id: "p", kind: "image", asset, paint: true, transform }) as any;
+    const docOf = (l: any) => ({ canvas: { width_px: 100, height_px: 100 }, layers: [l] }) as any;
+    const before = docOf(layer(T({})));
+    const after = docOf(layer(T({ tx: 0.5 })));
+    const moved = selectionAfterDoc(box, before, after, "p");
+    expect(moved!.box[0]).toBeCloseTo(0.3);
+    expect(selectionAfterDoc(moved, after, before, "p")!.box[0]).toBeCloseTo(-0.2); // undone
+    // a clear on a moved layer draws the move into its pixels: the transform goes back, the pixels stay
+    expect(selectionAfterDoc(box, after, docOf(layer(T({}), "b")), "p")).toBe(box);
+    expect(selectionAfterDoc(box, before, after, "other")).toBe(box);
+  });
+});
+
+describe("selectionBounds", () => {
+  it("is the box the added shapes lie in, turned ones included; none when inverted", () => {
+    const sel = { shape: "rect" as const, box: [-1, -1, 0, 1] as [number, number, number, number], more: [{ shape: "ellipse" as const, box: [0.5, 0, 0.7, 0.2] as [number, number, number, number], op: "add" as const }, { shape: "rect" as const, box: [2, 2, 3, 3] as [number, number, number, number], op: "subtract" as const }] };
+    expect(selectionBounds(sel)).toEqual([-1, -1, 0.7, 1]);
+    const turned = { ...sel, more: undefined, matrix: [0, 1, -1, 0, 0, 0] as [number, number, number, number, number, number] };
+    expect(selectionBounds(turned)!.map((v) => +v.toFixed(9) + 0)).toEqual([-1, -1, 1, 0]);
+    expect(selectionBounds({ ...sel, invert: true })).toBeNull();
   });
 });

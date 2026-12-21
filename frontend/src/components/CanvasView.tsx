@@ -18,7 +18,9 @@ import { toolCursor } from "../cursors";
 import { contentExtent, cursorFor, grabAt, handles, layerBox, stretchAt, type Box } from "../transformBox";
 import { marks, newGestureId, paints, selectedLayer, selectedLayers, useApp, type Brush, type Eyedropper } from "../state/store";
 import { strokeCommand } from "../state/brush";
-import { dragMode, fillCommand, fillStops, snapAngle, marqueeResult, paintSelection, tracePath, type Selection, type SelectionOp } from "../state/selection";
+import { dragMode, fillCommand, fillStops, snapAngle, marqueeResult, paintSelection, selectionBounds, type Selection, type SelectionOp } from "../state/selection";
+import { Ants, MARCH_MS } from "../render/ants";
+import { clearedOn, onClearing } from "../render/clearing";
 import { Stamper, type Box as TipBox } from "../render/tips";
 import { brushTarget, strokeWhere } from "../layers/kinds";
 import { attachPreview, holdFrame } from "../text/preview";
@@ -88,7 +90,7 @@ function showCoverage(canvas: HTMLCanvasElement, stamper: Stamper, box: TipBox):
 /** A fill shown on the overlay: while its gradient is dragged, and after, until the engine's picture with it arrives. */
 type FillLook = { kind: "linear" | "radial"; stops: [number, string][]; opacity: number; line: [[number, number], [number, number]]; selection: Selection | null };
 
-function drawOverlay(canvas: HTMLCanvasElement, doc: Doc, view: View, paint: { hover: [number, number] | null; brush: Brush | null }, show: { box: Box | null; selection: Selection | null; line: [[number, number], [number, number]] | null; gradient?: FillLook | null }): void {
+function drawOverlay(canvas: HTMLCanvasElement, doc: Doc, view: View, paint: { hover: [number, number] | null; brush: Brush | null }, show: { box: Box | null; line: [[number, number], [number, number]] | null; gradient?: FillLook | null }): void {
   const ctx = canvas.getContext("2d")!;
   const dpr = view.dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -151,19 +153,6 @@ function drawOverlay(canvas: HTMLCanvasElement, doc: Doc, view: View, paint: { h
     }
   }
 
-  if (show.selection) {
-    // the selection: a dashed outline, dark and light so it shows on any picture
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    tracePath(ctx, show.selection, toScreen);
-    ctx.strokeStyle = cssVar("--c-well");
-    ctx.stroke();
-    ctx.setLineDash([4, 4]);
-    ctx.strokeStyle = cssVar("--c-ink");
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
-
   if (show.gradient) {
     // the fill as it will land, over the canvas or the selection
     const g = show.gradient;
@@ -216,11 +205,13 @@ export function CanvasView() {
   const wrapRef = useRef<HTMLDivElement>(null);
   const glRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
+  const antsRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const wrap = wrapRef.current!;
     const glCanvas = glRef.current!;
     const overlay = overlayRef.current!;
+    const antsCanvas = antsRef.current!;
     let compositor: Compositor;
     try {
       compositor = new Compositor(glCanvas);
@@ -314,6 +305,38 @@ export function CanvasView() {
     let frameHandle = 0;
     let pumpTimer = 0;
 
+    // The selection's outline: marching ants once it is made, standing still while a marquee is dragged.
+    const ants = new Ants();
+    let antsInk = { dark: cssColour("--c-well"), light: cssColour("--c-ink") };
+    let antsPhase = 0;
+    let marchTimer = 0;
+    const stopMarch = () => {
+      window.clearInterval(marchTimer);
+      marchTimer = 0;
+    };
+    /** Draw the outline of `dragged` (a marquee being dragged) or else of the selection. */
+    const paintAnts = (dragged: Selection | null) => {
+      const state = useApp.getState();
+      const view = currentView();
+      const ctx = antsCanvas.getContext("2d")!;
+      ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+      ctx.clearRect(0, 0, view.width, view.height);
+      const shown = draft?.tool === "marquee" ? dragged : state.selection;
+      if (!shown || !state.doc) return stopMarch();
+      const aspect = state.doc.canvas.width_px / state.doc.canvas.height_px;
+      const toScreen = (x: number, y: number): [number, number] => [view.width / 2 + (x - view.cx) * view.zoom, view.height / 2 + (y - view.cy) * view.zoom];
+      const [left, top] = toScreen(-aspect, -1);
+      const [right, bottom] = toScreen(aspect, 1);
+      const byte = (c: [number, number, number]) => c.map((v) => Math.round(v * 255)) as [number, number, number];
+      ants.draw(ctx, shown, { width: view.width, height: view.height, key: JSON.stringify(view) }, [left, top, right, bottom], toScreen, antsPhase, byte(antsInk.dark), byte(antsInk.light));
+      if (draft?.tool === "marquee") stopMarch();
+      else if (!marchTimer)
+        marchTimer = window.setInterval(() => {
+          antsPhase += 1;
+          if (!draft) paintAnts(null);
+        }, MARCH_MS);
+    };
+
     const invalidate = () => {
       dirty = true;
       if (!frameHandle) frameHandle = requestAnimationFrame(paint);
@@ -347,7 +370,8 @@ export function CanvasView() {
       const [hideC, showC] = ["#000000", "#ffffff"]; // theme-ok: a mask's black and white
       const colours: [string, string] = onMaskFill ? (state.brush.erase ? [hideC, showC] : [showC, hideC]) : [state.brush.colour, state.brush.background];
       const gradient: FillLook | null = line && state.fill.mode !== "colour" ? { kind: state.fill.mode, stops: fillStops(state.fill, onMaskFill ? "mask" : "layer", colours[0], colours[1]), opacity: state.fill.opacity * (onMaskFill ? 0.5 : 1), line, selection: state.selection } : (landing?.look ?? null);
-      drawOverlay(overlay, state.doc, view, { hover, brush }, { box, selection: draft?.tool === "marquee" ? marquee : state.selection, line, gradient });
+      drawOverlay(overlay, state.doc, view, { hover, brush }, { box, line, gradient });
+      paintAnts(marquee);
     };
 
     // Ask the engine for whatever is missing, but only once drags and zooms have gone quiet.
@@ -411,7 +435,7 @@ export function CanvasView() {
     const resize = () => {
       const rect = wrap.getBoundingClientRect();
       const dpr = window.devicePixelRatio || 1;
-      for (const canvas of [glCanvas, overlay]) {
+      for (const canvas of [glCanvas, overlay, antsCanvas]) {
         canvas.width = Math.max(1, Math.round(rect.width * dpr));
         canvas.height = Math.max(1, Math.round(rect.height * dpr));
       }
@@ -453,6 +477,7 @@ export function CanvasView() {
       if (state.theme !== previous.theme) {
         requestAnimationFrame(() => {
           chrome = { well: cssColour("--c-well"), checkA: cssColour("--c-check-a"), checkB: cssColour("--c-check-b") };
+          antsInk = { dark: cssColour("--c-well"), light: cssColour("--c-ink") };
           invalidate();
         });
       }
@@ -789,6 +814,51 @@ export function CanvasView() {
     window.addEventListener("keyup", onKey);
     window.addEventListener("blur", onBlur);
 
+    // Delete in a selection: the cleared pixels (or the hidden part of the mask) wait on screen like a
+    // finished eraser stroke, until the engine's picture with them arrives.
+    const offClearing = onClearing((id, on, selection) => {
+      const state = useApp.getState();
+      const layer = state.doc?.layers.find((l) => l.id === id);
+      if (!layer || stroke) return;
+      const kind = clearedOn(layer, on);
+      const pixels = kind === "layer";
+      if (pending && (pending.layer !== id || pending.kind !== kind || pendingView !== JSON.stringify(currentView()))) dropPending();
+      const [width, height] = [glCanvas.width, glCanvas.height];
+      // the part of the screen the selection reaches, in device pixels
+      const box = selectionBounds(selection);
+      const [ax, ay] = box ? toDevice(box[0], box[1]) : [0, 0];
+      const [bx, by] = box ? toDevice(box[2], box[3]) : [width, height];
+      const rect = { x: Math.max(0, Math.floor(ax) - 1), y: Math.max(0, Math.floor(ay) - 1), width: 0, height: 0 };
+      rect.width = Math.min(width, Math.ceil(bx) + 1) - rect.x;
+      rect.height = Math.min(height, Math.ceil(by) + 1) - rect.y;
+      if (rect.width <= 0 || rect.height <= 0) return;
+      // its coverage, white on black, in the red channel as a stroke's is
+      [strokeCanvas.width, strokeCanvas.height] = [rect.width, rect.height];
+      const held = document.createElement("canvas");
+      [held.width, held.height] = [rect.width, rect.height];
+      paintSelection(held.getContext("2d")!, selection, (x, y) => {
+        const [dx, dy] = toDevice(x, y);
+        return [dx - rect.x, dy - rect.y];
+      });
+      const ctx = strokeCanvas.getContext("2d", { willReadFrequently: true })!;
+      ctx.globalCompositeOperation = "source-over";
+      ctx.fillStyle = "black"; // theme-ok: coverage, not a UI colour
+      ctx.fillRect(0, 0, rect.width, rect.height);
+      ctx.drawImage(held, 0, 0);
+      if (!pending) {
+        pendingSince = performance.now();
+        const view = currentView();
+        pending = new PendingStrokes(id, kind, width, height);
+        pending.window = { cx: view.cx, cy: view.cy, halfX: view.width / 2 / view.zoom, halfY: view.height / 2 / view.zoom };
+      }
+      pending.bake(ctx.getImageData(0, 0, rect.width, rect.height).data, rect, { mode: pixels ? 3 : 1, opacity: 1, value: 0, colour: [0, 0, 0] }, state.lastSeq);
+      pendingView = JSON.stringify(currentView());
+      compositor.pending = pending;
+      window.clearTimeout(strokeTimer);
+      strokeTimer = window.setTimeout(dropPending, 30000);
+      invalidate();
+    });
+
     // For checking the WebGL composite against the engine's (parity checks).
     (window as any).__cppn = {
       compositor,
@@ -806,6 +876,7 @@ export function CanvasView() {
       observer.disconnect();
       window.clearTimeout(pumpTimer);
       cancelAnimationFrame(frameHandle);
+      stopMarch();
       wrap.removeEventListener("pointerdown", onPointerDown);
       wrap.removeEventListener("pointermove", onPointerMove);
       wrap.removeEventListener("pointerup", onPointerUp);
@@ -819,6 +890,7 @@ export function CanvasView() {
       window.removeEventListener("blur", onBlur);
       offNone();
       offPreview();
+      offClearing();
     };
   }, []);
 
@@ -827,6 +899,7 @@ export function CanvasView() {
     <div ref={wrapRef} className="canvas-view" data-tool={tool}>
       <canvas ref={glRef} className="canvas-gl" />
       <canvas ref={overlayRef} className="canvas-overlay" />
+      <canvas ref={antsRef} className="canvas-overlay" />
       <TextOverlay />
     </div>
   );

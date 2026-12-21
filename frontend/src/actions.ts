@@ -2,8 +2,10 @@
 import { create } from "zustand";
 import { brushTarget } from "./layers/kinds";
 import { pick, send, uploadAsset } from "./net/socket";
+import { showClearing } from "./render/clearing";
 import { canvasRect } from "./render/scheduler";
 import { newGestureId, selectedLayer, selectedLayers, useApp, type AppState } from "./state/store";
+import type { Selection } from "./state/selection";
 
 type Confirm = { title: string; text: string; ok: string; resolve: (ok: boolean) => void };
 
@@ -74,6 +76,9 @@ export function duplicateSelected(): void {
  * when the brush is on the mask). `merged` (Ctrl+Shift+C): everything that shows, inside the
  * selection or the whole canvas. Without a selection: the selected layers whole, with their weights,
  * original, training settings and mask. */
+/** The selection the last copy of pixels came from: a paste lands them there and selects them. */
+let copiedFrom: Selection | null = null;
+
 export function copySelected(merged = false): void {
   const state = useApp.getState();
   const layers = selectedLayers(state);
@@ -83,17 +88,20 @@ export function copySelected(merged = false): void {
     const r = canvasRect(state.doc);
     const selection = state.selection ?? { shape: "rect" as const, box: [r.x0, r.y0, r.x1, r.y1] as [number, number, number, number] };
     state.send({ type: "copy", layers: layer ? [layer.id] : [], selection, on: "layer", merged: true });
+    copiedFrom = state.selection; // the whole canvas, copied without one, is not selected on paste
     state.notify(state.selection ? "Copied the selection, merged" : "Copied the canvas, merged", "info");
     return;
   }
   if (state.selection && layer) {
     const on = brushTarget(layer, state.brush.on) === "mask" ? "mask" : "layer";
     state.send({ type: "copy", layers: [layer.id], selection: state.selection, on });
+    copiedFrom = state.selection;
     state.notify(on === "mask" ? `Copied the selection of ${layer.name}'s mask` : `Copied the selection of ${layer.name}`, "info");
     return;
   }
   if (!layers.length) return;
   state.send({ type: "copy", layers: layers.map((each) => each.id) });
+  copiedFrom = null;
   state.notify(layers.length === 1 ? `Copied ${layers[0].name}` : `Copied ${layers.length} layers`, "info");
 }
 
@@ -104,6 +112,7 @@ export function clearInside(state: AppState): void {
   if (!layer || !state.selection) return;
   const on = brushTarget(layer, state.brush.on) === "mask" ? "mask" : "layer";
   state.sendCmd({ op: "clear", id: layer.id, on, selection: state.selection });
+  showClearing(layer.id, on, state.selection); // on screen now, not when the engine's picture comes
 }
 
 /** Ctrl+X: copy the selection, then clear it (one undo step: the copy is not an edit). */
@@ -122,6 +131,8 @@ export function cutSelected(): void {
 export function pasteLayers(): void {
   const state = useApp.getState();
   state.sendCmd({ op: "paste_layers", above: state.selectedId });
+  // pixels land where they were copied from: they are selected, as Photoshop does
+  if (copiedFrom) state.setSelection(copiedFrom);
 }
 
 /** Images pasted from another app: each a new image layer above the selected one, one undo step. */

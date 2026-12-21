@@ -23,6 +23,8 @@ def _to_rgba(arr: np.ndarray) -> tuple[np.ndarray, bool]:
         arr = arr[..., None]
     channels = arr.shape[2]
     full = np.iinfo(arr.dtype).max
+    if channels == 4:
+        return np.array(arr, order="C"), True  # already RGBA: a copy, which is quicker than joining parts
     if channels in (1, 3):  # filled in place: quicker than joining copies
         out = np.empty(arr.shape[:2] + (4,), arr.dtype)
         out[..., :3] = arr
