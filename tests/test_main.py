@@ -50,9 +50,44 @@ def test_app_command_passes_its_options_to_the_launcher(monkeypatch):
     seen = {}
     monkeypatch.setattr(app_main, "run", lambda **kwargs: seen.update(kwargs))
     assert main(["app", "--no-window", "--port", "8765"]) == 0
-    assert seen == {"browser": False, "window": False, "port": 8765, "project": None}
+    assert seen == {"browser": False, "window": False, "port": 8765, "project": None, "idle_exit": None, "max_minutes": None}
     assert main(["app", "--browser", "some.cppn"]) == 0
-    assert seen == {"browser": True, "window": True, "port": None, "project": "some.cppn"}
+    assert seen == {"browser": True, "window": True, "port": None, "project": "some.cppn", "idle_exit": None, "max_minutes": None}
+    assert main(["app", "--no-window", "--idle-exit", "60", "--max-minutes", "90"]) == 0
+    assert seen["idle_exit"] == 60 and seen["max_minutes"] == 90
+
+
+def test_lifetime_ends_after_idle_time_without_a_client():
+    life = app_main.Lifetime(idle_exit=10, max_minutes=None, now=100.0)
+    assert not life.over(105.0, clients=0)
+    assert not life.over(108.0, clients=1)  # a client resets the idle clock
+    assert not life.over(117.0, clients=0)
+    assert life.over(118.5, clients=0)
+
+
+def test_lifetime_ends_at_the_hard_limit_even_with_a_client():
+    life = app_main.Lifetime(idle_exit=None, max_minutes=1, now=0.0)
+    assert not life.over(59.0, clients=1)
+    assert life.over(60.0, clients=1)
+
+
+def test_lifetime_without_limits_never_ends():
+    life = app_main.Lifetime(idle_exit=None, max_minutes=None, now=0.0)
+    assert not life.over(1e9, clients=0)
+
+
+def test_windowless_engine_exits_by_itself_when_idle(monkeypatch, tmp_path):
+    import threading
+
+    monkeypatch.setenv("CPPN_STUDIO_HOME", str(tmp_path / "home"))
+    done = threading.Event()
+
+    def go():
+        app_main.run(window=False, port=free_port(), idle_exit=1)
+        done.set()
+
+    threading.Thread(target=go, daemon=True).start()
+    assert done.wait(60), "the engine kept running with no client"
 
 
 def test_windowless_start_logs_to_a_file_and_reports_a_failed_start(monkeypatch, tmp_path):

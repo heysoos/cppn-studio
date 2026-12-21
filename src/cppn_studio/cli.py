@@ -5,7 +5,7 @@
     cppn-studio export PATH OUT [--width W] [--height H] [--print WxH] [--dpi D] [--format tiff16|png8|bigtiff16]
                                [--supersample 1|2|4] [--alpha] [--tile 1024] [--layers-dir DIR]
     cppn-studio bench [--save]
-    cppn-studio app [PATH] [--browser] [--no-window] [--port N]
+    cppn-studio app [PATH] [--browser] [--no-window] [--port N] [--idle-exit S] [--max-minutes M]
     cppn-studio mcp [PATH]
 """
 
@@ -132,7 +132,14 @@ def _cmd_bench(args) -> None:
 def _cmd_app(args) -> None:
     from .app import main as app_main
 
-    app_main.run(browser=args.browser, window=not args.no_window, port=args.port, project=args.project)
+    app_main.run(
+        browser=args.browser,
+        window=not args.no_window,
+        port=args.port,
+        project=args.project,
+        idle_exit=args.idle_exit,
+        max_minutes=args.max_minutes,
+    )
 
 
 def _cmd_mcp(args) -> None:
@@ -186,6 +193,8 @@ def _parser() -> argparse.ArgumentParser:
     app.add_argument("--browser", action="store_true", help="use the default web browser instead of a window")
     app.add_argument("--no-window", action="store_true", help="only start the engine and print its address")
     app.add_argument("--port", type=int, help="port to serve on (default: any free port)")
+    app.add_argument("--idle-exit", type=float, metavar="SECONDS", help="without a window: stop after this long with no client")
+    app.add_argument("--max-minutes", type=float, help="without a window: stop this long after starting")
     app.set_defaults(func=_cmd_app)
 
     mcp = sub.add_parser("mcp", help="serve the engine to an MCP client such as Claude, over stdio")

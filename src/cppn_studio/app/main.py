@@ -224,7 +224,31 @@ def _run_window(port: int | None, project: str | None) -> None:
         raise started["error"]
 
 
-def run(browser: bool = False, window: bool = True, port: int | None = None, project: str | None = None) -> None:
+class Lifetime:
+    """When a windowless engine should stop by itself: after `idle_exit` seconds with no client
+    connected (counted from the start), or `max_minutes` after the start whatever is connected."""
+
+    def __init__(self, idle_exit: float | None, max_minutes: float | None, now: float):
+        self.idle_exit = idle_exit
+        self.limit = None if max_minutes is None else now + max_minutes * 60
+        self.last_client = now
+
+    def over(self, now: float, clients: int) -> bool:
+        if clients:
+            self.last_client = now
+        if self.limit is not None and now >= self.limit:
+            return True
+        return self.idle_exit is not None and not clients and now - self.last_client >= self.idle_exit
+
+
+def run(
+    browser: bool = False,
+    window: bool = True,
+    port: int | None = None,
+    project: str | None = None,
+    idle_exit: float | None = None,
+    max_minutes: float | None = None,
+) -> None:
     if window and not browser:
         from . import shortcut
 
@@ -236,8 +260,13 @@ def run(browser: bool = False, window: bool = True, port: int | None = None, pro
         print(f"CPPN Studio is running at {engine.url}  (Ctrl+C to stop)", flush=True)
         if browser:
             webbrowser.open(engine.url)
+        life = Lifetime(idle_exit, max_minutes, time.monotonic())
+        connections = engine.app.state.engine.connections
         while engine.thread.is_alive():
             engine.thread.join(0.5)
+            if life.over(time.monotonic(), len(connections)):
+                print("CPPN Studio stopped: idle or time limit reached", flush=True)
+                break
     except KeyboardInterrupt:
         pass
     finally:

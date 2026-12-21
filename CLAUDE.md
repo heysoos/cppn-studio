@@ -47,7 +47,9 @@ dev/                internal notes: superpowers/ (design specs, plans), handoff,
 cd frontend; npx vitest run                        UI logic tests
 cd frontend; npm run check:theme                   no colour literals outside themes/
 cd frontend; npm run build                         type-check and build the UI into app/static
-.venv\Scripts\python.exe -m cppn_studio.cli app --no-window --port 8766    engine + UI in a browser
+.venv\Scripts\python.exe -m cppn_studio.cli app --no-window --port 8766 --idle-exit 300 --max-minutes 120
+                                                   engine + UI in a browser (stops itself)
+.venv\Scripts\python.exe scripts\leftovers.py [--port N] [--kill]   dev servers, headless browsers left running
 ```
 
 ## How it fits together
@@ -71,5 +73,9 @@ cd frontend; npm run build                         type-check and build the UI i
 - The user runs the native app; it only picks up changes after a UI rebuild and a restart.
 - UI changes are driven and screenshotted in the real UI in every state before they're called
   done (`docs/ui-style.md`, rules 20–30 and "Done means").
+- Leave nothing running. Every engine started for dev work gets `--idle-exit` and `--max-minutes`;
+  headless browsers are Playwright's, closed in a `with`/`finally`. Whoever starts one stops it, and
+  `scripts/leftovers.py` (with `--port` for your own engine) prints "none left" before the work is
+  reported done; agent reports include that output. Never stop the native app or `cppn-studio mcp`.
 - Write a failing test before a fix or feature. Keep the UI plain: visual controls over text
   menus, right-click resets a control, rarely used settings folded away.
