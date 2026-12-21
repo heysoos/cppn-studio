@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { dropPointerFocus, keepsPointerFocus } from "./focus";
 import type { Focused } from "./keys";
 
-type Fake = { tag: string; type?: string; role?: string; keeps?: boolean; blurred: number; blur(): void; contains(other: unknown): boolean };
+type Fake = { tag: string; type?: string; role?: string; keeps?: boolean; quiet?: boolean; blurred: number; blur(): void; contains(other: unknown): boolean };
 const el = (tag: string, more: Partial<Fake> = {}): Fake => {
   const made: Fake = { tag, blurred: 0, ...more, blur: () => {}, contains: (other) => other === made };
   made.blur = () => {
@@ -18,11 +18,14 @@ const read = (e: unknown): (Focused & { keeps?: boolean }) | null => {
   const f = e as Fake;
   return { tag: f.tag, type: f.type, role: f.role, keeps: f.keeps };
 };
+const quiet = (e: unknown) => {
+  (e as Fake).quiet = true;
+};
 
 function setup() {
   const win = new EventTarget();
   doc.activeElement = null;
-  dropPointerFocus(win, doc, read);
+  dropPointerFocus(win, doc, read, quiet);
   /** A click: pointerdown on `target`, which takes focus, then pointerup. */
   const click = (target: Fake, takesFocus = true) => {
     const down = new Event("pointerdown");
@@ -48,9 +51,9 @@ describe("focus after a click", () => {
     expect(doc.activeElement).toBeNull();
   });
 
-  it("leaves a clicked slider, tab or role=button", () => {
+  it("leaves a clicked tab or role=button", () => {
     const { click } = setup();
-    for (const role of ["slider", "tab", "button"]) {
+    for (const role of ["tab", "button"]) {
       const it = el("DIV", { role });
       click(it);
       expect(it.blurred).toBe(1);
@@ -63,6 +66,16 @@ describe("focus after a click", () => {
       click(keep);
       expect(keep.blurred).toBe(0);
       expect(doc.activeElement).toBe(keep);
+    }
+  });
+
+  it("keeps a clicked slider, range or radio, whose arrow keys step it (they would nudge the layer otherwise), with no ring", () => {
+    const { click } = setup();
+    for (const keep of [el("DIV", { role: "slider" }), el("INPUT", { type: "range" }), el("INPUT", { type: "radio" })]) {
+      click(keep);
+      expect(keep.blurred).toBe(0);
+      expect(doc.activeElement).toBe(keep);
+      expect(keep.quiet).toBe(true);
     }
   });
 
@@ -96,10 +109,11 @@ describe("focus after a click", () => {
     expect(button.blurred).toBe(0);
   });
 
-  it("keepsPointerFocus: only text entry, selects and marked controls", () => {
+  it("keepsPointerFocus: only text entry, selects, arrow-key controls and marked controls", () => {
     expect(keepsPointerFocus({ tag: "BUTTON" })).toBe(false);
     expect(keepsPointerFocus({ tag: "INPUT", type: "checkbox" })).toBe(false);
-    expect(keepsPointerFocus({ tag: "INPUT", type: "range" })).toBe(false);
+    expect(keepsPointerFocus({ tag: "INPUT", type: "range" })).toBe(true);
+    expect(keepsPointerFocus({ tag: "DIV", role: "slider" })).toBe(true);
     expect(keepsPointerFocus({ tag: "INPUT", type: "number" })).toBe(true);
     expect(keepsPointerFocus({ tag: "DIV", editable: true })).toBe(true);
     expect(keepsPointerFocus({ tag: "SELECT" })).toBe(true);

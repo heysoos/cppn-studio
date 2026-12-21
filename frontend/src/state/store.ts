@@ -336,9 +336,10 @@ export const useApp = create<AppState>()((set, get) => ({
   requestFit: () => set({ needsFit: true }),
   setTool: (tool) =>
     set((s) => {
-      // choosing a tool leaves transform mode; the brush picked on a live layer paints its mask
+      // choosing a tool leaves transform mode and puts an armed eyedropper away; the brush picked
+      // on a live layer paints its mask
       const on = marks(tool) ? brushOnPick(selectedLayer(s), s.brush.on) : s.brush.on;
-      return { tool, transforming: false, transformEdit: null, brush: on === s.brush.on ? s.brush : { ...s.brush, on, erase: on === "mask" } };
+      return { tool, transforming: false, transformEdit: null, eyedropper: null, brush: on === s.brush.on ? s.brush : { ...s.brush, on, erase: on === "mask" } };
     }),
   brush: { ...DEFAULT_BRUSH },
   setBrush: (patch) => set((state) => ({ brush: { ...state.brush, ...patch } })),

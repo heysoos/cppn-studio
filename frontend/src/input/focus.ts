@@ -2,15 +2,23 @@
 // act on the button (Enter clicks it again: Enter after E went back to the brush button clicked
 // before) and the browser would draw its focus ring, since a key was used. Tab still focuses and
 // shows the ring. Text fields and selects keep focus, and so does anything inside
-// [data-keeps-focus] (a control whose arrow keys step it after a click).
-import { describe, isTextEntry, type Focused } from "./keys";
+// [data-keeps-focus]. Sliders, ranges and radios keep it too, since their arrow keys step them
+// (blurred, the arrows would nudge the selected layer instead), but marked [data-pointer-focus]
+// until they lose it, which hides their ring (styles/app.css).
+import { describe, isTextEntry, keepsArrowKeys, type Focused } from "./keys";
 
 type Read = (el: unknown) => (Focused & { keeps?: boolean }) | null;
 
 /** Whether focus given by a click stays: only where keys are meant to go next. */
 export function keepsPointerFocus(el: Focused & { keeps?: boolean }): boolean {
-  return !!el.keeps || isTextEntry(el) || el.tag === "SELECT";
+  return !!el.keeps || keepsArrowKeys(el);
 }
+
+const quietDom = (el: unknown) => {
+  const node = el as HTMLElement;
+  node.setAttribute?.("data-pointer-focus", "");
+  node.addEventListener?.("blur", () => node.removeAttribute("data-pointer-focus"), { once: true });
+};
 
 const readDom: Read = (el) => {
   const focused = describe(el as EventTarget);
@@ -20,7 +28,7 @@ const readDom: Read = (el) => {
 type Blurrable = { blur(): void; contains?(other: unknown): boolean };
 
 /** Listen on `win` (the window) for presses; returns the function that stops listening. */
-export function dropPointerFocus(win: EventTarget, doc: { activeElement: unknown }, read: Read = readDom): () => void {
+export function dropPointerFocus(win: EventTarget, doc: { activeElement: unknown }, read: Read = readDom, quiet: (el: unknown) => void = quietDom): () => void {
   let pressed: unknown = null; // what the pointer went down on, while it is down
   let given: unknown = null; // what took focus during the press
   const down = (e: Event) => {
@@ -37,7 +45,9 @@ export function dropPointerFocus(win: EventTarget, doc: { activeElement: unknown
     pressed = given = null;
     if (!el || !took) return;
     const focused = read(el);
-    if (focused && !keepsPointerFocus(focused)) el.blur();
+    if (!focused) return;
+    if (!keepsPointerFocus(focused)) el.blur();
+    else if (!isTextEntry(focused) && focused.tag !== "SELECT") quiet(el);
   };
   win.addEventListener("pointerdown", down, true);
   win.addEventListener("focusin", focusIn, true);

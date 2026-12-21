@@ -51,6 +51,11 @@ select {
   outline-offset: 1px;
 }
 
+/* a slider clicked keeps focus for its arrow keys, without a ring (input/focus.ts) */
+[data-pointer-focus]:focus-visible {
+  outline: none;
+}
+
 /* ------------------------------------------------------------------ window */
 
 .app {

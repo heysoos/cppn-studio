@@ -80,3 +80,15 @@ describe("D", () => {
     expect(TOOLS.find((t) => t.tool === "fill")!.title).toContain(DEFAULT_COLOURS_KEY);
   });
 });
+
+describe("switching tools", () => {
+  it("puts away an armed eyedropper: the next click is the new tool's", () => {
+    useApp.getState().setEyedropper({ pick: () => {} } as any);
+    onShortcut(press("b"));
+    expect(useApp.getState().tool).toBe("brush");
+    expect(useApp.getState().eyedropper).toBeNull();
+    useApp.getState().setEyedropper({ pick: () => {} } as any);
+    useApp.getState().setTool("marquee"); // the tool bar
+    expect(useApp.getState().eyedropper).toBeNull();
+  });
+});
