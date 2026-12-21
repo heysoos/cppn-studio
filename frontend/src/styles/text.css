@@ -323,11 +323,14 @@
 }
 
 .text-thumb {
+  /* the same box as the other rows' thumbnails, so every name starts at one line */
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--c-line);
   color: var(--c-ink);
   background: var(--c-raised);
   font-weight: 600;
