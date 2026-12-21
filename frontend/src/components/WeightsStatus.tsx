@@ -1,32 +1,31 @@
-// Where a layer's weights stand, as a coloured chip (Seed, Preset, Trained, Edited, or Training and
-// Paused during a run), and the icon buttons that put them back to a restore point or to zero. Shown in the
+// Where a layer's weights stand, as a coloured chip (Seed, Preset, Trained, Edited, or Training while
+// it trains), and the icon buttons that put them back to a restore point or to zero. Shown in the
 // Network tab's Weights section and in the weights drawer's header.
 import type { ReactNode } from "react";
 import type { CPPNLayer } from "../protocol";
 import { helpAttrs } from "../kit/help";
 import { useApp } from "../state/store";
-import { chipState } from "../weights/chip";
-import type { RestorePoint, WeightsView } from "../weights/view";
+import type { RestorePoint, WeightsStatus, WeightsView } from "../weights/view";
 import { CloseIcon, PresetIcon, SeedIcon, TrainedIcon, ZeroIcon } from "./icons";
 
+const NAMES: Record<WeightsStatus, string> = { seed: "Seed", preset: "Preset", trained: "Trained", edited: "Edited", training: "Training" };
+
 export function StatusChip({ layer, view }: { layer: CPPNLayer; view: WeightsView | null }) {
-  const run = useApp((s) => (s.training?.layer === layer.id ? s.training : null));
+  const training = useApp((s) => (s.training?.layer === layer.id && s.training.status === "running" ? s.training.step : null));
   if (!view) return null;
-  const { status, name, steps } = chipState(view.status, run, layer.trained_steps);
-  const count = `${steps.toLocaleString()} steps`;
-  const detail = { seed: `#${layer.net.seed}`, preset: "", trained: steps ? count : "", edited: "by hand", training: count, paused: count }[status];
+  const status: WeightsStatus = training !== null ? "training" : view.status;
+  const detail = { seed: `#${layer.net.seed}`, preset: "", trained: layer.trained_steps ? `${layer.trained_steps.toLocaleString()} steps` : "", edited: "by hand", training: `${(training ?? 0).toLocaleString()} steps` }[status];
   const help = {
     seed: "The weights as the seed draws them.",
     preset: "The weights the preset came with.",
     trained: "The weights where training stopped.",
     edited: "Changed by hand since the last restore point.",
     training: "Training is changing the weights now.",
-    paused: "Training is paused: Resume in the Train tab carries on from here.",
   }[status];
   return (
-    <span className="weights-chip" data-status={status} {...helpAttrs(name, help)}>
+    <span className="weights-chip" data-status={status} {...helpAttrs(NAMES[status], help)}>
       {status === "training" && <b className="weights-pulse" />}
-      {name} {detail && <i>{detail}</i>}
+      {NAMES[status]} {detail && <i>{detail}</i>}
     </span>
   );
 }
