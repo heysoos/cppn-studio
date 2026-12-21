@@ -1,9 +1,10 @@
-// The Network tab's "Weights": how a tanh network's weights are drawn from its seed (a tile per way,
-// each showing the picture that draw gives this layer and the shape of its spread), the weight and
-// bias scales on one pad beside a larger picture of the chosen draw, a histogram of every weight,
-// and the button that opens the weights drawer under the canvas. While the pad is dragged the
-// picture and the histogram follow it; the network changes when the drag ends.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+// The Network tab's "Weights", top to bottom: New seed and the button that opens the weights drawer
+// under the canvas; a histogram of every weight; the weight and bias scales on one pad beside a
+// larger picture of the chosen draw; how a tanh network's weights are drawn from its seed (a tile
+// per way, each showing the picture that draw gives this layer and the shape of its spread).
+// Pictures take the canvas's shape. While the pad is dragged the picture and the histogram follow
+// it; the network changes when the drag ends.
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CPPNLayer, InitScheme, NetworkSpec } from "../protocol";
 import { DEFAULT_NET } from "../protocol";
 import { helpAttrs } from "../kit/help";
@@ -356,6 +357,7 @@ export function StartingWeights({ layer, restart, reseed }: { layer: CPPNLayer; 
   const net = layer.net;
   const open = useApp((s) => s.weightsOpen);
   const setOpen = useApp((s) => s.setWeightsOpen);
+  const canvas = useApp((s) => s.doc!.canvas);
   const tanh = net.activation === "tanh";
   const scheme = net.init ?? "classic";
   const [drag, setDrag] = useState<[number, number] | null>(null);
@@ -377,10 +379,32 @@ export function StartingWeights({ layer, restart, reseed }: { layer: CPPNLayer; 
       clearTimeout(timer);
     };
   }, [busy]);
+  const buttons = (
+    <div className="row weights-buttons">
+      <Button onClick={reseed} help="A new seed: new starting weights drawn the same way.">
+        <DiceIcon /> New seed
+      </Button>
+      <Button kind={open ? "primary" : "plain"} onClick={() => setOpen(!open)} help="Opens the weights under the canvas: see every neuron's inputs and drag them by hand.">
+        <WeightsIcon /> {open ? "Hide weights" : "Show weights"}
+      </Button>
+    </div>
+  );
+  const aspect = +(canvas.width_px / canvas.height_px).toFixed(4);
   return (
-    <div className="starting-weights">
+    <div className="starting-weights" style={{ "--canvas-aspect": aspect } as CSSProperties}>
+      {buttons}
       {tanh ? (
         <>
+          <div {...helpAttrs("Weights now", "Every weight and bias in this network, blue below zero, red above. Follows the pad, training and your edits.")}>
+            <WeightsHistogram values={values} ruler={rulerMax(net)} title={countLabel(paramTotal(net))} />
+          </div>
+          <div className="init-pad-row">
+            <ScalePad weight={set.init_weight} bias={set.init_bias} disabled={FIXED.includes(scheme)} onDrag={setDrag} onCommit={(init_weight, init_bias) => void restart({ init_weight, init_bias })} />
+            <div className="init-preview" {...helpAttrs("Preview", "This layer drawn the chosen way at these scales, before any training. Follows the pad live.")}>
+              <canvas ref={picture(scheme)} />
+              <span>as drawn, before training</span>
+            </div>
+          </div>
           <Block label={NETWORK.init.label} help={NETWORK.init.help}>
             <div
               className="init-tiles"
@@ -415,30 +439,12 @@ export function StartingWeights({ layer, restart, reseed }: { layer: CPPNLayer; 
               ))}
             </div>
           </Block>
-          <div className="init-pad-row">
-            <ScalePad weight={set.init_weight} bias={set.init_bias} disabled={FIXED.includes(scheme)} onDrag={setDrag} onCommit={(init_weight, init_bias) => void restart({ init_weight, init_bias })} />
-            <div className="init-preview" {...helpAttrs("Preview", "This layer drawn the chosen way at these scales, before any training. Follows the pad live.")}>
-              <canvas ref={picture(scheme)} />
-              <span>as drawn, before training</span>
-            </div>
-          </div>
-          <div {...helpAttrs("Weights now", "Every weight and bias in this network, blue below zero, red above. Follows the pad, training and your edits.")}>
-            <WeightsHistogram values={values} ruler={rulerMax(net)} title={countLabel(paramTotal(net))} />
-          </div>
           {scheme === "student_t" && <Setting spec={NETWORK.init_nu} value={net.init_nu ?? DEFAULT_NET.init_nu} onChange={(init_nu) => void restart({ init_nu })} />}
           {scheme === "sparse" && <Setting spec={NETWORK.init_k} value={net.init_k ?? DEFAULT_NET.init_k} onChange={(init_k) => void restart({ init_k: Math.max(1, Math.round(init_k)) })} />}
         </>
       ) : (
         <p className="weights-note">{net.activation === "sine" ? "Sine (SIREN)" : "Filters (MFN)"} networks draw their own starting weights, matched to their waves.</p>
       )}
-      <div className="row">
-        <Button onClick={reseed} help="A new seed: new starting weights drawn the same way.">
-          <DiceIcon /> New seed
-        </Button>
-        <Button kind={open ? "primary" : "plain"} onClick={() => setOpen(!open)} help="Opens the weights under the canvas: see every neuron's inputs and drag them by hand.">
-          <WeightsIcon /> {open ? "Hide weights" : "Show weights"}
-        </Button>
-      </div>
     </div>
   );
 }

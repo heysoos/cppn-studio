@@ -78,6 +78,13 @@ presets and recovery copies stay where they were.
   top and selected ones first, and keeps the sharp picture while zooming until the new one is
   ready.
 - Training tests check that training works, not how far the loss falls.
+- **Network tab**: the diagram no longer sits above every section; it, the scales, the seed and
+  the presets share the first rail section, **Overview**. The diagram fits the panel (its output
+  and parameter count were cut off). **Weights** puts New seed and Show weights first, then the
+  histogram, the pad and the preview, then the draws; choosing Weights on the rail opens the
+  weights drawer (close it as before). The draw tiles are smaller and shaped like the canvas
+  (they were cropped to a portrait shape). The status chip no longer touches the title, and the
+  step count no longer shifts the header while training.
 
 ### License
 

@@ -2090,6 +2090,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .section-head {
+  gap: var(--s-2); /* the title never touches what follows it: a status chip, buttons */
   margin-bottom: var(--s-1);
 }
 
@@ -2462,7 +2463,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .rail-body .init-tiles {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 /* a sub-heading inside a rail section (Fourier features, Latent in Inputs) */

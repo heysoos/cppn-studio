@@ -19,24 +19,37 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
-  padding: 4px 4px 5px;
+  gap: 2px;
+  min-width: 0;
+  padding: 3px 3px 4px;
   background: var(--c-field);
   border: 1px solid var(--c-line-soft);
-  border-radius: 7px;
+  border-radius: 6px;
   color: var(--c-ink);
-  font-size: 12px;
+  font-size: 11px;
   cursor: pointer;
+}
+
+.init-tile span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .init-tile:hover {
   border-color: var(--c-line);
 }
 
+/* Lit and outlined tiles keep one weight, so nothing shifts when training starts. */
 .init-tile[data-on] {
   border-color: var(--c-accent);
   box-shadow: 0 0 0 1px var(--c-accent);
-  font-weight: 700;
+}
+
+.init-tile[data-on],
+.init-tile[data-drawn] {
+  color: var(--c-accent-strong);
 }
 
 /* Drawn this way, then trained or edited: outlined, not lit. */
@@ -66,20 +79,22 @@
   to { background-position: -20% 0; }
 }
 
+/* The canvas's shape (--canvas-aspect), never cropped; a very tall canvas is fitted inside. */
 .init-tile canvas:not(.init-glyph) {
   display: block;
   width: 100%;
-  aspect-ratio: 5 / 6;
-  object-fit: cover;
+  aspect-ratio: var(--canvas-aspect, 1);
+  max-height: 64px;
+  object-fit: contain;
   background: var(--c-well);
-  border-radius: 4px;
+  border-radius: 3px;
 }
 
 /* The shape of each draw's spread against a dashed normal, on its tile. */
 .init-glyph {
   display: block;
   width: 100%;
-  height: 30px;
+  height: 20px;
 }
 
 /* The pad, and beside it the chosen draw's picture, larger. */
@@ -94,13 +109,15 @@
   flex: 0 0 132px;
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 4px;
 }
 
 .init-preview canvas {
   display: block;
   width: 132px;
-  height: 158px;
+  aspect-ratio: var(--canvas-aspect, 1);
+  max-height: 160px;
   object-fit: contain;
   background: var(--c-well);
   border: 1px solid var(--c-line-soft);
@@ -124,7 +141,7 @@
   position: relative;
   flex: 1;
   min-width: 0;
-  min-height: 170px;
+  min-height: 150px;
   background: var(--c-field);
   border: 1px solid var(--c-line-soft);
   border-radius: 7px;
@@ -144,10 +161,15 @@
   height: 100%;
 }
 
-/* Section header: the status chip and the restore icons. */
+/* Section header: the status chip beside the title (the header's gap spaces them), then the
+   restore icons at the right. A folding header's title button must not push the chip away. */
 .section-head:has(.weights-chip) .section-fold {
   flex: 0 0 auto;
-  margin-right: 8px;
+}
+
+/* New seed and Show weights, at the top of the section. */
+.weights-buttons {
+  margin-bottom: var(--s-2);
 }
 
 .section-gap {
@@ -169,6 +191,7 @@
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   color: var(--c-chip-ink);
   background: var(--stc);
