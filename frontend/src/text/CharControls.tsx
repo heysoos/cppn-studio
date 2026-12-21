@@ -1,23 +1,27 @@
 // The type settings: font, style, size, leading, tracking, colours, alignment, and the rarely
 // used ones folded away. The same controls make the character bar over the canvas (Type tool)
 // and the Type section of the Layer tab.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SIZE_RANGE } from "./sizes";
-import type { TextAlign, TextLayer, TextProps } from "../protocol";
+import type { StrokePosition, TextAlign, TextLayer, TextProps } from "../protocol";
 import { helpAttrs, clickKeys } from "../kit/help";
 import { useFold } from "../kit/fold";
 import { newGestureId, useApp } from "../state/store";
-import { Segmented, Select, Slider, Toggle } from "../components/controls";
-import { AlignIcon, FaceStyleIcon } from "../components/icons";
-import { closestStyle, cssFamily, loadFace, loadFontList, regularFace, rememberFont, resolveFace, searchFamilies, useFonts, type Family } from "./fonts";
+import { Select, Slider } from "../components/controls";
+import { AlignIcon, ChevronIcon, FaceStyleIcon, SnapBackIcon, StrokePositionIcon } from "../components/icons";
+import { CHAR_ROWS, CHAR_SETTINGS } from "./charSettings";
+import { closestStyle, cssFamily, loadFontList, readyFace, regularFace, rememberFont, resolveFace, searchFamilies, useFonts, type Family } from "./fonts";
 import { FontTrial, stepFamily, type FontChoice } from "./fontTrial";
 import { AUTO_LEADING } from "./layout";
 import { TEXT_DEFAULTS } from "./model";
 
 export type CharValues = Omit<TextProps, "text" | "box">;
 export type CharChange = (props: Partial<TextProps>, gesture?: string) => void;
+/** Show settings on the text for a moment, in the page only (null: as it is). */
+export type CharTry = (props: Partial<TextProps> | null) => void;
 
-/** A family's name drawn in its own regular face, loaded once it scrolls into view. */
+/** A family's name drawn in its own regular face, loaded once it scrolls into view (with its
+ * measurements, so hovering it shows it on the text at once). */
 function FamilyName({ family }: { family: Family }) {
   const ref = useRef<HTMLSpanElement>(null);
   const { loaded } = useFonts();
@@ -27,7 +31,7 @@ function FamilyName({ family }: { family: Family }) {
     if (!el || loaded.has(face.id) || typeof IntersectionObserver === "undefined") return;
     const seen = new IntersectionObserver((entries) => {
       if (entries.some((e) => e.isIntersecting)) {
-        void loadFace(face.id);
+        void readyFace(face.id);
         seen.disconnect();
       }
     });
@@ -43,13 +47,12 @@ function FamilyName({ family }: { family: Family }) {
 
 /** How long a pause ends a run of arrow presses on the closed font button: one undo step per run. */
 const STEP_RUN_MS = 1000;
-/** A hovered font is shown once the pointer has rested on it this long, so sweeping down the list is cheap. */
-const HOVER_MS = 60;
 
-/** The font family: a button showing it, opening a searchable list. Hovering a family, or the arrow
- * keys, try it on the text; the click, Enter, or closing the list keeps what is shown, Escape goes
- * back. With the list closed the button keeps focus, and the arrows step to the previous and next. */
-export function FontPicker({ font, style, onChange }: { font: string; style: string; onChange: CharChange }) {
+/** The font family: a button showing it, opening a searchable list. Hovering a family previews it on
+ * the text (drawn in the page only, so it is immediate); the arrow keys, a click or Enter apply one,
+ * Escape goes back. Closed, the button stays armed (outlined) and the arrows step through the fonts,
+ * as the blend-mode control does. */
+export function FontPicker({ font, style, onChange, onTry }: { font: string; style: string; onChange: CharChange; onTry?: CharTry }) {
   const { list, families, recent } = useFonts();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -57,14 +60,15 @@ export function FontPicker({ font, style, onChange }: { font: string; style: str
   const trial = useRef<FontTrial | null>(null);
   const onChangeNow = useRef(onChange);
   onChangeNow.current = onChange;
-  const hoverTimer = useRef<number | undefined>(undefined);
+  const onTryNow = useRef(onTry);
+  onTryNow.current = onTry;
   const pointer = useRef<[number, number]>([-1, -1]);
   const run = useRef({ gesture: "", at: 0 });
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   useEffect(() => void loadFontList(), []);
-  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
+  useEffect(() => () => trial.current?.leave(), []);
   const resolved = list ? resolveFace(list, font, style) : { face: null, exact: true };
   const family = families.find((f) => f.name.toLowerCase() === font.toLowerCase());
   const matches = query ? searchFamilies(families, query) : families;
@@ -76,7 +80,6 @@ export function FontPicker({ font, style, onChange }: { font: string; style: str
   };
 
   const close = () => {
-    window.clearTimeout(hoverTimer.current);
     setOpen(false);
     setQuery("");
     trial.current = null;
@@ -97,7 +100,6 @@ export function FontPicker({ font, style, onChange }: { font: string; style: str
   }, [hi, open]);
 
   const choose = (fam: Family) => {
-    window.clearTimeout(hoverTimer.current);
     trial.current?.settle(fam);
     rememberFont(fam.name);
     close();
@@ -105,7 +107,7 @@ export function FontPicker({ font, style, onChange }: { font: string; style: str
   };
   const begin = () => {
     const gesture = newGestureId();
-    trial.current = new FontTrial({ font, style }, (c) => onChangeNow.current(c, gesture), pick);
+    trial.current = new FontTrial({ font, style }, (c) => onChangeNow.current(c, gesture), pick, (c) => onTryNow.current?.(c));
     const at = Math.max(0, families.findIndex((f) => f.name === family?.name));
     setHi(recent.length && family && recent.includes(family.name) ? recent.indexOf(family.name) : recentFams.length + at);
     setOpen(true);
@@ -117,15 +119,15 @@ export function FontPicker({ font, style, onChange }: { font: string; style: str
     return x !== e.clientX || y !== e.clientY;
   };
   const hover = (e: React.PointerEvent, i: number) => {
-    if (!moved(e)) return;
+    if (!moved(e) || !trial.current) return;
     setHi(i);
-    window.clearTimeout(hoverTimer.current);
-    hoverTimer.current = window.setTimeout(() => trial.current?.hover(items[i]), HOVER_MS);
+    // the face and its measurements start loading now; the preview draws as soon as they are here
+    const choice = pick(items[i], trial.current.base);
+    const face = list ? resolveFace(list, choice.font, choice.style).face : null;
+    if (face) void readyFace(face.id);
+    trial.current.hover(items[i]);
   };
-  const leave = () => {
-    window.clearTimeout(hoverTimer.current);
-    trial.current?.leave();
-  };
+  const leave = () => trial.current?.leave();
   const step = (dir: 1 | -1) => {
     const next = stepFamily(families, font, dir);
     if (!next || next.name === family?.name) return;
@@ -141,6 +143,7 @@ export function FontPicker({ font, style, onChange }: { font: string; style: str
         type="button"
         ref={button}
         className="font-pick"
+        role="combobox"
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => (open ? close() : begin())}
@@ -175,7 +178,6 @@ export function FontPicker({ font, style, onChange }: { font: string; style: str
               e.stopPropagation();
               if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
-                window.clearTimeout(hoverTimer.current);
                 const next = Math.min(items.length - 1, Math.max(0, hi + (e.key === "ArrowDown" ? 1 : -1)));
                 setHi(next);
                 if (items[next]) trial.current?.settle(items[next]);
@@ -282,7 +284,7 @@ const FACE_STYLES = [
   { key: "super", label: "Superscript", help: "Smaller letters raised above the line." },
 ] as const;
 
-/** B, I, U, sub and super toggles. Sub and super exclude each other. Right-click clears all five. */
+/** B, I, U, sub, super and all-caps toggles. Sub and super exclude each other. Right-click clears all six. */
 function FaceStyleButtons({ v, onChange }: { v: CharValues; onChange: CharChange }) {
   const on = (k: (typeof FACE_STYLES)[number]["key"]) => (k === "sub" || k === "super" ? v.script === k : v[k]);
   return (
@@ -292,7 +294,7 @@ function FaceStyleButtons({ v, onChange }: { v: CharValues; onChange: CharChange
       aria-label="Forced styles"
       onContextMenu={(e) => {
         e.preventDefault();
-        if (v.bold || v.italic || v.underline || v.script !== "none") onChange({ bold: false, italic: false, underline: false, script: "none" });
+        if (v.bold || v.italic || v.underline || v.caps || v.script !== "none") onChange({ bold: false, italic: false, underline: false, caps: false, script: "none" });
       }}
     >
       {FACE_STYLES.map((b) => (
@@ -309,88 +311,155 @@ function FaceStyleButtons({ v, onChange }: { v: CharValues; onChange: CharChange
           <FaceStyleIcon style={b.key} />
         </button>
       ))}
+      <button type="button" className="icon-button" aria-pressed={v.caps} aria-label="All caps" data-active={v.caps || undefined} onClick={() => onChange({ caps: !v.caps })} {...helpAttrs("All caps", CHAR_SETTINGS.caps.help, "Click to toggle · right-click clears all")}>
+        {CHAR_SETTINGS.caps.icon}
+      </button>
     </div>
   );
 }
 
-/** Every type setting. `bar`: laid out in one row with the rare ones folded; otherwise stacked. */
-export function CharControls({ values: v, onChange, bar }: { values: CharValues; onChange: CharChange; bar?: boolean }) {
+/** Where the outline sits: three small icon buttons. */
+function StrokePositionButtons({ at, onChange }: { at: StrokePosition; onChange: CharChange }) {
+  return (
+    <div
+      className="align-buttons"
+      role="radiogroup"
+      aria-label="Stroke position"
+      onContextMenu={(e) => {
+        e.preventDefault();
+        if (at !== "outside") onChange({ stroke_position: "outside" });
+      }}
+    >
+      {STROKE_AT.map((p) => (
+        <button key={p.value} type="button" role="radio" className="icon-button" aria-checked={at === p.value} aria-label={p.label} data-active={at === p.value || undefined} onClick={() => onChange({ stroke_position: p.value })} {...helpAttrs(p.label, p.help, clickKeys({ reset: true }))}>
+          <StrokePositionIcon at={p.value} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const STROKE_AT: { value: StrokePosition; label: string; help: string }[] = [
+  { value: "outside", label: "Stroke outside", help: "The outline sits outside the letters' edge." },
+  { value: "center", label: "Stroke centre", help: "The outline sits across the letters' edge." },
+  { value: "inside", label: "Stroke inside", help: "The outline sits inside the letters' edge." },
+];
+
+/** Kerning, in its grid cell: the icon and Metrics or Off; a click toggles it. */
+function KerningCell({ on, onChange }: { on: boolean; onChange: CharChange }) {
+  const k = CHAR_SETTINGS.kerning;
+  return (
+    <button
+      type="button"
+      className="char-cell"
+      aria-pressed={on}
+      aria-label={k.label}
+      onClick={() => onChange({ kerning: !on })}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        if (!on) onChange({ kerning: true });
+      }}
+      {...helpAttrs(k.label, k.help, clickKeys({ reset: true }))}
+    >
+      {k.icon}
+      <span className="char-cell-value">{on ? "Metrics" : "Off"}</span>
+    </button>
+  );
+}
+
+/** Puts every type setting back to its default; the text, its box and its transform stay. */
+export function ResetCharButton({ onReset }: { onReset: () => void }) {
+  return (
+    <button type="button" className="icon-button" aria-label="Reset type" onClick={onReset} {...helpAttrs("Reset type", "Every type setting back to its default. The text, box and transform stay.")}>
+      <SnapBackIcon />
+    </button>
+  );
+}
+
+/** Every type setting. `bar`: one row over the canvas with the rare ones folded under More;
+ * otherwise the Layer tab's grid, two icon-labelled settings to a row. */
+export function CharControls({ values: v, onChange, onTry, onReset, bar }: { values: CharValues; onChange: CharChange; onTry?: CharTry; onReset?: () => void; bar?: boolean }) {
   const [more, toggleMore] = useFold("Type more", true);
   const autoLeading = v.size * AUTO_LEADING;
-  const size = <Slider label="Size" value={v.size} min={SIZE_RANGE[0]} max={SIZE_RANGE[1]} log scrubStep={1} digits={1} suffix=" pt" resetTo={TEXT_DEFAULTS.size} help="Type size in points, at the canvas's dpi." onChange={(x, g) => onChange({ size: tenth(x) }, g)} />;
-  const leading = (
-    <Slider
-      label={v.leading === null ? "Leading auto" : "Leading"}
-      value={v.leading ?? autoLeading}
-      min={0.5}
-      max={2000}
-     
-      log
-      digits={1}
-      suffix=" pt"
-      resetTo={autoLeading}
-      help="Space from one baseline to the next. Auto is 120% of the size."
-      onChange={(x, g) => onChange({ leading: Math.abs(x - autoLeading) < 1e-9 ? null : tenth(x) }, g)}
-    />
-  );
-  const tracking = <Slider label="Tracking" value={v.tracking} min={-200} max={1000} digits={0} resetTo={0} help="Space added between all letters, in thousandths of an em." onChange={(x, g) => onChange({ tracking: Math.round(x) }, g)} />;
+  const S = CHAR_SETTINGS;
+  const meter = (k: keyof typeof CHAR_SETTINGS) => ({ icon: S[k].icon, label: S[k].label, help: S[k].help });
+  const cells: Record<(typeof CHAR_ROWS)[number][number], ReactNode> = {
+    size: <Slider {...meter("size")} value={v.size} min={SIZE_RANGE[0]} max={SIZE_RANGE[1]} log scrubStep={1} digits={1} suffix=" pt" resetTo={TEXT_DEFAULTS.size} onChange={(x, g) => onChange({ size: tenth(x) }, g)} />,
+    leading: (
+      <Slider
+        {...meter("leading")}
+        value={v.leading ?? autoLeading}
+        min={0.5}
+        max={2000}
+        log
+        digits={1}
+        suffix={v.leading === null ? " auto" : " pt"}
+        resetTo={autoLeading}
+        onChange={(x, g) => onChange({ leading: Math.abs(x - autoLeading) < 1e-9 ? null : tenth(x) }, g)}
+      />
+    ),
+    tracking: <Slider {...meter("tracking")} value={v.tracking} min={-200} max={1000} digits={0} resetTo={0} onChange={(x, g) => onChange({ tracking: Math.round(x) }, g)} />,
+    kerning: <KerningCell on={v.kerning} onChange={onChange} />,
+    vscale: <Slider {...meter("vscale")} value={v.vscale} min={0.1} max={5} log displayScale={100} digits={0} suffix="%" resetTo={1} onChange={(x, g) => onChange({ vscale: x }, g)} />,
+    hscale: <Slider {...meter("hscale")} value={v.hscale} min={0.1} max={5} log displayScale={100} digits={0} suffix="%" resetTo={1} onChange={(x, g) => onChange({ hscale: x }, g)} />,
+    baseline: <Slider {...meter("baseline")} value={v.baseline} min={-500} max={500} digits={1} suffix=" pt" resetTo={0} onChange={(x, g) => onChange({ baseline: x }, g)} />,
+    stroke_width: <Slider {...meter("stroke_width")} value={v.stroke_width} min={0} max={200} digits={1} suffix=" px" resetTo={0} onChange={(x, g) => onChange({ stroke_width: x }, g)} />,
+  };
   const fill = <Swatch name="Colour" help="The colour of the letters." value={v.color} resetTo={TEXT_DEFAULTS.color} onChange={(c, g) => onChange({ color: c }, g)} />;
   const stroke = <Swatch name="Stroke colour" help="The colour of the outline." value={v.stroke_color} resetTo={TEXT_DEFAULTS.stroke_color} onChange={(c, g) => onChange({ stroke_color: c }, g)} />;
-  const strokeWidth = <Slider label="Stroke" value={v.stroke_width} min={0} max={200} digits={1} suffix=" px" resetTo={0} help="Outline width in canvas pixels; 0 draws none." onChange={(x, g) => onChange({ stroke_width: x }, g)} />;
+  const colours = (
+    <span className="text-colours">
+      {fill}
+      {stroke}
+    </span>
+  );
   const align = <AlignButtons align={v.align} onChange={onChange} />;
   const faces = <FaceStyleButtons v={v} onChange={onChange} />;
-  const rare = (
-    <>
-      <Slider label="H scale" value={v.hscale} min={0.1} max={5} log displayScale={100} digits={0} suffix="%" resetTo={1} help="Stretches the letters across." onChange={(x, g) => onChange({ hscale: x }, g)} />
-      <Slider label="V scale" value={v.vscale} min={0.1} max={5} log displayScale={100} digits={0} suffix="%" resetTo={1} help="Stretches the letters up and down." onChange={(x, g) => onChange({ vscale: x }, g)} />
-      <Slider label="Baseline" value={v.baseline} min={-500} max={500} digits={1} suffix=" pt" resetTo={0} help="Raises (or with a negative value, lowers) the letters off their line." onChange={(x, g) => onChange({ baseline: x }, g)} />
-      <Segmented label={bar ? undefined : "Stroke at"} value={v.stroke_position} resetTo="outside" help="Where the outline sits on the edge of the letters." options={[{ value: "outside", label: "Out" }, { value: "center", label: "Centre" }, { value: "inside", label: "In" }]} onChange={(p) => onChange({ stroke_position: p })} />
-      <Toggle label="Kerning" checked={v.kerning} resetTo={true} help="Spaces letter pairs as the font says (AV, To…)." onChange={(k) => onChange({ kerning: k })} />
-      <Toggle label="All caps" checked={v.caps} resetTo={false} help="Shows the text in capitals; what you typed is kept." onChange={(c) => onChange({ caps: c })} />
-    </>
-  );
+  const strokeAt = <StrokePositionButtons at={v.stroke_position} onChange={onChange} />;
+  const font = <FontPicker font={v.font} style={v.style} onChange={onChange} onTry={onTry} />;
+  const style = <StylePicker font={v.font} style={v.style} onChange={onChange} />;
 
   if (bar) {
     return (
       <>
-        <FontPicker font={v.font} style={v.style} onChange={onChange} />
-        <StylePicker font={v.font} style={v.style} onChange={onChange} />
-        {size}
-        {leading}
-        {tracking}
-        <span className="text-colours">
-          {fill}
-          {stroke}
-        </span>
-        {strokeWidth}
+        {font}
+        {style}
+        {cells.size}
+        {cells.leading}
+        {cells.tracking}
+        {colours}
         {align}
         {faces}
-        <button type="button" className="brush-more" aria-expanded={more} onClick={toggleMore} {...helpAttrs("More", "Scale, baseline shift, stroke position, kerning and all caps.")}>
-          More {more ? "▴" : "▾"}
+        {onReset && <ResetCharButton onReset={onReset} />}
+        <button type="button" className="brush-more" aria-expanded={more} onClick={toggleMore} {...helpAttrs("More", "Scale, baseline shift, kerning and the stroke.")}>
+          More <ChevronIcon up={more} />
         </button>
-        {more && <div className="brush-more-row">{rare}</div>}
+        {more && (
+          <div className="brush-more-row char-more">
+            {cells.vscale}
+            {cells.hscale}
+            {cells.baseline}
+            {cells.kerning}
+            {cells.stroke_width}
+            {strokeAt}
+          </div>
+        )}
       </>
     );
   }
   return (
     <div className="type-settings">
       <div className="type-font-row">
-        <FontPicker font={v.font} style={v.style} onChange={onChange} />
-        <StylePicker font={v.font} style={v.style} onChange={onChange} />
+        {font}
+        {style}
       </div>
-      {size}
-      {leading}
-      {tracking}
+      <div className="char-grid">{CHAR_ROWS.flat().map((k) => <div key={k}>{cells[k]}</div>)}</div>
       <div className="type-row">
-        <span className="text-colours">
-          {fill}
-          {stroke}
-        </span>
+        {colours}
+        {strokeAt}
         {align}
       </div>
       <div className="type-row">{faces}</div>
-      {strokeWidth}
-      {rare}
     </div>
   );
 }
