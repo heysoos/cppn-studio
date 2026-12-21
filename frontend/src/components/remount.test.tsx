@@ -1,6 +1,5 @@
 // Coming back to a section shows what it showed when you left: the goal chart and the weights
-// were fetched again on every mount, so they were missing (and the panel shorter) until the engine
-// answered, about half a second to a second on the CPU.
+// draw at once from what was last fetched, not empty (and the panel shorter) until the engine answers.
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import { useApp } from "../state/store";

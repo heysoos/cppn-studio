@@ -119,13 +119,13 @@ def ssim(a: torch.Tensor, b: torch.Tensor, weight: torch.Tensor | None = None) -
     var_a, var_b, cov = blur(a * a) - mu_a**2, blur(b * b) - mu_b**2, blur(a * b) - mu_a * mu_b
     c2 = 0.03**2
     # Brightness is compared as SSIM compares it at mid-grey, at every level: the usual
-    # (2ab + c1) / (a² + b² + c1) goes flat near black, so dark targets barely pulled.
+    # (2ab + c1) / (aÂ² + bÂ² + c1) goes flat near black, so dark targets would barely pull.
     brightness = SSIM_MID / (SSIM_MID + (mu_a - mu_b) ** 2)
     score = brightness * (2 * cov + c2) / (var_a + var_b + c2)
     return _mean(score, weight)
 
 
-SSIM_MID = 2 * 0.5**2  # a² + b² at mid-grey
+SSIM_MID = 2 * 0.5**2  # aÂ² + bÂ² at mid-grey
 
 
 def structure_loss(out, target, weight=None, detail: float = 1.0, scales: int = 1) -> torch.Tensor:

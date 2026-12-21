@@ -214,12 +214,6 @@ function tracePart(ctx: CanvasRenderingContext2D, part: Part, toScreen: ToScreen
   else ctx.ellipse((x0 + x1) / 2, (y0 + y1) / 2, Math.abs(x1 - x0) / 2, Math.abs(y1 - y0) / 2, 0, 0, Math.PI * 2);
 }
 
-/** Trace the outline of every shape in the selection on a 2D context, in screen coordinates. */
-export function tracePath(ctx: CanvasRenderingContext2D, selection: Selection, toScreen: ToScreen): void {
-  tracePart(ctx, selection, toScreen);
-  for (const part of selection.more ?? []) tracePart(ctx, part, toScreen);
-}
-
 /** Paint what is selected opaque, and the rest clear, on a context the size of the screen. */
 export function paintSelection(ctx: CanvasRenderingContext2D, selection: Selection, toScreen: ToScreen): void {
   const { width, height } = ctx.canvas;

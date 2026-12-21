@@ -314,7 +314,7 @@ export const useApp = create<AppState>()((set, get) => ({
         break;
       case "error":
         if (msg.quiet) {
-          // an edit or a picture that failed: the engine logged it; the owner is not interrupted
+          // an edit or a picture that failed: the engine logged it; the user is not interrupted
           console.warn(`engine: ${msg.message}`);
           set((state) => ({ lastAck: Math.max(state.lastAck, msg.ack ?? 0) }));
           break;

@@ -1,10 +1,9 @@
 // Focus that a click gives a button is dropped when the press ends. Left there, the next key would
-// act on the button (Enter clicks it again: Enter after E went back to the brush button clicked
-// before) and the browser would draw its focus ring, since a key was used. Tab still focuses and
-// shows the ring. Text fields and selects keep focus, and so does anything inside
-// [data-keeps-focus]. Sliders, ranges and radios keep it too, since their arrow keys step them
-// (blurred, the arrows would nudge the selected layer instead), but marked [data-pointer-focus]
-// until they lose it, which hides their ring (styles/app.css).
+// act on the button (Enter would click it again) and the browser would draw its focus ring, since a
+// key was used. Tab still focuses and shows the ring. Text fields and selects keep focus, and so
+// does anything inside [data-keeps-focus]. Sliders, ranges and radios keep it too, since their arrow
+// keys step them (blurred, the arrows would nudge the selected layer instead), but marked
+// [data-pointer-focus] until they lose it, which hides their ring (styles/app.css).
 import { describe, isTextEntry, keepsArrowKeys, type Focused } from "./keys";
 
 type Read = (el: unknown) => (Focused & { keeps?: boolean }) | null;

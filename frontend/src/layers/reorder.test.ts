@@ -7,7 +7,7 @@ describe("dropping a layer row on another", () => {
     // stack [a0, b1, c2, d3]; drag a0 up onto d3
     expect(dropIndex(0, 3, "above")).toBe(3);
     expect(dropIndex(0, 3, "below")).toBe(2);
-    // drag d3 down onto a0 (dragging down used to land below the row while the line showed above it)
+    // drag d3 down onto a0: it lands on the side of the row the line shows
     expect(dropIndex(3, 0, "above")).toBe(1);
     expect(dropIndex(3, 0, "below")).toBe(0);
     expect(dropIndex(3, 1, "above")).toBe(2);
