@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitView, hidesBelow, isFresh, keepWhole, passServes, plan, RequestLedger, showWhole, visibleCanvas, wantedRegion, type View } from "../render/scheduler";
+import { fitView, hidesBelow, isFresh, keepWhole, passServes, plan, RequestLedger, showWhole, viewAfterResize, visibleCanvas, wantedRegion, type View } from "../render/scheduler";
 import { applyLocal } from "../state/applyCmd";
 import { T0, cppn, doc } from "../testDocs";
 import type { CPPNLayer } from "../protocol";
@@ -254,5 +254,58 @@ describe("outdated requests", () => {
     const second = ledger.want("layer:a", "k", "zoom 2")!;
     expect(ledger.accepts("layer:a", first, true)).toBe(false);
     expect(ledger.accepts("layer:a", second, true)).toBe(true);
+  });
+});
+
+describe("the view when the space for it changes (a drawer docks under it, a panel is resized)", () => {
+  const d4 = { ...doc(), canvas: { ...doc().canvas, width_px: 800, height_px: 600 } };
+  const edges = (v: { cx: number; cy: number; zoom: number }, w: number, h: number) => {
+    // the canvas's edges on screen: left, top, right, bottom
+    const a = 800 / 600;
+    return [w / 2 + (-a - v.cx) * v.zoom, h / 2 + (-1 - v.cy) * v.zoom, w / 2 + (a - v.cx) * v.zoom, h / 2 + (1 - v.cy) * v.zoom];
+  };
+  it("stays fitted when it was fitted, the whole canvas showing", () => {
+    const fitted = fitView(d4, 1056, 1040);
+    const after = viewAfterResize(d4, fitted, { width: 1056, height: 1040 }, { width: 1056, height: 700 });
+    expect(after).toEqual(fitView(d4, 1056, 700));
+    const [l, t, r, b] = edges(after, 1056, 700);
+    expect(l).toBeGreaterThanOrEqual(0);
+    expect(t).toBeGreaterThanOrEqual(0);
+    expect(r).toBeLessThanOrEqual(1056);
+    expect(b).toBeLessThanOrEqual(700);
+    // and closing the drawer gives the same view back
+    expect(viewAfterResize(d4, after, { width: 1056, height: 700 }, { width: 1056, height: 1040 })).toEqual(fitted);
+  });
+  it("keeps the picture where it is on screen when zoomed in: the space is taken from the bottom", () => {
+    const view = { cx: 0.3, cy: -0.2, zoom: 900 };
+    const after = viewAfterResize(d4, view, { width: 1000, height: 1000 }, { width: 1000, height: 700 });
+    expect(after.zoom).toBe(900);
+    const [l0, t0] = edges(view, 1000, 1000);
+    const [l1, t1] = edges(after, 1000, 700);
+    expect(l1).toBeCloseTo(l0);
+    expect(t1).toBeCloseTo(t0);
+  });
+  it("keeps a canvas that was all showing all showing, moving it as little as it can", () => {
+    // a small canvas low in the view: the drawer would cover its bottom
+    const view = { cx: 0, cy: -1.5, zoom: 150 };
+    const old = edges(view, 1000, 1000);
+    expect(old[3]).toBeLessThanOrEqual(1000);
+    const after = viewAfterResize(d4, view, { width: 1000, height: 1000 }, { width: 1000, height: 700 });
+    const [, t, , b] = edges(after, 1000, 700);
+    expect(after.zoom).toBe(150);
+    expect(b).toBeCloseTo(700);
+    expect(t).toBeGreaterThanOrEqual(0);
+  });
+  it("fits a canvas that was all showing but no longer can be at that zoom", () => {
+    const view = { cx: 0, cy: 0, zoom: 400 }; // 1067 x 800 on screen in 1100 x 900
+    const after = viewAfterResize(d4, view, { width: 1100, height: 900 }, { width: 1100, height: 600 });
+    const [l, t, r, b] = edges(after, 1100, 600);
+    expect(Math.min(l, t)).toBeGreaterThanOrEqual(0);
+    expect(r).toBeLessThanOrEqual(1100);
+    expect(b).toBeLessThanOrEqual(600);
+  });
+  it("leaves the view alone before the space is first known", () => {
+    const view = { cx: 0, cy: 0, zoom: 200 };
+    expect(viewAfterResize(d4, view, { width: 0, height: 0 }, { width: 800, height: 600 })).toBe(view);
   });
 });
