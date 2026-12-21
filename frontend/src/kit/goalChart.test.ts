@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { channelPanels, chartWords, linePoints, mirrorShapes, smoothPath, softBins, span, type GoalChartData } from "./goalChart";
+import { areaShapes, channelPanels, chartsOf, chartWords, readingAt, share, mirrorShapes, smoothPath, softBins, span, type GoalChartData } from "./goalChart";
 
 describe("goal chart words", () => {
   it("names what a histogram counts and its ends", () => {
@@ -22,12 +22,13 @@ describe("goal chart words", () => {
 
   it("calls a vignette's aim what is asked, from the middle to the corners", () => {
     const words = chartWords({ type: "profile", of: "opacity", target: [], layer: [], edge: 0.7 });
-    expect(words).toMatchObject({ caption: "Opacity from the middle", ends: ["middle", "corner"], target: "asked" });
+    expect(words).toMatchObject({ caption: "Opacity profile", ends: ["middle", "corner"], target: "asked" });
   });
 
   it("says what a bar of 0 means where the bars have no line to compare with", () => {
-    expect(chartWords({ type: "style", target: [], layer: [], gaps: [0.1] }).note).toBe("0 = same as target");
-    expect(chartWords({ type: "layers", names: [], values: [] }).note).toBe("since the anchor was set");
+    expect(chartWords({ type: "style", target: [], layer: [], gaps: [0.1] }).note).toBe("0 same, 1 far");
+    expect(chartWords({ type: "layers", names: [], values: [] }).note).toBe("no change yet");
+    expect(chartWords({ type: "layers", names: ["Layer 1", "Out"], values: [0.034, 0.01] }).note).toBe("up to 3.4%");
     expect(chartWords({ type: "spectrum", target: [], layer: [], band: [0, 1] }).note).toBeUndefined();
   });
 });
@@ -43,11 +44,49 @@ describe("goal chart geometry", () => {
     const [lo, hi] = span([[1, 1]]);
     expect(hi).toBeGreaterThan(lo);
   });
+});
 
-  it("lays a line across the whole width, high values at the top", () => {
-    const pts = linePoints([0, 1], 100, 40, 0, 1, 2);
-    expect(pts[0]).toEqual([0, 38]);
-    expect(pts[1]).toEqual([100, 2]);
+describe("the charts on a card", () => {
+  const tone = (of: "red" | "green" | "brightness") => ({ of, target: [1], layer: [1] });
+  it("puts a histogram before what the method compares", () => {
+    const spectrum = { type: "spectrum", target: [1], layer: [1], band: [0, 1] } as const;
+    expect(chartsOf({ ...spectrum, band: [0, 1], target: [1], layer: [1], tones: [tone("brightness")] }).map((c) => c.type)).toEqual(["histogram", "spectrum"]);
+    expect(chartsOf({ type: "style", target: [], layer: [], gaps: null, tones: [tone("red"), tone("green")] }).map((c) => c.type)).toEqual(["channels", "style"]);
+    expect(chartsOf({ type: "layers", names: [], values: [], weights: { target: [1], layer: [1], reach: 1 } }).map((c) => c.type)).toEqual(["weights", "layers"]);
+    expect(chartsOf({ ...spectrum, band: [0, 1], target: [1], layer: [1], tones: [] }).map((c) => c.type)).toEqual(["spectrum"]); // a falloff has no picture
+  });
+});
+
+describe("reading a chart at the pointer", () => {
+  it("gives a histogram's level and both shares", () => {
+    const c = { type: "histogram", of: "red", target: [0.5, 0.5, 0, 0], layer: [0.25, 0.25, 0.25, 0.25] } as const;
+    expect(readingAt({ ...c, target: [...c.target], layer: [...c.layer] }, 0)).toMatchObject({ index: 0, at: "0.13", target: "50%", layer: "25%" });
+    expect(readingAt({ ...c, target: [...c.target], layer: [...c.layer] }, 2)!.index).toBe(3); // past the end stays on it
+  });
+  it("gives a spectrum's place as Coarsest and Finest count it, in decibels", () => {
+    expect(readingAt({ type: "spectrum", target: [Math.LN10, 0, -Math.LN10], layer: [0, 0, 0], band: [0, 1] }, 0.5)).toMatchObject({ at: "50%", target: "+0 dB" });
+    expect(readingAt({ type: "spectrum", target: [Math.LN10, 0, -Math.LN10], layer: [0, 0, 0], band: [0, 1] }, 1)).toMatchObject({ at: "100%", target: "−10 dB" });
+  });
+  it("names the bar under the pointer", () => {
+    expect(readingAt({ type: "layers", names: ["Layer 1", "Out"], values: [0.02, 0.5] }, 0.6)).toMatchObject({ at: "Out", layer: "50%" });
+    expect(readingAt({ type: "style", target: [], layer: [], gaps: [0, 0.25, 0, 0, 0] }, 0.3)).toMatchObject({ at: "Fine", layer: "0.25" });
+    expect(readingAt({ type: "style", target: [], layer: [], gaps: null }, 0.3)).toBeNull();
+  });
+  it("gives a weight's value on an axis with zero in the middle", () => {
+    const c = { type: "weights", target: [0.5, 0.5], layer: [0, 1], reach: 2 } as const;
+    expect(readingAt({ ...c, target: [...c.target], layer: [...c.layer] }, 0)!.at).toBe("−1.0");
+    expect(readingAt({ ...c, target: [...c.target], layer: [...c.layer] }, 1)!.at).toBe("1.0");
+  });
+  it("never rounds a small share to nothing", () => {
+    expect([share(0), share(0.0001), share(0.031), share(0.5)]).toEqual(["0.0%", "<0.1%", "3.1%", "50%"]);
+  });
+});
+
+describe("two lines as areas", () => {
+  it("draws both on one scale from the middle line", () => {
+    const { up, down } = areaShapes([0, 1], [0, 0.5], 100, 30, 20, 0, 1);
+    expect(up).toEqual([[0, 30], [100, 10]]);
+    expect(down).toEqual([[0, 30], [100, 40]]);
   });
 });
 

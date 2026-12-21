@@ -1580,6 +1580,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .placement-canvas {
+  position: relative;
   padding: 0;
   background: repeating-conic-gradient(var(--c-check-a) 0% 25%, var(--c-check-b) 0% 50%) 0 0 / 8px 8px;
   border: 1px solid var(--c-accent);
@@ -1592,6 +1593,52 @@ input[type="range"]::-moz-range-thumb {
   display: block;
   width: 100%;
   height: 100%;
+}
+
+/* a goal's target where it is not a file: Image's box without the button */
+.goal-pic {
+  position: relative;
+  overflow: hidden;
+  background: var(--checker);
+  border: 1px solid var(--c-line);
+  border-radius: 1px;
+}
+
+.goal-pic img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.goal-pic-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--c-well);
+  color: var(--c-ink-faint);
+  font-size: var(--fs-small);
+}
+
+/* what the texture size pointed at sees at once */
+.goal-patch {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  min-width: 3px;
+  min-height: 3px;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--c-ink);
+  outline: 1px solid var(--c-well);
+}
+
+.goal-facts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-1);
+  min-width: 0;
 }
 
 .placement-facts {
@@ -1626,18 +1673,6 @@ input[type="range"]::-moz-range-thumb {
 
 .objective .field {
   grid-template-columns: 62px minmax(0, 1fr);
-}
-
-.objective-note {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s-1);
-  margin-bottom: var(--s-1);
-}
-
-.objective-note .caption {
-  margin: 0;
 }
 
 .target-view {
@@ -2188,43 +2223,6 @@ input[type="range"]::-moz-range-thumb {
 
 .section[data-folded] .section-head {
   margin-bottom: 0;
-}
-
-/* The kept original, shown next to what the objective does with it. */
-.original {
-  display: flex;
-  gap: var(--s-2);
-  align-items: flex-start;
-  margin-bottom: var(--s-2);
-}
-
-.original-thumb {
-  flex: none;
-  width: 110px;
-  border: 1px solid var(--c-line);
-  border-radius: var(--r-1);
-}
-
-.original-empty {
-  display: grid;
-  place-items: center;
-  aspect-ratio: 3 / 2;
-  padding: var(--s-1);
-  color: var(--c-ink-faint);
-  font-size: var(--fs-small);
-  text-align: center;
-}
-
-.original-text {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s-1);
-  min-width: 0;
-}
-
-.original-text .caption {
-  margin: 0;
 }
 
 /* ------------------------------------------- shrinking gracefully, layer kinds */

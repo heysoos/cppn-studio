@@ -9,9 +9,33 @@ export type GoalChartData =
   | ({ type: "histogram" } & HistogramSeries)
   | { type: "channels"; series: HistogramSeries[] }
   | { type: "profile"; of: "opacity" | "brightness"; target: number[]; layer: number[]; edge: number }
-  | { type: "spectrum"; target: number[]; layer: number[]; band: [number, number] }
-  | { type: "style"; target: string[]; layer: string[]; gaps: number[] | null }
-  | { type: "layers"; names: string[]; values: number[] };
+  | { type: "spectrum"; target: number[]; layer: number[]; band: [number, number]; tones?: HistogramSeries[] }
+  | { type: "style"; target: string[]; layer: string[]; gaps: number[] | null; tones?: HistogramSeries[] }
+  | { type: "layers"; names: string[]; values: number[]; weights?: WeightSpread }
+  | ({ type: "weights" } & WeightSpread);
+
+/** How many weights have each value, from -reach to reach: the anchor's and the layer's now. */
+export type WeightSpread = { target: number[]; layer: number[]; reach: number };
+
+/** The charts a goal's card stacks: first a histogram (of tones, or of a weight anchor's weights), then what
+ * its method compares. Pixel goals and the vignette have one. */
+export function chartsOf(data: GoalChartData): GoalChartData[] {
+  if (data.type === "layers") return data.weights ? [{ type: "weights", ...data.weights }, data] : [data];
+  if (data.type !== "spectrum" && data.type !== "style") return [data];
+  const tones = data.tones ?? [];
+  if (!tones.length) return [data];
+  return [tones.length === 1 ? { type: "histogram", ...tones[0] } : { type: "channels", series: tones }, data];
+}
+
+/** The sizes of texture a Style goal compares, and about how many training pixels each looks at at
+ * once (the reach of VGG19's relu1_1 to relu5_1). */
+export const TEXTURE_SIZES = [
+  { label: "Finest", px: 3 },
+  { label: "Fine", px: 10 },
+  { label: "Medium", px: 24 },
+  { label: "Large", px: 68 },
+  { label: "Largest", px: 156 },
+] as const;
 
 export type ChartWords = {
   caption: string;
@@ -19,6 +43,8 @@ export type ChartWords = {
   ends: [string, string];
   /** What the line the layer is compared with is called in the key; none for bars. */
   target?: string;
+  /** What the layer's side is called in the key: "layer" unless given. */
+  layer?: string;
   /** Said on the right of the caption where there is no key. */
   note?: string;
 };
@@ -40,15 +66,49 @@ export function chartWords(c: GoalChartData): ChartWords {
     case "channels":
       return { caption: `${seriesName(c.series)} histogram`, ends: ["0", "1"], target: "target" };
     case "profile":
-      return { caption: `${c.of === "opacity" ? "Opacity" : "Brightness"} from the middle`, ends: ["middle", "corner"], target: "asked" };
+      return { caption: `${c.of === "opacity" ? "Opacity" : "Brightness"} profile`, ends: ["middle", "corner"], target: "asked" };
     case "spectrum":
       return { caption: "Power by detail size", ends: ["coarse", "fine"], target: "target" };
     case "style":
-      return { caption: "Texture gap by size", ends: ["fine", "large"], note: "0 = same as target" };
+      return { caption: "Texture difference", ends: ["fine", "large"], note: "0 same, 1 far" };
     case "layers":
-      return { caption: "Weight change by layer", ends: ["input", "output"], note: "since the anchor was set" };
+      return { caption: "Weight change by layer", ends: ["input", "output"], note: largestChange(c.values) };
+    case "weights":
+      return { caption: "Weight histogram", ends: [signed(-c.reach), signed(c.reach)], target: "anchor", layer: "now" };
   }
 }
+
+const signed = (v: number) => (v < 0 ? "−" : "") + Math.abs(v).toFixed(Math.abs(v) < 0.995 ? 2 : 1);
+export const share = (v: number) => (v > 0 && v < 0.0005 ? "<0.1%" : `${(v * 100).toFixed(v < 0.0995 ? 1 : 0)}%`);
+const largestChange = (values: number[]) => (Math.max(0, ...values) > 0 ? `up to ${share(Math.max(...values))}` : "no change yet");
+
+/** What a chart says at the pointer: where it is on the axis, and each side's value there. */
+export type Reading = { index: number; count: number; at: string; target?: string; layer?: string };
+
+/** The value nearest `f`, 0 to 1 along the axis. A chart of several channels takes the channel's own. */
+export function readingAt(c: Exclude<GoalChartData, { type: "channels" }>, f: number): Reading | null {
+  const line = c.type === "layers" ? c.values : c.type === "style" ? (c.gaps ?? []) : c.layer;
+  const count = line.length;
+  if (!count) return null;
+  const bars = c.type === "layers" || c.type === "style";
+  const index = Math.max(0, Math.min(count - 1, bars ? Math.floor(f * count) : Math.round(f * (count - 1))));
+  const middle = (index + 0.5) / count;
+  switch (c.type) {
+    case "layers":
+      return { index, count, at: c.names[index], layer: share(c.values[index]) };
+    case "style":
+      return { index, count, at: TEXTURE_SIZES[index]?.label ?? "", layer: line[index].toFixed(2) };
+    case "spectrum": // power is a natural logarithm, about its own mean
+      return { index, count, at: `${Math.round((index / Math.max(1, count - 1)) * 100)}%`, target: decibels(c.target[index]), layer: decibels(c.layer[index]) };
+    case "profile": // as Size measures it: 100% at the middle of an edge
+      return { index, count, at: `${Math.round((middle / c.edge) * 100)}%`, target: share(c.target[index]), layer: share(c.layer[index]) };
+    case "weights":
+      return { index, count, at: signed((middle * 2 - 1) * c.reach), target: share(c.target[index]), layer: share(c.layer[index]) };
+    case "histogram":
+      return { index, count, at: middle.toFixed(2), target: share(c.target[index]), layer: share(c.layer[index]) };
+  }
+}
+const decibels = (v: number) => `${v < 0 ? "−" : "+"}${Math.abs((v * 10) / Math.LN10).toFixed(0)} dB`;
 
 /** The lowest and highest of these lines, with a little room above and below. */
 export function span(lines: number[][]): [number, number] {
@@ -62,14 +122,6 @@ export function span(lines: number[][]): [number, number] {
   const pad = (hi - lo) * 0.08;
   return [lo - pad, hi + pad];
 }
-
-/** A line's points across `width`, `lo` at the bottom and `hi` at the top, `inset` from each. */
-export function linePoints(values: number[], width: number, height: number, lo: number, hi: number, inset = 0): [number, number][] {
-  const n = Math.max(1, values.length - 1);
-  return values.map((v, i) => [(i / n) * width, inset + (1 - (v - lo) / (hi - lo)) * (height - 2 * inset)]);
-}
-
-export const pathOf = (pts: [number, number][]) => pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join("");
 
 /** A histogram's bins blurred a little, so the shape reads as a smooth tone curve and not as 32 steps. */
 export function softBins(values: number[], sigma = 0.9): number[] {
@@ -119,6 +171,13 @@ export function mirrorShapes(target: number[], layer: number[], width: number, m
     const n = Math.max(1, fine.length - 1);
     return fine.map((v, i) => [(i / n) * width, mid - sign * (v / peak) * half]);
   };
+  return { up: shape(target, 1), down: shape(layer, -1) };
+}
+
+/** Two lines as areas from the middle, the target up and the layer down, on one scale: `lo` on the line, `hi` at the far edge. */
+export function areaShapes(target: number[], layer: number[], width: number, mid: number, half: number, lo: number, hi: number) {
+  const shape = (values: number[], sign: 1 | -1): [number, number][] =>
+    values.map((v, i) => [(i / Math.max(1, values.length - 1)) * width, mid - sign * Math.max(0, Math.min(1, (v - lo) / (hi - lo))) * half]);
   return { up: shape(target, 1), down: shape(layer, -1) };
 }
 

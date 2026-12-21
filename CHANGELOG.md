@@ -1,5 +1,26 @@
 # Changes
 
+## 0.3.2 (not released yet)
+
+### Training goals
+
+- **Every goal's card is laid out alike**: the target's picture with its facts beside it, the settings
+  in the same order, then the charts. Point at any chart to read its values.
+- **Style and Detail goals have a histogram** of the target's tones and the layer's.
+- **Weight anchor** charts the spread of the weights, now against the anchor's, and how far each
+  layer has moved, each named and scaled so small changes show.
+- **Falloff** shows an example of noise with the falloff it asks for.
+- **Layer style and Layer detail** show their target and let you choose the layer.
+- Style's **Scale** and **Colour** show on the target's picture. Pointing at a **Texture size** draws
+  the square it looks at; a size turned to 0 is dimmed in the chart.
+- "Texture gap by size" is now **Texture difference**, "Palette" is **Main colours**, and "Opacity
+  from the middle" is **Opacity profile**.
+- Fixed: dark opaque target layers showed as an empty checkerboard; a goal with no target showed
+  one too, and now says why.
+- Fixed: looking at an Original goal's chart before training kept the original there and then, so
+  edits made before the first run were not in it.
+- Fixed: with In colour on, Detail's chart showed a difference where there was none.
+
 ## 0.3.1 (not released yet)
 
 ### Speed

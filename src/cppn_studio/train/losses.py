@@ -206,6 +206,16 @@ def slope_spectrum(beta: float, bins: int = 48, device=None) -> torch.Tensor:
     return spec - spec.mean()
 
 
+def falloff_picture(width: int, height: int, beta: float) -> torch.Tensor:
+    """(H, W, 4): an example of what a falloff asks for: grey 1/f^beta noise, always the same noise."""
+    noise = torch.fft.fft2(torch.randn(height, width, generator=torch.Generator().manual_seed(0)))
+    r = torch.sqrt(torch.fft.fftfreq(height)[:, None] ** 2 + torch.fft.fftfreq(width)[None, :] ** 2)
+    r[0, 0] = 1.0
+    picture = torch.fft.ifft2(noise * r ** (-beta / 2)).real
+    grey = (0.5 + 0.2 * (picture - picture.mean()) / picture.std().clamp_min(1e-6)).clamp(0, 1)
+    return torch.stack([grey, grey, grey, torch.ones_like(grey)], dim=-1)
+
+
 def spectral_loss(out: torch.Tensor, target_spectrum: torch.Tensor, low: float = 0.0, high: float = 1.0, colour: bool = False) -> torch.Tensor:
     """How far the spectrum's shape is from the target's, over the frequencies from `low` to `high`
     (fractions of the range; only the shape within it counts). A (3, n) target compares in colour."""
