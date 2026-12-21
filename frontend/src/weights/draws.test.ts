@@ -84,3 +84,24 @@ describe("sign colours", () => {
     expect(new Set(["w", "d", "g"].flatMap((m) => signColours(m as "w")))).toHaveProperty("size", 6);
   });
 });
+
+describe("histRange", () => {
+  it("is the 99th percentile of the sizes, as a sort finds it", () => {
+    let seed = 7;
+    const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+    for (const n of [1, 2, 3, 10, 101, 5000, 86591]) {
+      const v = Float32Array.from({ length: n }, () => rand() * 9);
+      const sorted = Float32Array.from(v, Math.abs).sort();
+      const want = Math.max(0.5, sorted[Math.min(n - 1, Math.floor(n * 0.99))]) * 1.05;
+      expect(histRange(v)).toBeCloseTo(want, 5);
+    }
+    expect(histRange([])).toBeCloseTo(0.525);
+    expect(histRange([3, -3, 3, -3])).toBeCloseTo(3.15);
+  });
+
+  it("leaves the values it is given alone", () => {
+    const v = new Float32Array([3, -1, 2]);
+    histRange(v);
+    expect([...v]).toEqual([3, -1, 2]);
+  });
+});

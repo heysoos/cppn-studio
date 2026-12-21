@@ -132,9 +132,38 @@ export function spread(values: ArrayLike<number>): number {
 
 /** How far each side of zero a histogram of `values` reaches: the 99th percentile by size, a little past, at least 0.5. */
 export function histRange(values: ArrayLike<number>): number {
-  const sizes = Float32Array.from(values, Math.abs).sort();
-  const p99 = sizes.length ? sizes[Math.min(sizes.length - 1, Math.floor(sizes.length * 0.99))] : 0;
+  const n = values.length;
+  const sizes = new Float32Array(n);
+  for (let i = 0; i < n; i++) sizes[i] = Math.abs(values[i]);
+  const p99 = n ? kth(sizes, Math.min(n - 1, Math.floor(n * 0.99))) : 0;
   return Math.max(0.5, p99) * 1.05;
+}
+
+/** The k-th smallest value (as if sorted), found in linear time; reorders `a`. A sort of a large
+ *  network's weights took ~15 ms, and the Weights section's ruler makes seven of them. */
+function kth(a: Float32Array, k: number): number {
+  let lo = 0;
+  let hi = a.length - 1;
+  while (lo < hi) {
+    const pivot = a[(lo + hi) >> 1];
+    let i = lo;
+    let j = hi;
+    while (i <= j) {
+      while (a[i] < pivot) i++;
+      while (a[j] > pivot) j--;
+      if (i <= j) {
+        const t = a[i];
+        a[i] = a[j];
+        a[j] = t;
+        i++;
+        j--;
+      }
+    }
+    if (k <= j) hi = j;
+    else if (k >= i) lo = i;
+    else return a[k];
+  }
+  return a[k];
 }
 
 /** A round step (1, 2 or 5 times a power of ten) that cuts `range` into about `n` parts. */
