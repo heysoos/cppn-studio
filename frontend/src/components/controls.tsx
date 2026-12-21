@@ -1,11 +1,14 @@
 // Small unstyled-by-default controls. All look comes from tokens in src/themes via styles/app.css.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { newGestureId, useApp } from "../state/store";
 import { clickKeys, dragKeys, helpAttrs } from "../kit/help";
 import { useFold } from "../kit/fold";
 import { useMovable } from "../kit/move";
 import { LockIcon } from "./icons";
-import { MeterDrag } from "../kit/meterDrag";
+import { MeterDrag, MeterScrub, scrubStepFor, type ScrubStep } from "../kit/meterDrag";
+
+/** Inside a compact bar (brush, Character) meters scrub: a relative drag, a step per pixel. */
+export const CompactMeters = createContext(false);
 
 const SEND_EVERY_MS = 50;
 
@@ -37,21 +40,25 @@ type SliderProps = {
   strip?: string;
   /** A small picture before the name. */
   icon?: ReactNode;
+  /** In a compact bar: the step per pixel of a scrub, in the meter's units (default: kit/meterDrag scrubStepFor). */
+  scrubStep?: number | ScrubStep;
 };
 
 /**
  * A one-line "meter": name on the left, value on the right, and a faint fill behind the row
  * showing where the value sits in its range. Drag anywhere on the row to change it: the knob
  * follows the pointer from the first pixel (Shift for fine); a press on the track jumps there
- * (kit/meterDrag). Click the number to type, right-click to reset, Alt-click to lock. One drag is one
+ * (kit/meterDrag). In a compact bar (CompactMeters) the drag scrubs instead: relative, a step per
+ * pixel, the knob showing the value without following the pointer. Click the number to type, right-click to reset, Alt-click to lock. One drag is one
  * undo step, sent at most every 50 ms.
  */
-export function Slider({ label, value, min, max, step, displayScale = 1, digits = 2, suffix = "", log = false, onChange, resetTo, lockKey, commitOnRelease, help, restarts, link, strip, icon }: SliderProps) {
+export function Slider({ label, value, min, max, step, displayScale = 1, digits = 2, suffix = "", log = false, onChange, resetTo, lockKey, commitOnRelease, help, restarts, link, strip, icon, scrubStep }: SliderProps) {
   const gesture = useRef("");
   const pending = useRef<number | null>(null);
   const timer = useRef(0);
   const lastSent = useRef(0);
-  const drag = useRef<{ id: number; m: MeterDrag } | null>(null);
+  const drag = useRef<{ id: number; move: (x: number, shift: boolean) => number | null } | null>(null);
+  const compact = useContext(CompactMeters);
   const moved = useRef(false);
   // the press was on the number: pointer capture makes the click's target the row, so remember it
   const pressedValue = useRef(false);
@@ -115,11 +122,17 @@ export function Slider({ label, value, min, max, step, displayScale = 1, digits 
         if (e.button !== 0 || e.altKey || (e.target as HTMLElement).tagName === "INPUT") return;
         const r = e.currentTarget.getBoundingClientRect();
         const onValue = !!(e.target as HTMLElement).closest(".meter-value");
-        const m = new MeterDrag({ left: r.left, width: r.width, top: r.top, bottom: r.bottom }, toPos(value), { x: e.clientX, y: e.clientY, onValue });
-        drag.current = { id: e.pointerId, m };
         moved.current = false;
         pressedValue.current = onValue;
         e.currentTarget.setPointerCapture(e.pointerId);
+        if (compact) {
+          const stepAt = typeof scrubStep === "number" ? () => scrubStep : (scrubStep ?? scrubStepFor({ min, max, log, digits, displayScale }));
+          const sc = new MeterScrub(clampV(value), stepAt, min, max, { x: e.clientX, onValue });
+          drag.current = { id: e.pointerId, move: (x, shift) => sc.move(x, shift) };
+          return;
+        }
+        const m = new MeterDrag({ left: r.left, width: r.width, top: r.top, bottom: r.bottom }, toPos(value), { x: e.clientX, y: e.clientY, onValue });
+        drag.current = { id: e.pointerId, move: (x, shift) => { const p = m.move(x, shift); return p === null ? null : fromPos(p); } };
         if (m.start !== null) {
           moved.current = true;
           gesture.current = newGestureId();
@@ -130,13 +143,13 @@ export function Slider({ label, value, min, max, step, displayScale = 1, digits 
         const d = drag.current;
         if (!d || d.id !== e.pointerId) return;
         const first = !moved.current;
-        const p = d.m.move(e.clientX, e.shiftKey);
-        if (p === null) return;
+        const v = d.move(e.clientX, e.shiftKey);
+        if (v === null) return;
         if (first) {
           moved.current = true;
           gesture.current = newGestureId();
         }
-        queue(clampV(snap(fromPos(p))));
+        queue(clampV(snap(v)));
       }}
       onPointerUp={(e) => {
         if (drag.current?.id !== e.pointerId) return;
