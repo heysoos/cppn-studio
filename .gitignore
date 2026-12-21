@@ -8,6 +8,8 @@ dist/
 *.part
 *.tmp
 .superpowers/
+.claude/worktrees/
+.claude/settings.local.json
 /src/cppn_studio/app/static/
 /CPPN Studio.lnk
 /CPPN Maker.lnk
