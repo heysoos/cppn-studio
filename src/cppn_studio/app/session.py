@@ -83,6 +83,17 @@ _LAYER_LABELS = {
 }
 
 
+# On/off properties: the undo step says which way it went, as Photoshop's history does.
+_ON_OFF_LABELS = {"target": ("Make target", "Remove target"), "visible": ("Show layer", "Hide layer")}
+
+
+def _layer_label(props: dict) -> str:
+    key, value = next(iter(props.items()))
+    if key in _ON_OFF_LABELS:
+        return _ON_OFF_LABELS[key][0 if value else 1]
+    return _LAYER_LABELS[key]
+
+
 # Commands by an earlier name: still understood, no longer documented.
 _OLD_OPS = {"add_paint": "add_pixels"}  # before 0.3 a pixel layer was a "paint layer"
 
@@ -978,7 +989,7 @@ class Session(TextOps):
                 setattr(layer, key, value)
             if key == "name" and isinstance(layer, TextLayer):
                 layer.named = True  # the name no longer follows the text
-        label = _LAYER_LABELS[next(iter(props))] if len(props) == 1 else "Edit layer"
+        label = _layer_label(props) if len(props) == 1 else "Edit layer"
         return label, None, {}
 
     def _effect(self, layer, effect_id):
