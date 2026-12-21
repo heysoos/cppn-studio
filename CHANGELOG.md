@@ -20,6 +20,12 @@
 - The rough first picture of a slow layer is as sharp as this computer can draw in time: the engine
   learns its speed as it goes.
 
+### MCP
+
+- **The MCP server is light while idle**: about 20 MB instead of 150–500 MB and no GPU memory. It
+  starts the engine on the first tool call and stops it after 10 minutes without one
+  (`--idle-stop`); the next call reopens the document as it was, without its undo history.
+
 ## 0.3.0
 
 CPPN Maker is now **CPPN Studio**. Projects from 0.2.2 open and look the same, and your settings,

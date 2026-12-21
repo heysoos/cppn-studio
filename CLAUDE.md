@@ -22,7 +22,8 @@ src/cppn_studio/
   app/              session.py (commands, undo, copy/paste), server.py (WebSocket + HTTP),
                     worker.py (the one engine thread), main.py (the window)
   app/static/       the built UI: git-ignored, made by `npm run build`
-  mcp/              MCP server over stdio: studio.py (tools), server.py (protocol)
+  mcp/              MCP server over stdio: server.py (protocol; starts and stops the engine),
+                    worker.py (the engine process), studio.py (what each tool does), tools.py
 frontend/src/
   components/       the UI: CanvasView, LayersPanel, NetworkTab, TrainTab, LayerTab, controls
   gl/               WebGL compositor and shaders

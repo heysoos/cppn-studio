@@ -178,3 +178,96 @@ def test_the_command_starts_a_server_on_stdio(tmp_path):
     replies = [json.loads(line) for line in done.stdout.decode().splitlines() if line.strip()]
     assert [r["id"] for r in replies] == [1, 2]
     assert replies[1]["result"]["tools"]
+
+
+# ---------------------------------------------------------------- a light server, the engine on demand
+
+
+def test_the_server_starts_without_loading_pytorch():
+    """An open Claude session keeps its MCP server for as long as it is open: idle, it must cost little."""
+    code = "import sys; import cppn_studio.cli; from cppn_studio.mcp import server; print('torch' in sys.modules, 'numpy' in sys.modules)"
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, timeout=120)
+    assert done.stdout.decode().split() == ["False", "False"], done.stderr.decode()
+
+
+@pytest.fixture
+def engine(tmp_path, monkeypatch):
+    from cppn_studio.mcp.server import Engine
+
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "-1")
+    monkeypatch.setenv("CPPN_STUDIO_HOME", str(tmp_path / "home"))
+    e = Engine(tmp_path / "work", idle=None)
+    yield e
+    e.close()
+
+
+def test_listing_the_tools_starts_no_engine(engine):
+    server = Server(engine)
+    assert server.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}})["result"]["serverInfo"]
+    assert server.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]
+    assert server.handle({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "missing"}})["result"]["isError"]
+    assert engine.proc is None
+
+
+def test_a_stopped_engine_brings_the_document_back(engine, tmp_path):
+    engine.call("new_project", {"width": 300, "height": 200})
+    layer = json.loads(_text(engine.call("get_document", {})[1:]))["layers"][0]["id"]
+    engine.call("apply", {"commands": [{"op": "reseed", "id": layer, "seed": 7}]})
+    before = _text(engine.call("get_document", {})[1:])
+    picture = _image(engine.call("render", {"width": 96}))
+    first = engine.proc
+
+    assert engine.stop() is True
+    assert first.poll() is not None and engine.proc is None
+
+    back = engine.call("get_document", {})
+    assert _text(back[1:2]) == before
+    assert "restarted" in back[-1]["text"]  # the caller is told why undo has nothing left
+    assert np.array_equal(np.asarray(_image(engine.call("render", {"width": 96}))), np.asarray(picture))
+    assert "nothing to undo" in _text(engine.call("undo", {}))
+    assert "restarted" not in json.dumps(engine.call("get_document", {}))  # said once
+
+
+def test_a_saved_project_keeps_its_name_through_a_stop(engine, tmp_path):
+    engine.call("new_project", {"width": 300, "height": 200})
+    engine.call("save_project", {"path": str(tmp_path / "kept.cppn")})
+    engine.stop()
+    assert _text(engine.call("get_document", {})).startswith("kept.cppn")
+
+
+def test_an_idle_engine_stops_by_itself(tmp_path, monkeypatch):
+    import time
+
+    from cppn_studio.mcp.server import Engine
+
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "-1")
+    monkeypatch.setenv("CPPN_STUDIO_HOME", str(tmp_path / "home"))
+    e = Engine(tmp_path / "work", idle=1.0)
+    try:
+        e.call("new_project", {"width": 300, "height": 200})
+        proc = e.proc
+        deadline = time.monotonic() + 60
+        while proc.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.2)
+        assert proc.poll() is not None and e.proc is None
+    finally:
+        e.close()
+
+
+def test_closing_the_server_stops_its_engine(tmp_path):
+    """The engine is a child process: when Claude closes the server, nothing is left running."""
+    lines = [
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}}},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "new_project", "arguments": {"width": 200, "height": 100}}},
+    ]
+    env = {**__import__("os").environ, "CPPN_STUDIO_HOME": str(tmp_path / "home"), "CUDA_VISIBLE_DEVICES": "-1"}
+    # the engine inherits stderr: if it outlived the server, this would wait for it and time out
+    done = subprocess.run(
+        [sys.executable, "-m", "cppn_studio.cli", "mcp"],
+        input="".join(json.dumps(m) + "\n" for m in lines).encode(),
+        capture_output=True,
+        timeout=120,
+        env=env,
+    )
+    replies = [json.loads(line) for line in done.stdout.decode().splitlines() if line.strip()]
+    assert [r["id"] for r in replies] == [1, 2] and replies[1]["result"]["isError"] is False, done.stderr.decode()[-2000:]

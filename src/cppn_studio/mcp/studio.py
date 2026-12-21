@@ -19,9 +19,10 @@ from ..composite.compositor import composite_region, flatten, layer_rgba
 from ..document.model import CPPNLayer, ImageLayer, TextLayer
 from ..document.serialize import DocumentError
 from ..export.export import export_document
-from ..export.options import FORMATS, ExportOptions
+from ..export.options import ExportOptions
 from ..net.coords import canvas_region
-from ..project.file import ProjectError
+from ..project.file import ProjectError, save_project
+from .tools import TOOLS, StudioError
 
 MAX_RENDER_WIDTH = 2048
 MAX_VARIATIONS = 24
@@ -30,34 +31,6 @@ LABEL_HEIGHT = 18
 SHEET_GAP = 6
 
 
-class StudioError(ValueError):
-    """A tool call that could not be carried out; the message is for the caller to read."""
-
-
-def _obj(properties: dict, required: tuple = ()) -> dict:
-    return {"type": "object", "properties": properties, "required": list(required), "additionalProperties": False}
-
-
-_COMMANDS = {"type": "array", "items": {"type": "object"}, "description": "Engine commands, e.g. {\"op\": \"reseed\", \"id\": LAYER, \"seed\": 7}. docs/mcp.md lists them all."}
-_WIDTH = {"type": "integer", "description": "Width in pixels; the height follows the canvas."}
-
-TOOLS = [
-    {"name": "open_project", "description": "Open a .cppn project. It is loaded into memory: the file is only written by save_project.", "inputSchema": _obj({"path": {"type": "string"}}, ("path",))},
-    {"name": "new_project", "description": "Start a project with one random CPPN layer.", "inputSchema": _obj({"width": {"type": "integer"}, "height": {"type": "integer"}, "dpi": {"type": "number"}}, ("width", "height"))},
-    {"name": "get_document", "description": "The canvas and every layer (bottom first) as JSON: ids, placement, network settings, masks, training settings.", "inputSchema": _obj({})},
-    {"name": "list_presets", "description": "Network presets that apply_preset accepts.", "inputSchema": _obj({})},
-    {"name": "apply_preset", "description": "Give a CPPN layer a preset's network (and its weights, when the preset has them).", "inputSchema": _obj({"layer": {"type": "string"}, "name": {"type": "string"}}, ("layer", "name"))},
-    {"name": "apply", "description": "Change the document with engine commands. One call is one undo step; if a command fails, none are kept.", "inputSchema": _obj({"commands": _COMMANDS}, ("commands",))},
-    {"name": "render", "description": "Look at the artwork: returns a picture of the canvas. `layer` shows one layer alone, `target` the layers marked as training target.", "inputSchema": _obj({"width": _WIDTH, "layer": {"type": "string"}, "target": {"type": "boolean"}, "save_to": {"type": "string", "description": "Also write a PNG here."}})},
-    {"name": "try_variations", "description": "Compare alternatives without changing the document: each variation's commands are applied, drawn and taken back. Returns one labelled contact sheet.", "inputSchema": _obj({"variations": {"type": "array", "items": _obj({"label": {"type": "string"}, "commands": _COMMANDS}, ("commands",))}, "width": {**_WIDTH, "description": "Width of each picture."}, "columns": {"type": "integer"}, "save_to": {"type": "string"}}, ("variations",))},
-    {"name": "train", "description": "Train a CPPN layer toward its objectives (set them with the set_train command) for a number of steps or seconds, then stop. One undo step. Returns the losses and the result.", "inputSchema": _obj({"layer": {"type": "string"}, "steps": {"type": "integer"}, "seconds": {"type": "number"}}, ("layer",))},
-    {"name": "list_fonts", "description": "Font families installed on this computer, each with its styles, for text layers (the add_text and set_text commands take a `font` family and a `style`).", "inputSchema": _obj({"query": {"type": "string", "description": "Only families whose name contains this."}})},
-    {"name": "undo", "description": "Take back the last change.", "inputSchema": _obj({})},
-    {"name": "redo", "description": "Bring back the change undo took away.", "inputSchema": _obj({})},
-    {"name": "import_image", "description": "Bring an image file into the project. Returns its asset id, for add_image, masks and training objectives.", "inputSchema": _obj({"path": {"type": "string"}}, ("path",))},
-    {"name": "save_project", "description": "Write the project to a .cppn file. Refuses to replace an existing file unless `overwrite` is true.", "inputSchema": _obj({"path": {"type": "string"}, "overwrite": {"type": "boolean"}}, ("path",))},
-    {"name": "export", "description": "Export the artwork as an image file at any size.", "inputSchema": _obj({"path": {"type": "string"}, "width": _WIDTH, "format": {"type": "string", "enum": list(FORMATS)}, "supersample": {"type": "integer", "enum": [1, 2, 4]}, "overwrite": {"type": "boolean"}}, ("path",))},
-]  # fmt: skip
 
 
 def _text(value) -> dict:
@@ -91,6 +64,21 @@ class Studio:
         except torch.OutOfMemoryError as e:
             torch.cuda.empty_cache()
             raise StudioError("not enough video memory for that; try a smaller size") from e
+
+    def snapshot(self, path: Path) -> dict:
+        """Write the document to `path` before the engine stops; `restore` reopens it as it was."""
+        s = self.session
+        s._keep_training()
+        s._stamp_events()
+        save_project(Path(path), s.doc, s.ctx.nets, s.ctx.assets)
+        return {"path": str(s.path) if s.path else None, "dirty": s.dirty}
+
+    def restore(self, path: Path, meta: dict) -> None:
+        """Reopen a snapshot under the project's own name; the undo history starts again."""
+        s = self.session
+        s.open(Path(path))
+        s.path = Path(meta["path"]) if meta.get("path") else None
+        s.dirty = bool(meta.get("dirty"))
 
     # ------------------------------------------------------------------ helpers
 

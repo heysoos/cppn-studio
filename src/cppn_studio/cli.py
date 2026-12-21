@@ -145,7 +145,7 @@ def _cmd_app(args) -> None:
 def _cmd_mcp(args) -> None:
     from .mcp.server import serve
 
-    serve(args.project)
+    serve(args.project, None if args.idle_stop == 0 else args.idle_stop)
 
 
 def _cmd_shortcut(args) -> None:
@@ -199,6 +199,7 @@ def _parser() -> argparse.ArgumentParser:
 
     mcp = sub.add_parser("mcp", help="serve the engine to an MCP client such as Claude, over stdio")
     mcp.add_argument("project", nargs="?", help="a .cppn project to open")
+    mcp.add_argument("--idle-stop", type=float, default=600.0, metavar="SECONDS", help="stop the engine after this long without a tool call, keeping the document (0: never; default 600)")
     mcp.set_defaults(func=_cmd_mcp)
 
     shortcut = sub.add_parser("shortcut", help="add CPPN Studio to the Desktop and Start menu (Windows)")

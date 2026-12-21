@@ -32,6 +32,11 @@ This works once the app is installed with `uv tool install` (see the README). Fr
 checkout, use the full path to `.venv\Scripts\cppn-studio.exe` (`.venv/bin/cppn-studio` on
 macOS and Linux). Add a project path after `mcp` to open it at start.
 
+The server starts the engine (PyTorch, the GPU) only when a tool is first called, and stops it
+after 10 minutes without a call, so an open Claude session costs little between uses. The next
+call reopens the document as it was; undo cannot go back past that point, and the reply says so.
+`--idle-stop SECONDS` changes the wait; `--idle-stop 0` keeps the engine running.
+
 ## Ask
 
 > Open `saves\poster.cppn`. Try twelve seeds for the top layer and show me the sheet.
