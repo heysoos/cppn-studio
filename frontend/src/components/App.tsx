@@ -1,6 +1,6 @@
 // The window: top bar, tools, canvas, layers and properties, the help bar under the canvas, status line.
 import { useEffect } from "react";
-import { useUi } from "../actions";
+import { afterTransform, chooseTool, useUi } from "../actions";
 import { onCopy, onPaste } from "../input/clipboard";
 import { dropPointerFocus } from "../input/focus";
 import { onShortcut } from "../input/shortcuts";
@@ -30,12 +30,11 @@ import { Icon } from "../effects/icons";
 
 function Toolbar() {
   const tool = useApp((s) => s.tool);
-  const setTool = useApp((s) => s.setTool);
   const requestFit = useApp((s) => s.requestFit);
   return (
     <nav className="toolbar" aria-label="Tools">
       {TOOLS.map((t) => (
-        <IconButton key={t.tool} title={t.title} active={tool === t.tool} onClick={() => setTool(t.tool)}>
+        <IconButton key={t.tool} title={t.title} active={tool === t.tool} onClick={() => chooseTool(t.tool)}>
           {t.icon}
         </IconButton>
       ))}
@@ -188,7 +187,7 @@ function StatusBar() {
   const gb = (bytes: number) => (bytes / 2 ** 30).toFixed(1);
   return (
     <footer className="statusbar">
-      <button type="button" className="status-link" onClick={() => useUi.getState().open("canvas")} title="Canvas size…">
+      <button type="button" className="status-link" onClick={() => afterTransform(() => useUi.getState().open("canvas"))} title="Canvas size…">
         <span>
           {c.width_px} × {c.height_px} px
         </span>

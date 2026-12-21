@@ -15,7 +15,7 @@ import { newGestureId, paints, useApp } from "../state/store";
 import { Icon } from "../effects/icons";
 import { hasPixels } from "../layers/kinds";
 import { TextThumb } from "../text/CharacterBar";
-import { applyMask, rasterize } from "../actions";
+import { afterTransform, applyMask, chooseTool, rasterize } from "../actions";
 import { liveRun, trainingMark } from "../training";
 import { IconButton, pretty, Segmented, Select } from "./controls";
 import { BrushIcon, CopyIcon, EyeIcon, GoToIcon, ImageIcon, StopIcon, PlusIcon, TargetIcon, TrashIcon } from "./icons";
@@ -117,7 +117,6 @@ const KIND_LABEL = { target: "Target", cppn: "CPPN", paint: "Paint", image: "Ima
 /** The right-click menu of a layer row. */
 function RowMenu({ layer, index, at, onClose }: { layer: Layer; index: number; at: { x: number; y: number }; onClose: () => void }) {
   const sendCmd = useApp((s) => s.sendCmd);
-  const setTool = useApp((s) => s.setTool);
   const setBrush = useApp((s) => s.setBrush);
   const maskView = useApp((s) => s.maskView);
   const setMaskView = useApp((s) => s.setMaskView);
@@ -146,8 +145,7 @@ function RowMenu({ layer, index, at, onClose }: { layer: Layer; index: number; a
     </li>
   );
   const paintMask = () => {
-    setBrush({ on: "mask", erase: true });
-    setTool("brush");
+    chooseTool("brush", () => setBrush({ on: "mask", erase: true }));
   };
   // Opens at the pointer, then moves before it is shown so that none of it is off the window.
   const ref = useRef<HTMLUListElement>(null);
@@ -186,7 +184,6 @@ function Row({ layer, index }: { layer: Layer; index: number }) {
   }, [main]);
   const sendCmd = useApp((s) => s.sendCmd);
   const select = useApp((s) => s.select);
-  const setTool = useApp((s) => s.setTool);
   const setBrush = useApp((s) => s.setBrush);
   const maskShown = useApp((s) => s.maskView === layer.id);
   const brushOn = useApp((s) => s.brush.on);
@@ -224,14 +221,17 @@ function Row({ layer, index }: { layer: Layer; index: number }) {
       }}
       onContextMenu={(e) => {
         e.preventDefault();
-        if (!selected) select(layer.id);
+        if (!selected) afterTransform(() => select(layer.id));
         setMenu({ x: e.clientX, y: e.clientY });
       }}
       data-drop={dropTarget || undefined}
       draggable={!renaming}
       onPointerDown={(e) => {
         // Shift-click selects a run of layers, Ctrl-click adds or removes one; what is then changed applies to all of them
-        if (e.button === 0) select(layer.id, e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "only");
+        if (e.button === 0) {
+          const mode = e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "only";
+          afterTransform(() => select(layer.id, mode));
+        }
       }}
       onDragStart={(e) => {
         if (sweep) return e.preventDefault(); // sweeping the eye or target column, not moving the layer
@@ -343,8 +343,7 @@ function Row({ layer, index }: { layer: Layer; index: number }) {
           onClick={(e) => {
             e.stopPropagation();
             if (e.altKey) return setMaskView(maskShown ? null : layer.id);
-            setBrush({ on: "mask", erase: true });
-            setTool("brush");
+            chooseTool("brush", () => setBrush({ on: "mask", erase: true }));
           }}
         >
           <img className="mask-thumb" alt="" draggable={false} src={`/api/layers/${layer.id}/mask?size=64&v=${maskKey}${layer.mask.invert ? "i" : ""}`} />
@@ -403,11 +402,12 @@ export function LayersPanel() {
           </IconButton>
           <IconButton
             title="+ Paint layer"
-            onClick={() => {
-              sendCmd({ op: "add_paint", above: selected?.id });
-              useApp.getState().setBrush({ on: "layer", erase: false });
-              useApp.getState().setTool("brush");
-            }}
+            onClick={() =>
+              chooseTool("brush", () => {
+                sendCmd({ op: "add_paint", above: selected?.id });
+                useApp.getState().setBrush({ on: "layer", erase: false });
+              })
+            }
           >
             <BrushIcon />
           </IconButton>

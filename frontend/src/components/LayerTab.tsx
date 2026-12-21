@@ -1,6 +1,6 @@
 // Properties every layer has: its name, where it sits, and its mask. Colour is in the Effects tab.
 import { PLACED, sizeOf, withSize } from "../gl/affine";
-import { applyMask } from "../actions";
+import { applyMask, chooseTool } from "../actions";
 import { chooseImage } from "../net/socket";
 import type { Command, Layer, Transform } from "../protocol";
 import { LAYER } from "../settings/layer";
@@ -43,7 +43,6 @@ export function LayerTab({ layer }: { layer: Layer }) {
   const mask = layer.mask;
   const fromLayer = !!mask?.layer;
   const painting = useApp((s) => marks(s.tool) && s.brush.on === "mask");
-  const setTool = useApp((s) => s.setTool);
   const setBrush = useApp((s) => s.setBrush);
   const tile = maskTile(layer, painting);
   const fromLayerId = (value: string) =>
@@ -53,8 +52,7 @@ export function LayerTab({ layer }: { layer: Layer }) {
     if (value === "none") sendCmd({ op: "set_mask", id: layer.id, mask: null });
     else if (value === "image") void importMask();
     else if (value === "paint") {
-      setTool("brush");
-      setBrush({ on: "mask", erase: true });
+      chooseTool("brush", () => setBrush({ on: "mask", erase: true }));
     } else if (!fromLayer) fromLayerId(layer.id);
   };
   const setMask = (props: MaskProps, gesture?: string) =>

@@ -43,6 +43,10 @@ presets and recovery copies stay where they were.
   and keys (D, Enter, A) no longer draw focus rings. Tab still shows them.
 - Ctrl+T works with any tool active: it switches to Move while transforming (a drag on the box
   used to paint, fill or select) and gives the old tool back after.
+- Leaving a free transform by picking another tool or layer, saving, opening, exporting or
+  resizing the canvas asks "Apply the transformation?" (Apply, Don't Apply, Cancel), as in
+  Photoshop; it used to apply silently. Confirm dialogs take Enter for their action (not Discard
+  changes) and Esc for Cancel.
 - **Colours**: one colour pair at the foot of the tool bar, shared by the brush, fill, gradients
   and new text. Click a swatch for the colour window; X swaps, D resets to white over black. On a
   mask they show Reveal and Hide. A **Recent** row in the colour and palette windows keeps the

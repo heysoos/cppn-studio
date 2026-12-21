@@ -1,6 +1,6 @@
 // Project name, File and View menus (the theme is under View), undo/redo and export.
 import { useEffect, useRef, useState } from "react";
-import { newProject, openProject, openRecent, redo, saveProject, saveProjectAs, undo, useUi } from "../actions";
+import { afterTransform, newProject, openExport, openProject, openRecent, redo, saveProject, saveProjectAs, undo, useUi } from "../actions";
 import { useApp } from "../state/store";
 import { applyTheme, THEMES } from "../themes";
 import { Button, IconButton } from "./controls";
@@ -110,8 +110,8 @@ export function TopBar() {
           },
           { label: "Save", keys: "Ctrl+S", run: () => void saveProject() },
           { label: "Save as…", keys: "Ctrl+Shift+S", run: () => void saveProjectAs() },
-          { label: "Canvas size…", keys: "", run: () => openDialog("canvas") },
-          { label: "Export…", keys: "Ctrl+E", run: () => openDialog("export") },
+          { label: "Canvas size…", keys: "", run: () => afterTransform(() => openDialog("canvas")) },
+          { label: "Export…", keys: "Ctrl+E", run: openExport },
         ]}
       />
       <Menu
@@ -140,7 +140,7 @@ export function TopBar() {
         {project.name}
         {project.dirty && <span className="dirty" title="Unsaved changes" aria-label="Unsaved changes" />}
       </span>
-      <Button kind="primary" onClick={() => openDialog("export")}>
+      <Button kind="primary" onClick={openExport}>
         Export
       </Button>
     </header>

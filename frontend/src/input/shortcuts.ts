@@ -1,5 +1,5 @@
 // Keyboard shortcuts. Typing in a field never triggers one.
-import { clearInside, copySelected, cutSelected, deleteSelected, duplicateSelected, newProject, nudgeSelected, openProject, redo, saveProject, saveProjectAs, undo, useUi } from "../actions";
+import { chooseTool, clearInside, copySelected, cutSelected, deleteSelected, duplicateSelected, newProject, nudgeSelected, openExport, openProject, redo, saveProject, saveProjectAs, undo, useUi } from "../actions";
 import { pasteSoon } from "./clipboard";
 import { brushTarget } from "../layers/kinds";
 import { brushKey, colourKey, type Brush } from "../state/brush";
@@ -42,7 +42,7 @@ export function onShortcut(event: KeyboardEvent): void {
   else if (mod && key === "s") void (event.shiftKey ? saveProjectAs : saveProject)();
   else if (mod && key === "o") void openProject();
   else if (mod && key === "n") void newProject();
-  else if (mod && key === "e") ui.open("export");
+  else if (mod && key === "e") openExport();
   else if (mod && event.shiftKey && key === "d" && state.lastSelection) state.setSelection(state.lastSelection);
   else if (mod && key === "d" && state.selection) state.setSelection(null);
   else if (mod && key === "a") {
@@ -70,7 +70,7 @@ export function onShortcut(event: KeyboardEvent): void {
   else if (!mod && (key === "Delete" || key === "Backspace") && state.selection) clearInside(state);
   else if (!mod && (key === "Delete" || key === "Backspace")) deleteSelected();
   else if (!mod && (change = colourKey(state.brush, key, colourOnMask(state)))) state.setBrush(change);
-  else if (!mod && TOOLS[key]) state.setTool(TOOLS[key]);
+  else if (!mod && TOOLS[key]) chooseTool(TOOLS[key]);
   else if (!mod && paints(state.tool) && (change = brushKey(state.brush, key, event.shiftKey, onMask(state), state.tool))) state.setBrush(change);
   else if (!mod && ARROWS[key] && state.tool === "marquee") {
     // with the marquee, the arrows move the selection, never the layer

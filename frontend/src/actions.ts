@@ -4,10 +4,12 @@ import { brushTarget } from "./layers/kinds";
 import { pick, send, uploadAsset } from "./net/socket";
 import { showClearing } from "./render/clearing";
 import { canvasRect } from "./render/scheduler";
-import { newGestureId, selectedLayer, selectedLayers, useApp, type AppState } from "./state/store";
+import { newGestureId, selectedLayer, selectedLayers, useApp, type AppState, type Tool } from "./state/store";
 import type { Selection } from "./state/selection";
 
-type Confirm = { title: string; text: string; ok: string; resolve: (ok: boolean) => void };
+/** A question: Cancel, the action named on its button (`ok`, the default: Enter), and optionally a
+ * third answer (`other`, before Cancel). `enter: false` for an action Enter must never take. */
+export type Confirm = { title: string; text: string; ok: string; other?: string; enter?: boolean; resolve: (answer: boolean | "other") => void };
 
 export const useUi = create<{ dialog: null | "new" | "export" | "canvas" | "effects" | "palette" | "equations" | "paint-fg" | "paint-bg" | "paint-gradient"; confirm: Confirm | null; open: (dialog: null | "new" | "export" | "canvas" | "effects" | "palette" | "equations" | "paint-fg" | "paint-bg" | "paint-gradient") => void }>()((set) => ({
   dialog: null,
@@ -15,13 +17,14 @@ export const useUi = create<{ dialog: null | "new" | "export" | "canvas" | "effe
   open: (dialog) => set({ dialog }),
 }));
 
-export function ask(title: string, text: string, ok: string): Promise<boolean> {
+function question(title: string, text: string, ok: string, more: { other?: string; enter?: boolean } = {}): Promise<boolean | "other"> {
   return new Promise((resolve) => {
     useUi.setState({
       confirm: {
         title,
         text,
         ok,
+        ...more,
         resolve: (answer) => {
           useUi.setState({ confirm: null });
           resolve(answer);
@@ -31,11 +34,48 @@ export function ask(title: string, text: string, ok: string): Promise<boolean> {
   });
 }
 
+export async function ask(title: string, text: string, ok: string, enter = true): Promise<boolean> {
+  return (await question(title, text, ok, { enter })) === true;
+}
+
+/** The answer a key gives the open question: Enter the default button, Esc Cancel. */
+export function confirmKey(key: string, confirm: { enter?: boolean }): boolean | undefined {
+  if (key === "Escape") return false;
+  if (key === "Enter" && confirm.enter !== false) return true;
+  return undefined;
+}
+
+/** Leaving an open free transform asks first, as in Photoshop: Apply commits it, Don't Apply reverts
+ * the layers, Cancel stays in it. True when the transform is over (or there was none). */
+export async function leaveTransform(): Promise<boolean> {
+  if (!useApp.getState().transforming) return true;
+  const answer = await question("Apply the transformation?", "Enter: apply · Esc: cancel", "Apply", { other: "Don't Apply" });
+  if (answer === false || !useApp.getState().transforming) return answer !== false;
+  if (answer === "other") useApp.getState().cancelTransform();
+  else useApp.getState().setTransforming(false);
+  return true;
+}
+
+/** Runs `run` now, or, during a free transform, once the transform is applied or dropped. */
+export function afterTransform(run: () => void): void {
+  if (!useApp.getState().transforming) return run();
+  void leaveTransform().then((done) => done && run());
+}
+
+/** A tool picked by the user (tool bar, key, a mask or paint button): asks during a transform. */
+export function chooseTool(tool: Tool, then?: () => void): void {
+  afterTransform(() => {
+    useApp.getState().setTool(tool);
+    then?.();
+  });
+}
+
 /** True when it is safe to replace the current document. */
 async function mayDiscard(): Promise<boolean> {
+  if (!(await leaveTransform())) return false;
   const { project } = useApp.getState();
   if (!project.dirty) return true;
-  return ask("Discard unsaved changes?", `${project.name} has changes that have not been saved.`, "Discard changes");
+  return ask("Discard unsaved changes?", `${project.name} has changes that have not been saved.`, "Discard changes", false);
 }
 
 export async function newProject(): Promise<void> {
@@ -53,14 +93,20 @@ export async function openRecent(path: string): Promise<void> {
 }
 
 export async function saveProjectAs(): Promise<void> {
+  if (!(await leaveTransform())) return;
   const { project } = useApp.getState();
   const path = await pick("save", project.name.endsWith(".cppn") ? project.name : `${project.name}.cppn`);
   if (path) send({ type: "save", path });
 }
 
 export async function saveProject(): Promise<void> {
+  if (!(await leaveTransform())) return;
   if (useApp.getState().project.path) send({ type: "save" });
   else await saveProjectAs();
+}
+
+export function openExport(): void {
+  afterTransform(() => useUi.getState().open("export"));
 }
 
 export const undo = () => send({ type: "undo" });

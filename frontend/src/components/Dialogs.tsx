@@ -1,6 +1,6 @@
 // New document, export, confirmation and crash-recovery dialogs.
 import { useEffect, useState } from "react";
-import { useUi } from "../actions";
+import { confirmKey, useUi } from "../actions";
 import { pick, send } from "../net/socket";
 import { useApp } from "../state/store";
 import { Button, Dialog, NumberField, Segmented, Select, Toggle } from "./controls";
@@ -315,16 +315,30 @@ export function ConfirmDialog() {
   return confirm ? <ConfirmBox confirm={confirm} /> : null;
 }
 
-/** A question with two answers: Cancel, and the action itself named on its button. */
+/** A question: Cancel and the action itself named on its button, which Enter gives (unless
+ * `enter: false`); Esc cancels. An `other` answer (Don't Apply) goes first. */
 export function ConfirmBox({ confirm }: { confirm: NonNullable<ReturnType<typeof useUi.getState>["confirm"]> }) {
+  useEffect(() => {
+    // capture, and stopped here: the key answers the question and reaches no shortcut
+    const onKey = (e: KeyboardEvent) => {
+      const answer = confirmKey(e.key, confirm);
+      if (answer === undefined) return;
+      e.preventDefault();
+      e.stopPropagation();
+      confirm.resolve(answer);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [confirm]);
   return (
     <Dialog
       title={confirm.title}
       onClose={() => confirm.resolve(false)}
       footer={
         <>
+          {confirm.other && <Button onClick={() => confirm.resolve("other")}>{confirm.other}</Button>}
           <Button onClick={() => confirm.resolve(false)}>Cancel</Button>
-          <Button kind="danger" onClick={() => confirm.resolve(true)}>
+          <Button kind={confirm.other ? "primary" : "danger"} onClick={() => confirm.resolve(true)}>
             {confirm.ok}
           </Button>
         </>
