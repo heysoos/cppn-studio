@@ -180,18 +180,19 @@ any time.
 
 ## Text
 
-- The **text** tool (T): click for point text, which grows along its line, or drag a box for paragraph text, which wraps inside it. Type on the canvas; Esc or another tool finishes.
-- The **Character** bar along the top and the **Type** section in the Layer tab set the font, size, leading, tracking, kerning, alignment, stroke, scale, baseline and caps. Size and Leading scrub gently; Shift is finer. Hover a font in the list to see it on the text; ↑↓ try each, Esc goes back, and with the list closed ↑↓ on the font button step through the fonts. The **B I U** and subscript/superscript buttons force those styles on any font (right-click clears them).
+- The **text** tool (T): click for point text, which grows along its line, or drag a box for paragraph text, which wraps inside it. Type on the canvas; Esc or another tool finishes. A new text layer starts from the default settings (the bar's settings with no text selected carry over); the reset button (↺) in the bar and the Type section puts every type setting back, keeping the text, box and transform.
+- The **Character** bar along the top and the **Type** section in the Layer tab set the font, size, leading, tracking, kerning, alignment, stroke, scale, baseline and caps. Size and Leading scrub gently; Shift is finer. Hover a font in the list to see it on the text (drawn in the page, nothing changes until you click; a font the page cannot load is drawn by the engine); ↑↓ try each, Esc goes back. After choosing, the font button stays armed (outlined): ↑↓ step through the fonts, also while typing, without moving the caret. The **B I U** and subscript/superscript buttons force those styles on any font (right-click clears them).
 - A paragraph box never loses text: a **+** on its corner means lines are hidden, and double-clicking a handle fits the box to the text.
-- The box handles reshape the box and the text reflows (Shift keeps proportions, Alt resizes from the centre). Ctrl+drag or the transform box (Ctrl+T) scale the whole layer instead, and the size shows in pt.
+- The box and its handles show while you edit the text. The box handles reshape the box and the text reflows (Shift keeps proportions, Alt resizes from the centre). Ctrl+drag or the transform box (Ctrl+T) scale the whole layer instead: the Layer tab's Scale follows live, and on Enter an even scale goes into the size (shown in pt) while a stretch stays in the transform; type settings never touch the transform.
 - **Convert to point / paragraph text** is in the Type section and the layer's right-click menu; nothing moves.
 - Editing: Shift or Ctrl with the arrows, Home/End and Ctrl+A select; double-click selects a word,
   triple-click a line; copy and paste are plain text. Ctrl+Enter, Esc or a click outside commits;
   Esc on a new, empty layer removes it. Double-click the text with the Move tool, or its **T**
   thumbnail, to edit it again.
 - The font picker searches, shows each name in its own font, lists recent fonts first, and the
-  arrows preview fonts live. **More** holds H/V scale, Baseline, Stroke position, Kerning and All
-  caps. Size is in pt at the document's dpi; one style per layer.
+  arrows preview fonts live. Each setting has an icon (the bar shows icons only, the Type section a two-column grid);
+  **More** in the bar holds V/H scale, Baseline, Kerning, Stroke width and Stroke position, and
+  opens under the bar without moving it. Size is in pt at the document's dpi; one style per layer.
 - The layer is named after its text until you rename it. The brush paints on a new layer above
   text; **Rasterize** turns it into pixels.
 
