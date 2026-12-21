@@ -43,7 +43,8 @@ export function handles(box: Box): [number, number][] {
   return [...box.corners, ...edges];
 }
 
-function inside(box: Box, x: number, y: number): boolean {
+/** Whether a document point is inside a box (any turn or flip). */
+export function inside(box: Box, x: number, y: number): boolean {
   // the same side of all four edges
   let sign = 0;
   for (let i = 0; i < 4; i++) {

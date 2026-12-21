@@ -15,7 +15,10 @@ import { placeGroup, type GroupMove } from "../multi";
 import { clickPick, layerUnder } from "../pick";
 import { rememberColours } from "../state/recent";
 import { toolCursor } from "../cursors";
-import { contentExtent, cursorFor, grabAt, handles, layerBox, stretchAt, type Box } from "../transformBox";
+import { contentExtent, cursorFor, grabAt, handles, inside as insideBox, layerBox, stretchAt, type Box } from "../transformBox";
+
+/** How near (screen pixels) a Move-tool click must come to a pixel or image layer's pixels to pick it. */
+const PICK_REACH = 4;
 import { marks, newGestureId, paints, selectedLayer, selectedLayers, useApp, type Brush, type Eyedropper } from "../state/store";
 import { strokeCommand } from "../state/brush";
 import { dragMode, fillCommand, fillStops, snapAngle, marqueeLabel, marqueeOutlines, marqueeResult, paintSelection, selectionBounds, type Selection, type SelectionOp } from "../state/selection";
@@ -522,9 +525,25 @@ export function CanvasView() {
       const doc = state.doc!;
       const shown = isSoloing(doc, state.solo) ? soloDoc(doc, state.solo) : shownDoc(doc, state.targetView);
       const [x, y] = toDoc(event);
-      const h = 0.5 / state.viewport.zoom;
-      const region = { x0: x - h, y0: y - h, x1: x + h, y1: y + h, width: 1, height: 1 };
-      const found = layerUnder(shown, (one) => compositor.readComposite(one, region)[3] / 255);
+      // right under the pointer, and the most alpha within PICK_REACH screen pixels of it
+      const around = (px: number) => {
+        const h = (px + 0.5) / state.viewport.zoom;
+        return { x0: x - h, y0: y - h, x1: x + h, y1: y + h, width: 2 * px + 1, height: 2 * px + 1 };
+      };
+      const maxAlpha = (rgba: Uint8Array) => {
+        let most = 0;
+        for (let i = 3; i < rgba.length; i += 4) most = Math.max(most, rgba[i]);
+        return most / 255;
+      };
+      const found = layerUnder(shown, {
+        at: (one) => compositor.readComposite(one, around(0))[3] / 255,
+        near: (one) => maxAlpha(compositor.readComposite(one, around(PICK_REACH))),
+        inBox: (layer) => {
+          if (layer.kind !== "text") return null;
+          const box = textBox(layer, invalidate);
+          return box && insideBox(box, x, y);
+        },
+      });
       invalidate(); // reading back rebuilt the screen's targets
       return found;
     };
