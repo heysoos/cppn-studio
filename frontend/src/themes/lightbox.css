@@ -18,6 +18,7 @@
   --c-accent-soft: rgba(181, 106, 0, 0.16);
   --c-drawn: #a88f00; /* patches drawn by hand */
   --c-danger: #b8402b;
+  --c-danger-soft: rgba(184, 64, 43, 0.12);
   --c-check-a: #dcdcdc;
   --c-check-b: #c9c9c9;
   --c-paper: #ffffff;

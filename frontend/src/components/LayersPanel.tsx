@@ -2,7 +2,7 @@
 // changes how cached rasters are composited.
 import { isText } from "../text/model";
 import { convertLabel, convertText } from "../text/convert";
-import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from "react";
 import { chooseImages, onFrame, send } from "../net/socket";
 import { placeMenu } from "../place";
 import type { Command, Layer } from "../protocol";
@@ -19,7 +19,7 @@ import { TextThumb } from "../text/CharacterBar";
 import { afterTransform, applyMask, chooseTool, rasterize } from "../actions";
 import { liveRun, trainingMark } from "../training";
 import { IconButton, pretty, Segmented, Select } from "./controls";
-import { BrushIcon, CopyIcon, EyeIcon, GoToIcon, ImageIcon, StopIcon, PlusIcon, TargetIcon, TrashIcon } from "./icons";
+import { ApplyMaskIcon, BrushIcon, ClipIcon, CopyIcon, DeleteMaskIcon, EyeIcon, GoToIcon, ImageIcon, MaskIcon, PixelsIcon, StopIcon, PlusIcon, TargetIcon, TrashIcon, TypeIcon } from "./icons";
 
 const THUMB = 40;
 
@@ -163,18 +163,23 @@ export function RowMenu({ layer, index, at, onClose }: { layer: Layer; index: nu
       window.removeEventListener("keydown", key, true);
     };
   }, [onClose]);
-  const item = (label: string, action: () => void, disabled = false) => (
+  const item = (icon: ReactNode, label: string, action: () => void, opts: { disabled?: boolean; danger?: boolean; keys?: string } = {}) => (
     <li role="none">
       <button
         type="button"
         role="menuitem"
-        disabled={disabled}
+        className={opts.danger ? "menu-danger" : undefined}
+        disabled={opts.disabled}
         onClick={() => {
           action();
           onClose();
         }}
       >
-        {label}
+        <span className="menu-icon-label">
+          {icon}
+          <span className="menu-label">{label}</span>
+        </span>
+        {opts.keys && <kbd>{opts.keys}</kbd>}
       </button>
     </li>
   );
@@ -196,15 +201,22 @@ export function RowMenu({ layer, index, at, onClose }: { layer: Layer; index: nu
       style={{ left: (place ?? at).x, top: (place ?? at).y, visibility: place ? "visible" : "hidden" }}
       onPointerDown={(e) => e.stopPropagation()}
     >
-      {item(layer.mask ? "Paint mask" : "+ Mask", paintMask)}
-      {layer.mask && item(maskView === layer.id ? "Hide mask" : "Show mask", () => setMaskView(maskView === layer.id ? null : layer.id))}
-      {layer.mask && item("Apply mask", () => applyMask(layer.id))}
-      {layer.mask && item("Delete mask", () => sendCmd({ op: "set_mask", id: layer.id, mask: null }))}
-      {item(layer.clip ? "Release" : "Clip", () => sendCmd({ op: "set_layer", id: layer.id, props: { clip: !layer.clip } }), index === 0 && !layer.clip)}
-      {!hasPixels(layer) && item("Rasterize", () => rasterize(layer.id))}
-      {isText(layer) && item(convertLabel(layer), () => convertText(layer))}
+      {layer.mask ? (
+        <>
+          {item(<BrushIcon />, "Paint mask", paintMask)}
+          {item(<EyeIcon off={maskView === layer.id} />, maskView === layer.id ? "Hide mask" : "Show mask", () => setMaskView(maskView === layer.id ? null : layer.id))}
+          {item(<ApplyMaskIcon />, "Apply mask", () => applyMask(layer.id))}
+          {item(<DeleteMaskIcon />, "Delete mask", () => sendCmd({ op: "set_mask", id: layer.id, mask: null }))}
+        </>
+      ) : (
+        item(<MaskIcon />, "Add mask", paintMask)
+      )}
       <li role="separator" className="menu-sep" />
-      {item("Delete layer", () => sendCmd({ op: "remove_layer", id: layer.id }))}
+      {item(<ClipIcon />, layer.clip ? "Release clip" : "Clip to layer below", () => sendCmd({ op: "set_layer", id: layer.id, props: { clip: !layer.clip } }), { disabled: index === 0 && !layer.clip, keys: "Alt+click" })}
+      {!hasPixels(layer) && item(<PixelsIcon />, "Rasterize", () => rasterize(layer.id))}
+      {isText(layer) && item(<TypeIcon />, convertLabel(layer), () => convertText(layer))}
+      <li role="separator" className="menu-sep" />
+      {item(<TrashIcon />, "Delete layer", () => sendCmd({ op: "remove_layer", id: layer.id }), { danger: true, keys: "Delete" })}
     </ul>
   );
 }

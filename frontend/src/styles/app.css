@@ -833,6 +833,26 @@ input[type="range"]::-moz-range-thumb {
   left: auto;
 }
 
+.context-menu .menu-icon-label {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.context-menu .menu-icon-label svg {
+  flex: none;
+  color: var(--c-ink-dim);
+}
+
+.context-menu button.menu-danger:hover {
+  background: var(--c-danger-soft);
+}
+
+.context-menu button.menu-danger,
+.context-menu button.menu-danger svg {
+  color: var(--c-danger);
+}
+
 .context-menu button:disabled {
   opacity: 0.4;
 }

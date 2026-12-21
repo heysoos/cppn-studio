@@ -135,6 +135,28 @@ export const MaskIcon = () => (
     <circle cx="8" cy="8" r="2.600" />
   </Icon>
 );
+/** Apply mask: the mask baked into the layer, a filled hole. */
+export const ApplyMaskIcon = () => (
+  <Icon>
+    <rect x="2" y="3" width="12" height="10" rx="1.500" />
+    <circle cx="8" cy="8" r="2.600" fill="currentColor" />
+  </Icon>
+);
+/** Delete mask: the mask struck through. */
+export const DeleteMaskIcon = () => (
+  <Icon>
+    <rect x="2" y="3" width="12" height="10" rx="1.500" />
+    <circle cx="8" cy="8" r="2.600" />
+    <path d="M2.500 14.500 13.500 1.500" />
+  </Icon>
+);
+/** Clip to the layer below: the arrow a clipped row shows. */
+export const ClipIcon = () => (
+  <Icon>
+    <path d="M4.500 2.500v6a2.500 2.500 0 0 0 2.500 2.500h6" />
+    <path d="m10.500 8.500 2.500 2.500-2.500 2.500" />
+  </Icon>
+);
 export const LayerIcon = () => (
   <Icon>
     <path d="M8 2.5 14 5.5 8 8.5 2 5.5Z" />
