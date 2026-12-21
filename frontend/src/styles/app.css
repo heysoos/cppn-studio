@@ -172,6 +172,12 @@ select {
   cursor: default;
 }
 
+.menu-list .menu-sep {
+  height: 1px;
+  margin: var(--s-1) 0;
+  background: var(--c-line);
+}
+
 .menu-list button:hover {
   background: var(--c-accent-soft);
 }

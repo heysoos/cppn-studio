@@ -141,7 +141,7 @@ function SweepButton({ kind, on, apply, title, help, keys = SWEEP_KEYS, classNam
 const KIND_LABEL = { cppn: "CPPN", pixels: "Pixel", image: "Image", text: "Text" } as const;
 
 /** The right-click menu of a layer row. */
-function RowMenu({ layer, index, at, onClose }: { layer: Layer; index: number; at: { x: number; y: number }; onClose: () => void }) {
+export function RowMenu({ layer, index, at, onClose }: { layer: Layer; index: number; at: { x: number; y: number }; onClose: () => void }) {
   const sendCmd = useApp((s) => s.sendCmd);
   const setBrush = useApp((s) => s.setBrush);
   const maskView = useApp((s) => s.maskView);
@@ -200,10 +200,11 @@ function RowMenu({ layer, index, at, onClose }: { layer: Layer; index: number; a
       {layer.mask && item(maskView === layer.id ? "Hide mask" : "Show mask", () => setMaskView(maskView === layer.id ? null : layer.id))}
       {layer.mask && item("Apply mask", () => applyMask(layer.id))}
       {layer.mask && item("Delete mask", () => sendCmd({ op: "set_mask", id: layer.id, mask: null }))}
-      {item("Delete layer", () => sendCmd({ op: "remove_layer", id: layer.id }))}
       {item(layer.clip ? "Release" : "Clip", () => sendCmd({ op: "set_layer", id: layer.id, props: { clip: !layer.clip } }), index === 0 && !layer.clip)}
       {!hasPixels(layer) && item("Rasterize", () => rasterize(layer.id))}
       {isText(layer) && item(convertLabel(layer), () => convertText(layer))}
+      <li role="separator" className="menu-sep" />
+      {item("Delete layer", () => sendCmd({ op: "remove_layer", id: layer.id }))}
     </ul>
   );
 }
