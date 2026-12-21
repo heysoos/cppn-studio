@@ -317,7 +317,7 @@ function FaceStyleButtons({ v, onChange }: { v: CharValues; onChange: CharChange
 export function CharControls({ values: v, onChange, bar }: { values: CharValues; onChange: CharChange; bar?: boolean }) {
   const [more, toggleMore] = useFold("Type more", true);
   const autoLeading = v.size * AUTO_LEADING;
-  const size = <Slider label="Size" value={v.size} min={SIZE_RANGE[0]} max={SIZE_RANGE[1]} log digits={1} suffix=" pt" resetTo={TEXT_DEFAULTS.size} help="Type size in points, at the canvas's dpi." onChange={(x, g) => onChange({ size: tenth(x) }, g)} />;
+  const size = <Slider label="Size" value={v.size} min={SIZE_RANGE[0]} max={SIZE_RANGE[1]} log scrubStep={1} digits={1} suffix=" pt" resetTo={TEXT_DEFAULTS.size} help="Type size in points, at the canvas's dpi." onChange={(x, g) => onChange({ size: tenth(x) }, g)} />;
   const leading = (
     <Slider
       label={v.leading === null ? "Leading auto" : "Leading"}

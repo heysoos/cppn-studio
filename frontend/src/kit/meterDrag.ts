@@ -61,3 +61,60 @@ export class MeterDrag {
     return this.p;
   }
 }
+
+// ---- scrub: the compact bars' meters, like Photoshop's scrubby labels ----
+
+/** A meter's step per pixel at a value, in the meter's own units. */
+export type ScrubStep = (value: number) => number;
+
+/** Share of the value a log meter moves per pixel (brush size: small brushes stay fine, big ones move). */
+const LOG_SHARE = 0.015;
+/** A straight meter crosses its range in about this many steps. */
+const LINEAR_STEPS = 150;
+
+/** A round 1-2-5 number at or above x. */
+const nice = (x: number) => {
+  const p = 10 ** Math.floor(Math.log10(x));
+  const m = x / p;
+  return (m <= 1 + 1e-9 ? 1 : m <= 2 + 1e-9 ? 2 : m <= 5 + 1e-9 ? 5 : 10) * p;
+};
+
+/** The default step: a share of the value on a log meter, a round step on a straight one; never
+ * less than one shown unit (`digits` after the point, in display units). */
+export function scrubStepFor({ min, max, log, digits, displayScale }: { min: number; max: number; log: boolean; digits: number; displayScale: number }): ScrubStep {
+  const unit = 10 ** -digits / displayScale;
+  if (log) return (v) => Math.max(unit, Math.abs(v) * LOG_SHARE);
+  const step = Math.max(unit, nice(((max - min) * displayScale) / LINEAR_STEPS) / displayScale);
+  return () => step;
+}
+
+/** One scrub: relative, a step per pixel of sideways travel from the first pixel, a tenth with Shift. */
+export class MeterScrub {
+  moved = false;
+  private v: number;
+  private lastX: number;
+  private carry = 0;
+  private readonly x0: number;
+  private readonly valueSlop: boolean;
+
+  constructor(v0: number, private readonly step: ScrubStep, private readonly min: number, private readonly max: number, press: { x: number; onValue: boolean }) {
+    this.v = v0;
+    this.lastX = this.x0 = press.x;
+    this.valueSlop = press.onValue;
+  }
+
+  /** The value for the pointer at x, or null while there is nothing to change yet. */
+  move(x: number, shift: boolean): number | null {
+    if (!this.moved && this.valueSlop && Math.abs(x - this.x0) < VALUE_SLOP) return null;
+    if (!this.moved && x === this.x0) return null;
+    this.moved = true;
+    // whole pixels, one at a time so a step that grows with the value compounds; fractions carry over
+    const travel = x - this.lastX + this.carry;
+    this.lastX = x;
+    const px = Math.trunc(travel);
+    this.carry = travel - px;
+    const k = shift ? 0.1 : 1;
+    for (let i = 0; i < Math.abs(px); i++) this.v = Math.min(this.max, Math.max(this.min, this.v + Math.sign(px) * this.step(this.v) * k));
+    return this.v;
+  }
+}

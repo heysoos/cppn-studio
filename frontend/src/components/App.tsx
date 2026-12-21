@@ -6,7 +6,7 @@ import { onShortcut } from "../input/shortcuts";
 import { uploadAsset } from "../net/socket";
 import { newGestureId, selectedLayer, useApp, type EngineStatus, type Tool } from "../state/store";
 import { CanvasView } from "./CanvasView";
-import { IconButton } from "./controls";
+import { CompactMeters, IconButton } from "./controls";
 import { CanvasSizeDialog, ConfirmDialog, ExportDialog, NewDocDialog, RecoveryDialog } from "./Dialogs";
 import { BrushBar } from "./BrushBar";
 import { ColourSwatches } from "./ColourSwatches";
@@ -306,10 +306,12 @@ export function App() {
       <Toolbar />
       <main className="stage">
         <CanvasView />
-        <BrushBar />
-        <MarqueeBar />
-        <FillBar />
-        <CharacterBar />
+        <CompactMeters.Provider value={true}>
+          <BrushBar />
+          <MarqueeBar />
+          <FillBar />
+          <CharacterBar />
+        </CompactMeters.Provider>
         <Toast />
       </main>
       <WeightsDrawer />

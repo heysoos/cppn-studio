@@ -2,7 +2,7 @@
 // from the first pixel: a drag moves the knob as far as the pointer moved along the track, with no
 // dead zone, and a press on the track line jumps the knob there (docs/ui-style.md, rule 27).
 import { describe, expect, it } from "vitest";
-import { MeterDrag, ROW_FALLBACK_PX, type Track } from "./meterDrag";
+import { MeterDrag, MeterScrub, ROW_FALLBACK_PX, scrubStepFor, type Track } from "./meterDrag";
 
 // a meter row 300 px wide at x = 100, its track line along the bottom (y = 130)
 const row: Track = { left: 100, width: 300, top: 100, bottom: 130 };
@@ -65,5 +65,50 @@ describe("a meter drag", () => {
   it("falls back to a usable width when the row has none yet", () => {
     const d = new MeterDrag({ left: 0, width: 0, top: 0, bottom: 0 }, 0, { x: 0, y: 0, onValue: false });
     expect(d.move(ROW_FALLBACK_PX / 2, false)).toBeCloseTo(0.5, 6);
+  });
+});
+
+// In the compact bars (brush, Character) a meter scrubs like Photoshop's scrubby labels: the drag is
+// relative, a step per pixel from the first pixel, Shift a tenth of that; the knob need not follow.
+describe("a scrub drag", () => {
+  const lin = (v0: number, onValue = false) => new MeterScrub(v0, () => 1, 0, 1000, { x: 100, onValue });
+
+  it("changes by one step on the very first pixel", () => {
+    expect(lin(48).move(101, false)).toBeCloseTo(49, 9);
+  });
+  it("is relative: the press does not jump, and 30 px is 30 steps", () => {
+    const d = lin(48);
+    expect(d.move(130, false)).toBeCloseTo(78, 9);
+    expect(d.move(90, false)).toBeCloseTo(38, 9);
+  });
+  it("is a tenth as fast with Shift, without a jump when Shift changes", () => {
+    const d = lin(48);
+    expect(d.move(110, false)).toBeCloseTo(58, 9);
+    expect(d.move(110, true)).toBeCloseTo(58, 9);
+    expect(d.move(140, true)).toBeCloseTo(61, 9);
+  });
+  it("stays in range", () => {
+    expect(lin(990).move(200, false)).toBe(1000);
+    expect(lin(5).move(0, false)).toBe(0);
+  });
+  it("leaves a click on the number to typing until the pointer really moves", () => {
+    const d = lin(48, true);
+    expect(d.move(102, false)).toBeNull();
+    expect(d.moved).toBe(false);
+    expect(d.move(104, false)).toBeCloseTo(52, 9);
+  });
+  it("takes a step that grows with the value, so small and big brushes both move", () => {
+    const prop = (v0: number) => new MeterScrub(v0, scrubStepFor({ min: 1, max: 5000, log: true, digits: 0, displayScale: 1 }), 1, 5000, { x: 0, onValue: false });
+    expect(prop(5).move(1, false)).toBe(6); // at least one shown unit
+    const big = prop(3000).move(30, false)!;
+    expect(big / 3000).toBeGreaterThan(1.3);
+    expect(big / 3000).toBeLessThan(1.8);
+    const mid = prop(300).move(1, false)!;
+    expect(mid - 300).toBeGreaterThanOrEqual(3);
+    expect(mid - 300).toBeLessThanOrEqual(6);
+  });
+  it("takes a round step for a straight meter, about 150 steps across", () => {
+    expect(scrubStepFor({ min: 0, max: 1, log: false, digits: 0, displayScale: 100 })(0.5)).toBeCloseTo(0.01, 9);
+    expect(scrubStepFor({ min: -200, max: 1000, log: false, digits: 0, displayScale: 1 })(0)).toBe(10);
   });
 });
