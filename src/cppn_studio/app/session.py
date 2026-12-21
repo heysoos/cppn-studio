@@ -84,7 +84,12 @@ _LAYER_LABELS = {
 
 
 # On/off properties: the undo step says which way it went, as Photoshop's history does.
-_ON_OFF_LABELS = {"target": ("Make target", "Remove target"), "visible": ("Show layer", "Hide layer")}
+_ON_OFF_LABELS = {
+    "target": ("Make target", "Remove target"),
+    "visible": ("Show layer", "Hide layer"),
+    "clip": ("Clip to the layer below", "Release clip"),
+    "effects_on": ("Effects on", "Effects off"),
+}
 
 
 def _layer_label(props: dict) -> str:
