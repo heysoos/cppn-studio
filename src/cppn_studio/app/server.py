@@ -16,7 +16,8 @@ import threading
 import time
 import traceback
 import zipfile
-from concurrent.futures import ThreadPoolExecutor
+from collections import deque
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -38,7 +39,7 @@ from ..net.coords import Region, canvas_region, compose_affine, local_affine
 from ..net.cppn import NetRegistry, load_matching, seeded_z
 from ..net.presets import PRESETS
 from ..project.file import ProjectError
-from ..render.bench import DEFAULT_MADS_PER_SEC, app_home, load_calibration, px_per_sec
+from ..render.bench import DEFAULT_MADS_PER_SEC, app_home, Speeds, load_calibration
 from ..render.layer import RenderCancelled, RenderContext, render_layer, render_mask
 from ..render.progressive import render_progressive
 from . import dialogs
@@ -51,8 +52,9 @@ from .worker import BACKGROUND, FAST, RENDER, Worker
 
 INIT_FIELDS = ("init", "init_weight", "init_bias", "init_nu", "init_k")  # what a starting-weights preview may change
 
-TRAIN_SLICE_S = 0.04  # an edit never waits on training longer than about this
+TRAIN_SLICE_S = 0.04  # a slice of training with nothing waiting; an edit or a picture ends it at the next step
 TRAIN_STATUS_EVERY_S = 0.2
+IN_FLIGHT = 2  # messages on their way to a window while the engine works on
 
 USER_ERRORS = (CommandError, ProjectError, DocumentError, ValueError, OSError)
 Z_JITTER = 0.35
@@ -73,13 +75,36 @@ def _to_bytes(t: torch.Tensor) -> bytes:
     return torch.round(t.clamp(0.0, 1.0) * 255.0).to(torch.uint8).cpu().numpy().tobytes()
 
 
+def _pack(rgba: torch.Tensor) -> tuple[dict, bytes]:
+    """A layer's (H, W, 4) picture as the canvas is sent it, without what it can fill in itself:
+    an opaque one goes as RGB ("channels": 3), and of one with clear surroundings only the "box"
+    [x, y, width, height] that holds everything not fully transparent, and a pixel around it, whose
+    colours the canvas blends the edges with. Returns what to add to the header, and the pixels."""
+    pixels = torch.round(rgba.clamp(0.0, 1.0) * 255.0).to(torch.uint8)
+    alpha = pixels[..., 3]
+    h, w = alpha.shape
+    found = torch.cat([(alpha == 255).all().view(1), alpha.any(dim=1), alpha.any(dim=0)]).cpu().numpy()  # read once
+    if found[0]:
+        return {"channels": 3}, pixels[..., :3].contiguous().cpu().numpy().tobytes()
+    rows, cols = np.flatnonzero(found[1 : 1 + h]), np.flatnonzero(found[1 + h :])
+    if not len(rows):
+        return {"box": [0, 0, 0, 0]}, b""
+    y0, y1 = max(0, int(rows[0]) - 1), min(h, int(rows[-1]) + 2)
+    x0, x1 = max(0, int(cols[0]) - 1), min(w, int(cols[-1]) + 2)
+    if (x1 - x0) * (y1 - y0) == w * h:
+        return {}, pixels.cpu().numpy().tobytes()
+    return {"box": [x0, y0, x1 - x0, y1 - y0]}, pixels[y0:y1, x0:x1].contiguous().cpu().numpy().tobytes()
+
+
 class Connection:
     """Thread-safe sends to one WebSocket client."""
 
     def __init__(self, ws: WebSocket, loop: asyncio.AbstractEventLoop):
         self.ws, self.loop = ws, loop
         self._lock = asyncio.Lock()
+        self._sending = threading.Lock()
         self.closed = False
+        self._going: deque[Future] = deque()  # what was sent from other threads and is not yet out, oldest first
         self.last_seq = 0  # the newest edit of this client's that the engine has applied
 
     async def _send(self, payload) -> None:
@@ -95,7 +120,8 @@ class Connection:
                 self.closed = True
 
     def send(self, payload) -> None:
-        """Send from any thread; returns once the message has been handed to the socket."""
+        """Send from any thread, in order. The engine goes on with its work while a message is on
+        its way, but not more than IN_FLIGHT messages ahead of a window that is slow to take them."""
         if self.closed:
             return
         try:
@@ -106,7 +132,10 @@ class Connection:
             self.loop.create_task(self._send(payload))
         else:
             try:
-                asyncio.run_coroutine_threadsafe(self._send(payload), self.loop).result(timeout=30)
+                with self._sending:
+                    self._going.append(asyncio.run_coroutine_threadsafe(self._send(payload), self.loop))
+                    while len(self._going) > IN_FLIGHT:
+                        self._going.popleft().result(timeout=30)
             except Exception:
                 self.closed = True
 
@@ -115,7 +144,8 @@ class Engine:
     """Turns protocol messages into jobs on the worker."""
 
     def __init__(self, session: Session, worker: Worker, picker, mads_per_sec: float):
-        self.session, self.worker, self.picker, self.mads_per_sec = session, worker, picker, mads_per_sec
+        self.session, self.worker, self.picker = session, worker, picker
+        self.speeds = Speeds(mads_per_sec)
         self.places = Places(app_home())  # the folders each kind of file dialog last used, and recent projects
         if session.path:  # the project the app was started with, as from a double-clicked file
             self.places.add_recent(str(session.path))
@@ -373,13 +403,12 @@ class Engine:
     def _train_tick(self) -> None:
         """One slice of training on the worker; queues the next while the run goes on."""
         s, conn = self.session, self.train_conn
-        result = s.train_run(TRAIN_SLICE_S, between=self._between_chunks)
+        result = s.train_run(TRAIN_SLICE_S, between=self._between_chunks, waiting=lambda: self.worker.waiting > 0)
         trainer = s.trainer
         running = result is not None and trainer is not None and trainer.status == "running"
         if result is not None and conn is not None:
             if result["preview"]:
-                state = s.state()
-                conn.send({"type": "keys", "renderKeys": state["renderKeys"], "maskKeys": state["maskKeys"]})
+                conn.send({"type": "keys", **s.keys()})
             now = time.perf_counter()
             if not running or now - self._train_reported >= TRAIN_STATUS_EVERY_S:
                 self._train_reported = now
@@ -482,14 +511,19 @@ class Engine:
                 if passes is None and kind == "thumb":
                     passes = iter([render_layer(layer, s.doc.canvas, region, s.ctx, should_cancel)])
                 elif passes is None:
-                    speed = px_per_sec(layer.net, self.mads_per_sec) if isinstance(layer, CPPNLayer) else float("inf")
+                    speed = self.speeds.px_per_sec(layer.net) if isinstance(layer, CPPNLayer) else float("inf")
                     passes = render_progressive(layer, s.doc.canvas, region, s.ctx, speed, should_cancel)
                     started["spent"] = 0.0  # seconds drawing, not counting the wait between passes
-                start = time.perf_counter()
+                start = drawing = time.perf_counter()
+                edits = self.worker.commands_run
                 for rgba in passes:
                     h, w = rgba.shape[:2]
                     final = (w, h) == (region.width, region.height)
-                    conn.send(encode_frame({**header, "key": key, "width": w, "height": h, "final": final}, _to_bytes(rgba)))
+                    packed, pixels = _pack(rgba) if kind == "layer" else ({}, _to_bytes(rgba))  # waits for the picture to be drawn
+                    if isinstance(layer, CPPNLayer) and self.worker.commands_run == edits:
+                        self.speeds.drew(layer.net, w * h, time.perf_counter() - drawing)
+                    conn.send(encode_frame({**header, **packed, "key": key, "width": w, "height": h, "final": final}, pixels))
+                    drawing = time.perf_counter()
                     if not final and kind == "layer":
                         started["spent"] += time.perf_counter() - start
                         rest = passes

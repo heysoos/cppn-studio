@@ -317,14 +317,13 @@ def render_text(layer, canvas, region: Region, device, index: FontIndex | None =
     )
     tex = torch.from_numpy(np.stack([fill, band if band is not None else fill])).to(device).unsqueeze(0)
     # four taps per output pixel, at the centres of its quarters
-    sub_x = (torch.arange(region.width * 2, dtype=torch.float64) + 0.5) / 2
-    sub_y = (torch.arange(region.height * 2, dtype=torch.float64) + 0.5) / 2
-    py, px = torch.meshgrid(sub_y, sub_x, indexing="ij")
+    px = (torch.arange(region.width * 2, dtype=torch.float64, device=device) + 0.5)[None, :] / 2
+    py = (torch.arange(region.height * 2, dtype=torch.float64, device=device) + 0.5)[:, None] / 2
     tx = inv[0, 0] * px + inv[0, 1] * py + inv[0, 2]
     ty = inv[1, 0] * px + inv[1, 1] * py + inv[1, 2]
     gx = ((tx - bx0) * fxt / tw) * 2 - 1
     gy = ((ty - by0) * fyt / th) * 2 - 1
-    grid = torch.stack([gx, gy], dim=-1).to(device=device, dtype=torch.float32).unsqueeze(0)
+    grid = torch.stack([gx.float(), gy.float()], dim=-1).unsqueeze(0)
     sampled = F.grid_sample(tex, grid, mode="bilinear", padding_mode="zeros", align_corners=False)
     sampled = F.avg_pool2d(sampled, 2)[0]
     return _composite(layer, sampled[0], sampled[1] if band is not None else None)

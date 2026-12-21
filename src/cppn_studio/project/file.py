@@ -75,7 +75,7 @@ def save_project(
     tmp = path.with_name(path.name + ".tmp")
     try:
         with zipfile.ZipFile(tmp, "w") as z:
-            z.writestr("document.json", doc_to_json(doc), compress_type=zipfile.ZIP_DEFLATED)
+            z.writestr("document.json", doc_to_json(doc, indent=2), compress_type=zipfile.ZIP_DEFLATED)
             for layer in doc.layers:
                 if isinstance(layer, CPPNLayer):
                     state = {k: v.detach().cpu().contiguous() for k, v in nets.get(layer).state_dict().items()}

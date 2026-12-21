@@ -18,6 +18,7 @@ from cppn_studio.paint import tips
 
 PAINT_LONG_SIDE = 2048  # long side, in pixels, of the rasters the app makes for painting
 MAX_POINTS = 4000
+SMALL_TIP = 64  # a tip under this radius, in pixels, is stamped on the CPU: a stroke of it is thousands of tiny dabs, each a call to the graphics card
 
 
 def blank_size(canvas_aspect: float) -> tuple[int, int]:
@@ -61,6 +62,7 @@ def _coverage(shape: tuple[int, int], points, radius: float, feather: float, dev
     if tip is None:
         window = stroke_window(*shape, points, radius)
         return (window, stroke_coverage(*shape, points, radius, feather, device, window).cpu().numpy()) if window else None
+    device = "cpu" if radius < SMALL_TIP else device
     window = tips.stroke_window(*shape, points, radius, tip)
     return (window, tips.stamp_coverage(*shape, points, radius, tip, flow, seed, device, window).cpu().numpy()) if window else None
 

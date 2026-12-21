@@ -107,8 +107,9 @@ def test_render_returns_the_layer_pixels(served):
     assert kind == "frame" and header["final"] and header["req"] == 1 and header["kind"] == "layer"
     assert (header["width"], header["height"]) == (60, 40) and header["region"] == REGION
     assert header["key"] == session.state()["renderKeys"][layer.id]
-    got = np.frombuffer(pixels, np.uint8).reshape(40, 60, 4)
-    want = render_layer(layer, session.doc.canvas, Region(**REGION), session.ctx).cpu().numpy() * 255
+    assert header["channels"] == 3  # opaque: sent without its alpha
+    got = np.frombuffer(pixels, np.uint8).reshape(40, 60, 3)
+    want = render_layer(layer, session.doc.canvas, Region(**REGION), session.ctx).cpu().numpy()[..., :3] * 255
     assert np.abs(got.astype(np.float64) - want).max() <= 1.0
 
 
@@ -120,7 +121,7 @@ def test_slow_networks_get_a_quick_small_pass_first(device, tmp_path):
         _, first, _ = recv(ws)
         _, second, pixels = recv(ws)
     assert not first["final"] and (first["width"], first["height"]) == (8, 5)
-    assert second["final"] and (second["width"], second["height"]) == (60, 40) and len(pixels) == 60 * 40 * 4
+    assert second["final"] and (second["width"], second["height"]) == (60, 40) and len(pixels) == 60 * 40 * 3
 
 
 def test_every_layer_gets_its_quick_pass_before_any_is_drawn_in_full(device, tmp_path):
@@ -574,7 +575,8 @@ def test_the_window_is_told_when_an_edit_ends_the_run(served, ending):
         waiting = threading.Thread(target=listen, daemon=True)
         waiting.start()
         waiting.join(10)
-        assert seen and seen[-1] == "stopped", "the window still believes the layer is training"
+        # "idle" when the undo came after the run's first step: the run itself is what was undone
+        assert seen and seen[-1] in ("stopped", "idle"), "the window still believes the layer is training"
 
 
 def test_requests_from_other_sites_are_refused(served):

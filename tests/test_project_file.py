@@ -166,4 +166,4 @@ def test_document_json_inside_the_zip_is_the_serialised_document(ctx, tmp_path):
     doc = random_document(60, 40, 1, seed=2, preset="tiny")
     save_project(tmp_path / "p.cppn", doc, ctx.nets, ctx.assets)
     with zipfile.ZipFile(tmp_path / "p.cppn") as z:
-        assert z.read("document.json").decode("utf-8") == doc_to_json(doc)
+        assert z.read("document.json").decode("utf-8") == doc_to_json(doc, indent=2)

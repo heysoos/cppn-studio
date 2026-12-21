@@ -80,9 +80,10 @@ class ProjectVersionError(DocumentError):
     pass
 
 
-def doc_to_json(doc: Document) -> str:
+def doc_to_json(doc: Document, indent: int | None = None) -> str:
+    """The document as JSON. `indent` lays it out for people, which is many times slower to write."""
     data = {"schema": SCHEMA_VERSION, **dataclasses.asdict(doc)}
-    return json.dumps(data, indent=2)
+    return json.dumps(data, indent=indent)
 
 
 def _mask(d: dict | None) -> Mask | None:

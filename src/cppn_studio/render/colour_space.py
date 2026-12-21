@@ -3,6 +3,8 @@ OKLab (Björn Ottosson's matrices), and a hue-preserving gamut clip. Colours are
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 import torch
 
 HUE_SCALE = 0.12  # network hue output -> turns: a fresh network's hue spans about one turn
@@ -16,8 +18,14 @@ _LAB_TO_LMS = ((1.0, 0.3963377774, 0.2158037573), (1.0, -0.1055613458, -0.063854
 _LMS_TO_RGB = ((4.0767416621, -3.3077115913, 0.2309699292), (-1.2684380046, 2.6097574011, -0.3413193965), (-0.0041960863, -0.7034186147, 1.7076147010))
 
 
+@lru_cache(maxsize=32)
+def _matrix(rows, dtype, device) -> torch.Tensor:
+    with torch.inference_mode(False):  # kept, so it must also serve training
+        return torch.tensor(rows, dtype=dtype, device=device)
+
+
 def _mat(rows, like: torch.Tensor) -> torch.Tensor:
-    return torch.tensor(rows, dtype=like.dtype, device=like.device)
+    return _matrix(rows, like.dtype, like.device)
 
 
 def srgb_to_linear(c: torch.Tensor) -> torch.Tensor:
@@ -45,7 +53,11 @@ def gamut_clip(lab: torch.Tensor) -> torch.Tensor:
     chroma it settles on is treated as a constant), where clamping each channel would turn it."""
     lab = torch.cat([lab[..., :1].clamp(0.0, 1.0), lab[..., 1:]], dim=-1)
     lin = oklab_to_linear(lab)
-    inside = ((lin >= -1e-5) & (lin <= 1.0 + 1e-5)).all(dim=-1, keepdim=True)
+    inside = ((lin >= -1e-5) & (lin <= 1.0 + 1e-5)).all(dim=-1)
+    out = torch.nonzero(~inside.reshape(-1)).flatten()  # most colours fit: only the others are searched
+    if out.numel() == 0:
+        return lin.clamp(0.0, 1.0)
+    shape, lin, lab = lin.shape, lin.reshape(-1, 3), lab.reshape(-1, 3)[out]
     with torch.no_grad():
         lo, hi = torch.zeros_like(lab[..., :1]), torch.ones_like(lab[..., :1])
         chroma = lab[..., 1:]
@@ -55,7 +67,7 @@ def gamut_clip(lab: torch.Tensor) -> torch.Tensor:
             ok = ((candidate >= 0.0) & (candidate <= 1.0)).all(dim=-1, keepdim=True)
             lo, hi = torch.where(ok, mid, lo), torch.where(ok, hi, mid)
     scaled = oklab_to_linear(torch.cat([lab[..., :1], chroma * lo], dim=-1))
-    return torch.where(inside, lin, scaled).clamp(0.0, 1.0)  # the clamp only trims rounding
+    return lin.index_copy(0, out, scaled).reshape(shape).clamp(0.0, 1.0)  # the clamp only trims rounding
 
 
 def grey_lightness(v: torch.Tensor) -> torch.Tensor:

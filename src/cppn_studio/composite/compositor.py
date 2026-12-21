@@ -24,7 +24,7 @@ import math
 import torch
 
 from ..color import parse_hex
-from ..document.model import Canvas, Document, Layer
+from ..document.model import Canvas, CPPNLayer, Document, Layer
 from ..effects.base import Space, short_side
 from ..effects.registry import active_effects, apply_stack, stack_reach
 from ..net.coords import Region, canvas_region
@@ -43,6 +43,13 @@ def groups(layers: list[Layer]):
             j += 1
         yield layers[i], layers[i + 1 : j]  # a clipped layer with nothing below it is its own base
         i = j
+
+
+def hides_below(layer: Layer) -> bool:
+    """Whether a shown layer covers everything under it: a network without an alpha output, drawn
+    fully opaque in normal blend with no mask and no effect (the twin of the UI's hidesBelow)."""
+    plain = layer.opacity >= 1.0 and layer.blend == "normal" and layer.mask is None and not active_effects(layer)
+    return plain and isinstance(layer, CPPNLayer) and not layer.net.alpha
 
 
 def _over(cb: torch.Tensor, ab: torch.Tensor, src: torch.Tensor, blend: str) -> tuple[torch.Tensor, torch.Tensor]:
@@ -193,9 +200,10 @@ def composite_region(
     """
     cb = torch.zeros(region.height, region.width, 3, dtype=torch.float32, device=ctx.device)
     ab = torch.zeros(region.height, region.width, 1, dtype=torch.float32, device=ctx.device)
-    for base, clipped in groups(doc.layers):
-        if not base.visible or base.opacity <= 0.0 or base.target != target:
-            continue
+    shown = [(base, clipped) for base, clipped in groups(doc.layers) if base.visible and base.opacity > 0.0 and base.target == target]
+    # what lies under a layer that hides it is not worked out at all
+    first = max((i for i, (base, _) in enumerate(shown) if hides_below(base)), default=0)
+    for base, clipped in shown[first:]:
         src = layer_rgba(base, doc.canvas, region, ctx, should_cancel=should_cancel)
         shape = src[..., 3:4]
         cb, ab = _over(cb, ab, src, base.blend)

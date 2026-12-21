@@ -1,5 +1,25 @@
 # Changes
 
+## 0.3.1 (not released yet)
+
+### Speed
+
+- **Networks draw faster**, most of all the default shape: a layer without an activation is no
+  longer worked out for every pixel. The function, and what it learns, are the same.
+- **Pictures reach the canvas faster.** They were being compressed on the way to a window on the
+  same computer. Now they are not, and opaque pictures go without their transparency, cut-outs,
+  text and paint without their empty surroundings.
+- **Training** takes more steps a second, and keeps nearly all of them while previews show. An edit
+  made during a run is answered at the next step.
+- **The canvas repaints only what changed**: drawing or dragging a layer no longer redraws the
+  layers under it, and moving the brush over the canvas redraws nothing.
+- **Brush strokes** with small tips are several times quicker to land, and large tips follow the
+  pointer more closely.
+- **Edits, undo, text layers and exports** are quicker. Layers hidden under an opaque network are
+  not drawn at all in an export.
+- The rough first picture of a slow layer is as sharp as this computer can draw in time: the engine
+  learns its speed as it goes.
+
 ## 0.3.0
 
 CPPN Maker is now **CPPN Studio**. Projects from 0.2.2 open and look the same, and your settings,

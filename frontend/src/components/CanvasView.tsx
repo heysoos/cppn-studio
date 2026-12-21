@@ -79,12 +79,10 @@ function showCoverage(canvas: HTMLCanvasElement, stamper: Stamper, box: TipBox):
   const height = box.y1 - box.y0;
   if (width <= 0 || height <= 0) return;
   const image = new ImageData(width, height);
+  const grey = new Uint32Array(image.data.buffer); // a pixel at a time
   for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const v = Math.round(stamper.at((box.y0 + y) * stamper.width + box.x0 + x) * 255);
-      const k = (y * width + x) * 4;
-      image.data[k] = image.data[k + 1] = image.data[k + 2] = v;
-      image.data[k + 3] = 255;
+    for (let x = 0, i = (box.y0 + y) * stamper.width + box.x0, k = y * width; x < width; x++, i++, k++) {
+      grey[k] = 0xff000000 | (Math.round(stamper.at(i) * 255) * 0x010101);
     }
   }
   canvas.getContext("2d")!.putImageData(image, box.x0, box.y0);
@@ -445,6 +443,7 @@ export function CanvasView() {
         canvas.width = Math.max(1, Math.round(rect.width * dpr));
         canvas.height = Math.max(1, Math.round(rect.height * dpr));
       }
+      compositor.cleared();
       useApp.getState().setViewSize(rect.width, rect.height);
       // Setting a canvas's size clears it. Draw again now, before the browser shows the frame, or
       // dragging a divider flashes the cleared canvas.
