@@ -126,11 +126,19 @@ function RowMenu({ layer, index, at, onClose }: { layer: Layer; index: number; a
   const setMaskView = useApp((s) => s.setMaskView);
   useEffect(() => {
     const close = () => onClose();
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopImmediatePropagation(); // only the menu closes: solos and the tool stay as they are
+      onClose();
+    };
     window.addEventListener("pointerdown", close);
     window.addEventListener("blur", close);
+    window.addEventListener("keydown", key, true);
     return () => {
       window.removeEventListener("pointerdown", close);
       window.removeEventListener("blur", close);
+      window.removeEventListener("keydown", key, true);
     };
   }, [onClose]);
   const item = (label: string, action: () => void, disabled = false) => (
