@@ -73,7 +73,8 @@ cd frontend; npm run build                         type-check and build the UI i
 - The user runs the native app; it only picks up changes after a UI rebuild and a restart.
 - UI changes are driven and screenshotted in the real UI in every state before they're called
   done (`docs/ui-style.md`, rules 20–30 and "Done means").
-- Leave nothing running. Every engine started for dev work gets `--idle-exit` and `--max-minutes`;
+- Leave nothing running, and nothing in the owner's app folder. Every engine started for dev work
+  runs with `CPPN_STUDIO_HOME` set to a scratch folder and gets `--idle-exit` and `--max-minutes`;
   headless browsers are Playwright's, closed in a `with`/`finally`. Whoever starts one stops it, and
   `scripts/leftovers.py` (with `--port` for your own engine) prints "none left" before the work is
   reported done; agent reports include that output. Never stop the native app or `cppn-studio mcp`.
