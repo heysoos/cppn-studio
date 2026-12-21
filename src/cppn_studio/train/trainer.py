@@ -903,7 +903,9 @@ class Trainer:
             inside = target[..., 3]  # 0 in the bars a "contain" fit leaves and where the target is empty: colour is free there
             pixel_weight = inside if weight is None else inside * weight
             loss = rgba.new_zeros(())
-            if len(colours) == 3:
+            if len(colours) == 3 and o.metric == "ssim":
+                loss = loss + L.structure_loss(rgb, target, pixel_weight, o.detail, o.scales)
+            elif len(colours) == 3:
                 loss = loss + L.image_loss(rgb, target[..., :3], o.metric, o.match_contrast, pixel_weight, o.detail, o.error, o.scales)
             elif colours:  # some of the colours: each against the same colour of the target
                 loss = loss + L.image_loss(rgba[..., colours], target[..., colours], "mse", o.match_contrast, pixel_weight, o.detail, o.error, o.scales)

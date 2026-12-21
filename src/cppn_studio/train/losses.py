@@ -113,13 +113,28 @@ def ssim(a: torch.Tensor, b: torch.Tensor, weight: torch.Tensor | None = None) -
     window = (g[:, None] * g[None, :] / g.sum() ** 2)[None, None]
 
     def blur(t):
-        return F.conv2d(t[None, None], window, padding=5)[0, 0]
+        return F.conv2d(F.pad(t[None, None], (5, 5, 5, 5), mode="replicate"), window)[0, 0]  # the edge repeats: no black border
 
     mu_a, mu_b = blur(a), blur(b)
     var_a, var_b, cov = blur(a * a) - mu_a**2, blur(b * b) - mu_b**2, blur(a * b) - mu_a * mu_b
-    c1, c2 = 0.01**2, 0.03**2
-    score = ((2 * mu_a * mu_b + c1) * (2 * cov + c2)) / ((mu_a**2 + mu_b**2 + c1) * (var_a + var_b + c2))
+    c2 = 0.03**2
+    # Brightness is compared as SSIM compares it at mid-grey, at every level: the usual
+    # (2ab + c1) / (a² + b² + c1) goes flat near black, so dark targets barely pulled.
+    brightness = SSIM_MID / (SSIM_MID + (mu_a - mu_b) ** 2)
+    score = brightness * (2 * cov + c2) / (var_a + var_b + c2)
     return _mean(score, weight)
+
+
+SSIM_MID = 2 * 0.5**2  # a² + b² at mid-grey
+
+
+def structure_loss(out, target, weight=None, detail: float = 1.0, scales: int = 1) -> torch.Tensor:
+    """Structure of `out` (H, W, 3) against a target (H, W, 4+) in straight alpha. Where the target
+    is see-through, the layer's own picture (held fixed) stands behind it: its edges are measured
+    against what the layer draws there, not against the black stored under transparent pixels."""
+    alpha = target[..., 3:4]
+    seen = alpha * target[..., :3] + (1 - alpha) * out.detach()
+    return image_loss(out, seen, "ssim", weight=weight, detail=detail, scales=scales)
 
 
 def coarsen(img: torch.Tensor, detail: float) -> torch.Tensor:

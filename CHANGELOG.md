@@ -104,6 +104,14 @@ presets and recovery copies stay where they were.
 - Goal charts fit the goal: a **Colour** goal shows each channel it trains (RGB, or RGBA with
   opacity), **Structure** a histogram of edge strength, target against layer.
 - Undoing a training run no longer leaves its step count and loss chart in the Train tab.
+- **Structure trains dark targets as well as light ones.** Black text barely trained: the
+  transparent ground around it counted as black, so it had no edges, and brightness near black
+  hardly pulled. Where a target is see-through, Structure now measures edges against what the
+  layer itself draws there, and compares brightness the same way at every level. Black and white
+  text now train alike; Structure on other targets trains a little differently from 0.2.
+- **Scattered points land on text targets.** Scattered sampling on a text target spread over the
+  whole canvas (the text could not be drawn at the needed size); Structure under Scattered trains
+  on the grid fitted to the target, not the whole canvas.
 
 ### License
 
