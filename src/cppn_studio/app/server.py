@@ -195,7 +195,7 @@ class Engine:
             pass  # a log that cannot be written must not stop the engine
 
     def _quiet_error(self, conn: Connection, what: str, e: BaseException, ack=None) -> None:
-        """A failure the owner did not ask to hear about (an edit, a picture): logged, and the UI
+        """A failure the user did not ask to hear about (an edit, a picture): logged, and the UI
         is told only so it stops waiting."""
         self._log_error(what, e)
         error = {"type": "error", "message": str(e), "quiet": True}
@@ -205,7 +205,7 @@ class Engine:
 
     def _run(self, conn: Connection, fn, ack=None, command: bool = True, shown: bool = False, what: str = "") -> None:
         """Queue `fn` on the worker; afterwards send the state, preceded by an error if it failed.
-        An error is shown only when `shown` (opening, saving: the owner asked for a file);
+        An error is shown only when `shown` (opening, saving: the user asked for a file);
         otherwise it is logged and sent quiet."""
 
         def job():

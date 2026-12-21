@@ -193,7 +193,7 @@ def test_coverage_samples_the_outline_finely_and_matches_sampling_everywhere():
 
 
 def test_coverage_on_a_moved_turned_raster_samples_only_around_the_selection(monkeypatch):
-    # a pasted copy or a turned layer: Delete there was as slow as sampling the whole raster finely
+    # a pasted copy or a turned layer: Delete samples only near the selection, not the whole raster finely
     from cppn_studio.paint import selection as marquee
     from cppn_studio.paint.selection import SUB, _covered, doc_coords
     sel = parse_selection({"shape": "ellipse", "box": [-0.7, -0.5, 0.4, 0.6], "more": [{"shape": "rect", "box": [-0.2, -0.9, 0.9, 0.1], "op": "add"}, {"shape": "rect", "box": [-0.1, -0.3, 0.3, 0.2], "op": "subtract", "matrix": [0.8, 0.6, -0.6, 0.8, 0.05, 0.0]}]})
@@ -210,14 +210,14 @@ def test_coverage_on_a_moved_turned_raster_samples_only_around_the_selection(mon
         assert not calls  # not every pixel sampled SUB x SUB times
         assert np.abs(cov - want).max() <= 1 / SUB**2 + 1e-5
         assert np.abs(cov - want).mean() < 1e-3
-    # a squashed-flat layer still works (the old way)
+    # a squashed-flat layer still works (it samples the whole raster)
     flat = coverage(sel, w, h, w / h, (Transform(scale_x=0.0),))
     assert flat.shape == (h, w)
 
 
 def test_delete_on_a_moved_layer_keeps_it_where_it_is_and_its_pixels_off_the_canvas(session):
-    # Delete used to redraw a moved layer onto the canvas grid first: its Position went back to 0
-    # and whatever hung off the canvas was lost
+    # Delete clears the layer's own raster in place: its Position stays, and what hangs off the
+    # canvas is kept
     layer = _pixel_layer(session)
     session.apply({"op": "fill", "id": layer, "on": "layer", "colour": "#ffffff"})
     moved = {"tx": 1.0, "ty": 0.0, "rotation": 0.0, "scale_x": 1.0, "scale_y": 1.0}  # half off the right edge

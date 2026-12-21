@@ -15,7 +15,7 @@ describe("a meter drag", () => {
   });
 
   it("keeps the knob under the pointer: the track's own width, not a fixed travel", () => {
-    // the text Size meter used to need 1500 px for the whole range, so the knob crawled behind
+    // the text Size meter too: the whole range fits the track, so the knob never lags the pointer
     const d = down(250);
     expect(d.move(310, false)).toBeCloseTo(0.7, 6);
     expect(d.move(190, false)).toBeCloseTo(0.3, 6);

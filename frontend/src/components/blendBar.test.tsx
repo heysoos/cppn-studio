@@ -1,4 +1,4 @@
-// The blend mode and opacity above the layer list: they had no help, and right-click did not reset them.
+// The blend mode and opacity above the layer list: each has help, and right-click resets it.
 import { describe, expect, it } from "vitest";
 import type { Command, Layer } from "../protocol";
 import { blendProps, opacityProps } from "./LayersPanel";

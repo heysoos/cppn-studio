@@ -140,7 +140,7 @@ export function histRange(values: ArrayLike<number>): number {
 }
 
 /** The k-th smallest value (as if sorted), found in linear time; reorders `a`. A sort of a large
- *  network's weights took ~15 ms, and the Weights section's ruler makes seven of them. */
+ *  network's weights takes ~15 ms, and the Weights section's ruler makes seven of them. */
 function kth(a: Float32Array, k: number): number {
   let lo = 0;
   let hi = a.length - 1;
