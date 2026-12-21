@@ -24,7 +24,7 @@ function lockLabel(name: string): string {
   return ({ inputs: "all inputs", shape: "the shape", output: "colour output" } as Record<string, string>)[name] ?? name;
 }
 
-export function PresetGrid({ layer, onApply }: { layer: CPPNLayer; onApply: (recipe: PresetRecipe) => void }) {
+export function PresetGrid({ layer, onApply }: { layer: CPPNLayer; onApply: (recipe: PresetRecipe, name: string) => void }) {
   const presets = useApp((s) => s.presets);
   const locks = useApp((s) => s.locks);
   const clearLocks = useApp((s) => s.clearLocks);
@@ -88,7 +88,7 @@ export function PresetGrid({ layer, onApply }: { layer: CPPNLayer; onApply: (rec
             <button
               type="button"
               className="preset-tile"
-              onClick={() => onApply(recipes[i])}
+              onClick={() => onApply(recipes[i], preset.builtin && !preset.weights ? pretty(preset.name) : preset.name)}
               title={preset.builtin && !preset.weights ? pretty(preset.name) : preset.name}
             >
               <canvas

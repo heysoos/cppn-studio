@@ -1923,10 +1923,6 @@ input[type="range"]::-moz-range-thumb {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 4px;
-  max-height: 290px; /* three rows and the top of a fourth, so it reads as scrollable */
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-  padding-right: 2px;
 }
 
 .preset-locks {

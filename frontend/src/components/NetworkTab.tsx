@@ -31,7 +31,7 @@ import { ActivationGlyph, defaultAct, nextAct, ShapeRows } from "./ShapeRows";
 import { Variations } from "./Variations";
 import { StartingWeights, WeightsActions } from "./StartingWeights";
 import { setRail } from "../kit/rail";
-import { NETWORK_SECTIONS, rerolls, sectionFor } from "../kit/netEdit";
+import { NETWORK_SECTIONS, presetQuestion, rerolls, sectionFor } from "../kit/netEdit";
 
 type NetProps = Extract<Command, { op: "set_net" }>["props"];
 
@@ -67,8 +67,9 @@ export function NetworkTab({ layer }: { layer: CPPNLayer }) {
     return true;
   };
   /** A preset is the whole recipe (already merged with what is locked), its latent and its weights: one undo step. */
-  const applyPreset = async (recipe: PresetRecipe) => {
-    if (await mayRestart()) sendCmd({ op: "apply_preset", id, name: recipe.name, props: recipe.props, z: recipe.z });
+  const applyPreset = async (recipe: PresetRecipe, name: string) => {
+    const q = presetQuestion(name, layer.trained_steps);
+    if (layer.trained_steps === 0 || (await ask(q.title, q.text, q.ok))) sendCmd({ op: "apply_preset", id, name: recipe.name, props: recipe.props, z: recipe.z });
   };
   /** No prompt for the colour model, which is tried out a lot: undo brings the training back. */
   const setOutput = (output: NetworkSpec["output"]) => {
@@ -222,7 +223,7 @@ export function NetworkTab({ layer }: { layer: CPPNLayer }) {
                 {showVariations && <Variations layer={layer} mayRestart={mayRestart} />}
               </Section>
               <Section fixed title="Presets" help="Built-in: a shape, the rest at defaults. Saved: shape, inputs, zoom, output; weights if kept, else from the seed.">
-                <PresetGrid layer={layer} onApply={(recipe) => void applyPreset(recipe)} />
+                <PresetGrid layer={layer} onApply={(recipe, name) => void applyPreset(recipe, name)} />
               </Section>
             </>
           ),
