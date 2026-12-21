@@ -24,6 +24,9 @@ presets and recovery copies stay where they were.
 
 ### App
 
+- **Fewer messages.** Copying says nothing. An edit, a picture or a preview that fails no longer
+  shows an error to dismiss: it goes to `logs/errors.log` in the app's home folder. Opening,
+  saving, exporting, presets and starting training still say when they fail.
 - **Autosave failures** now show a message (once until an autosave works again), not only a line
   in app.log.
 - **Examples**: `examples/screenshot.cppn`, the project in the README's screenshot.
