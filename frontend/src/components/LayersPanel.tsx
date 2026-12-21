@@ -2,7 +2,7 @@
 // changes how cached rasters are composited.
 import { isText } from "../text/model";
 import { convertLabel, convertText } from "../text/convert";
-import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes } from "react";
 import { chooseImages, onFrame, send } from "../net/socket";
 import { placeMenu } from "../place";
 import type { Command, Layer } from "../protocol";
@@ -38,6 +38,28 @@ export function fxMarkerProps(layer: Pick<Layer, "id" | "effects_on">, sendCmd: 
       e.preventDefault();
       e.stopPropagation(); // not the layer's own menu
       set(true);
+    },
+  };
+}
+
+/** The blend mode's help and reset: right-click puts it back to Normal. */
+export function blendProps(layer: Pick<Layer, "id" | "blend">, sendCmd: (cmd: Command) => void): HTMLAttributes<HTMLElement> {
+  return {
+    ...helpAttrs("Blend mode", "How the layer mixes with the layers below it.", "Arrow keys step through the modes · Right-click resets to Normal"),
+    onContextMenu: (e) => {
+      e.preventDefault();
+      if (layer.blend !== "normal") sendCmd({ op: "set_layer", id: layer.id, props: { blend: "normal" } });
+    },
+  };
+}
+
+/** The opacity's help and reset: right-click puts it back to 100%. */
+export function opacityProps(layer: Pick<Layer, "id" | "opacity">, sendCmd: (cmd: Command) => void): HTMLAttributes<HTMLElement> {
+  return {
+    ...helpAttrs("Opacity", "How much of the layer shows.", "Drag · Right-click resets to 100%"),
+    onContextMenu: (e) => {
+      e.preventDefault();
+      if (layer.opacity !== 1) sendCmd({ op: "set_layer", id: layer.id, props: { opacity: 1 } });
     },
   };
 }
@@ -463,8 +485,10 @@ export function LayersPanel() {
 
       {selected && (
         <div className="blend-bar">
-          <Select value={selected.blend} options={blendModes.length ? blendModes : [selected.blend]} onChange={(blend) => sendCmd({ op: "set_layer", id: selected.id, props: { blend } })} />
-          <label className="opacity">
+          <span className="blend-mode" {...blendProps(selected, sendCmd)}>
+            <Select value={selected.blend} options={blendModes.length ? blendModes : [selected.blend]} onChange={(blend) => sendCmd({ op: "set_layer", id: selected.id, props: { blend } })} />
+          </span>
+          <label className="opacity" {...opacityProps(selected, sendCmd)}>
             <input
               type="range"
               min={0}
@@ -474,6 +498,9 @@ export function LayersPanel() {
               aria-label="Opacity"
               onPointerDown={() => {
                 gesture.current = newGestureId();
+              }}
+              onKeyDown={() => {
+                gesture.current = newGestureId(); // each arrow key is its own step, not part of the last drag
               }}
               onChange={(e) => sendCmd({ op: "set_layer", id: selected.id, props: { opacity: Number(e.target.value) } }, gesture.current)}
             />

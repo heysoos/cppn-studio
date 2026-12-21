@@ -643,6 +643,13 @@ input[type="range"]::-moz-range-thumb {
   color: var(--c-accent);
 }
 
+/* a switch that is on stays on under the pointer, a shade stronger */
+.icon-button[data-active]:hover:not(:disabled) {
+  background: var(--c-accent-soft);
+  color: var(--c-accent);
+  filter: brightness(1.15);
+}
+
 .swatch {
   width: 28px;
   height: 22px;
@@ -725,6 +732,11 @@ input[type="range"]::-moz-range-thumb {
   align-items: center;
   padding: 0 var(--s-3) var(--s-2);
   flex: none;
+}
+
+.blend-mode {
+  display: grid;
+  min-width: 0;
 }
 
 .opacity {
