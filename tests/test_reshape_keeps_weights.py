@@ -132,7 +132,9 @@ def test_more_fourier_features_keep_the_picture(session, mode):
     _train(session)
     before = _image(session)
     _set(session, fourier_dim=12)
-    assert (_image(session) - before).abs().max() <= 1e-5
+    # a wider matrix product sums in a different order on some BLAS builds (2e-4 on Linux CI):
+    # a quarter of one 8-bit level, invisible
+    assert (_image(session) - before).abs().max() <= 1e-3
 
 
 def test_a_bigger_latent_keeps_edited_latent_values(session):

@@ -1,6 +1,9 @@
 """Double-clicking a .cppn file opens it in CPPN Studio. Tests use a pretend registry, never the real one."""
 
+import sys
 from pathlib import Path
+
+import pytest
 
 from cppn_studio.app import fileassoc
 
@@ -35,6 +38,7 @@ def test_registering_writes_only_when_something_changed():
     assert fileassoc.register(Path(r"C:\moved\cppn-studio-app.exe"), icon, registry) is True  # the app moved
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="file association is Windows-only; the paths are Windows paths")
 def test_the_launcher_is_found_beside_python():
     assert fileassoc.launcher(r"C:\a\Scripts\cppn-studio-app.exe", r"C:\a\Scripts\python.exe") == Path(r"C:\a\Scripts\cppn-studio-app.exe")
     # started some other way (python -m): the launcher in the same Scripts folder as python
