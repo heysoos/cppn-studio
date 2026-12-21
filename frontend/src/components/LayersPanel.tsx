@@ -42,7 +42,7 @@ export function fxMarkerProps(layer: Pick<Layer, "id" | "effects_on">, sendCmd: 
   };
 }
 
-/** The blend mode's help and reset: right-click puts it back to Normal. */
+/** The blend mode's help and reset: right-click resets it to Normal. */
 export function blendProps(layer: Pick<Layer, "id" | "blend">, sendCmd: (cmd: Command) => void): HTMLAttributes<HTMLElement> {
   return {
     ...helpAttrs("Blend mode", "How the layer mixes with the layers below it.", "Arrow keys step through the modes · Right-click resets to Normal"),
@@ -53,7 +53,7 @@ export function blendProps(layer: Pick<Layer, "id" | "blend">, sendCmd: (cmd: Co
   };
 }
 
-/** The opacity's help and reset: right-click puts it back to 100%. */
+/** The opacity's help and reset: right-click resets it to 100%. */
 export function opacityProps(layer: Pick<Layer, "id" | "opacity">, sendCmd: (cmd: Command) => void): HTMLAttributes<HTMLElement> {
   return {
     ...helpAttrs("Opacity", "How much of the layer shows.", "Drag · Right-click resets to 100%"),
