@@ -54,8 +54,6 @@ npx vitest run
 npm run check:theme
 ```
 
-The design is described in [dev/superpowers/specs](../dev/superpowers/specs/2026-12-13-cppn-maker-design.md).
-
 ## Removing it
 
 `uv tool uninstall cppn-studio`. Your settings, presets and recovery copies are in `~/.cppn-studio`

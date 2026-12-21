@@ -154,11 +154,10 @@ new kind of comparison is one entry in `CATEGORIES` plus a token in `themes/toke
       fold, links are not shared, rows fill the width, tile pictures stay small, no text
       crosses a line and no text is wider than its box. Run it with the panel at 320 px.
 - [ ] Its words are in the vocabulary (rule 14), and it looks like a control at any value.
-- [ ] Anything the approved mockup draws for it is drawn: see `dev/ui-mockup-parity.md`.
 
 ## Done means
 
-A UI change is done only when every answer is yes. Each report lists the states it screenshotted.
+A UI change is done only when every answer is yes. Say which states were screenshotted.
 
 - [ ] Was it driven in the real UI, and was each state (idle, hover, pressed, open, closed, after
       each related key, after undo/redo, after switching tools) screenshotted and looked at?
