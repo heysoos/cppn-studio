@@ -224,3 +224,9 @@ export const OTHER_GOALS: AddItem[] = [
   { label: "Falloff", help: "Detail that thins out from coarse to fine like natural pictures (1/f noise): smooth or busy.", make: () => newObjective("spectral", null, "image") },
   { label: "Weight anchor", help: "Hold the network near its starting weights: the further they move, the more it costs.", make: () => ({ ...newObjective("anchor", null), weight: 10 }) },
 ];
+
+/** Whether a goal trains toward other layers' picture, which the engine can draw (its aim). */
+export function aimsAtLayers(o: Pick<Objective, "kind" | "source" | "spectrum">): boolean {
+  const picture = o.kind === "image" || o.kind === "style" || (o.kind === "spectral" && o.spectrum !== "slope");
+  return picture && (o.source === "layers" || o.source === "layer");
+}

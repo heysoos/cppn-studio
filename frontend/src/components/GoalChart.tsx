@@ -7,6 +7,7 @@ import { useApp, newGestureId } from "../state/store";
 import { useWidth } from "../kit/useWidth";
 import { helpAttrs } from "../kit";
 import {
+  channelPanels,
   chartWords,
   linePoints,
   mirrorShapes,
@@ -22,6 +23,7 @@ const BAR_H = 40;
 const MIRROR_H = 64;
 const FOOT = 11; // the end labels' strip at the bottom
 const TOP = 3;
+const PANEL_GAP = 8; // between a colour goal's channel panels
 
 const EDGE_HELP =
   "How many pixels sit at each edge strength, flat to sharp: the target against the layer now. Structure compares edges and local contrast, not tones.";
@@ -41,6 +43,10 @@ const HELP: Record<GoalChartData["type"], string> = {
     "How far each layer's weights have moved since the anchor was set. Strength holds them back.",
 };
 
+/** The last chart each goal had, so coming back to the section draws it at once (then asks again). */
+const lastCharts = new Map<string, GoalChartData | null>();
+export const rememberChart = (layerId: string, goalId: string, data: GoalChartData | null) => void lastCharts.set(`${layerId}/${goalId}`, data);
+
 /** The chart's numbers from the engine, asked again whenever the goal, its target or the layer changes, and every second or so while the layer trains. */
 function useGoalChart(layerId: string, o: Objective): GoalChartData | null {
   const key = useApp((s) =>
@@ -56,17 +62,21 @@ function useGoalChart(layerId: string, o: Objective): GoalChartData | null {
   const training = useApp(
     (s) => s.training?.layer === layerId && s.training.status === "running",
   );
-  const [data, setData] = useState<GoalChartData | null>(null);
+  const [data, setData] = useState<GoalChartData | null>(() => lastCharts.get(`${layerId}/${o.id}`) ?? null);
   useEffect(() => {
     let live = true;
+    const got = (d: GoalChartData | null) => {
+      rememberChart(layerId, o.id, d);
+      setData(d);
+    };
     let busy = false;
     const ask = () => {
       if (busy) return; // the engine is still answering the last one
       busy = true;
       fetch(`/api/layers/${layerId}/chart/${o.id}`)
         .then((r) => (r.ok ? r.json() : null))
-        .then((got) => live && setData(got))
-        .catch(() => live && setData(null))
+        .then((d) => live && got(d))
+        .catch(() => live && got(null))
         .finally(() => (busy = false));
     };
     const t = setTimeout(ask, 150);
@@ -80,7 +90,7 @@ function useGoalChart(layerId: string, o: Objective): GoalChartData | null {
   return data;
 }
 
-function Swatch({ kind }: { kind: "target" | "fill" | "layer" | "layer-fill" }) {
+function Swatch({ kind }: { kind: "target" | "fill" | "layer" | "layer-fill" | "chans" }) {
   return <i className={`goal-chart-swatch goal-chart-swatch-${kind}`} />;
 }
 
@@ -271,21 +281,25 @@ export function GoalChart({
   const h = bars ? BAR_H : mirrored ? MIRROR_H : LINE_H;
   let plot: JSX.Element | null = null;
   if (data.type === "channels") {
-    // each channel in its own colour, the target rising from the middle line and the layer hanging below it
+    // one small mirrored histogram per channel, side by side: the target (grey) above each middle
+    // line, the layer in the channel's colour below it, the channel named underneath
     const mid = (h - FOOT) / 2 + 1;
-    const close = `L${w} ${mid}L0 ${mid}Z`;
     plot = (
       <>
-        {data.series.map((s) => {
-          const { up, down } = mirrorShapes(s.target, s.layer, w, mid, mid - TOP);
+        {channelPanels(data.series, w, PANEL_GAP).map((p) => {
+          const { up, down } = mirrorShapes(p.target, p.layer, p.w, mid, mid - TOP);
+          const close = `L${p.w} ${mid}L0 ${mid}Z`;
           return (
-            <g key={s.of} className={`goal-chart-chan goal-chart-chan-${s.of}`}>
-              <path d={smoothPath(up) + close} />
-              <path d={smoothPath(down) + close} />
+            <g key={p.of} className={`goal-chart-chan goal-chart-chan-${p.of}`} transform={`translate(${p.x.toFixed(1)} 0)`}>
+              <path className="goal-chart-mirror-target" d={smoothPath(up) + close} />
+              <path className="goal-chart-chan-layer" d={smoothPath(down) + close} />
+              <line className="goal-chart-base" x1={0} x2={p.w} y1={mid} y2={mid} />
+              <text x={p.w / 2} y={h - 3} textAnchor="middle">
+                {p.label}
+              </text>
             </g>
           );
         })}
-        <line className="goal-chart-base" x1={0} x2={w} y1={mid} y2={mid} />
       </>
     );
   } else if (data.type === "histogram") {
@@ -347,7 +361,10 @@ export function GoalChart({
             <span>
               {words.target && data.type === "channels" ? (
                 <>
-                  {words.target} ▲<i className="goal-chart-key-gap" />layer ▼
+                  <Swatch kind="fill" />
+                  {words.target} ▲
+                  <Swatch kind="chans" />
+                  layer ▼
                 </>
               ) : words.target ? (
                 <>
@@ -365,7 +382,7 @@ export function GoalChart({
           </div>
           <svg className="goal-chart-plot" width={w} height={h}>
             {plot}
-            <Ends ends={words.ends} w={w} h={h} />
+            {data.type !== "channels" && <Ends ends={words.ends} w={w} h={h} />}
           </svg>
         </div>
       )}

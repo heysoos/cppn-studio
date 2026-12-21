@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { CPPNLayer } from "../protocol";
-import { NETWORK_SECTIONS } from "../kit/netEdit";
+import { NETWORK_SECTIONS, presetQuestion } from "../kit/netEdit";
 import { useApp } from "../state/store";
 import { chooseSection } from "./Rail";
 import { NetDiagram } from "./NetDiagram";
@@ -96,5 +96,34 @@ describe("the network diagram", () => {
   it("is scaled down to fit a narrow place rather than crowd its layers", () => {
     const html = draw(300);
     expect(html).toMatch(/<svg[^>]*width="300"[^>]*viewBox="0 0 340 196"/);
+  });
+});
+
+describe("applying a preset to a trained layer", () => {
+  const q = presetQuestion("Soft Colors", 86);
+  it("asks in a preset's words, not a reroll's", () => {
+    expect(q.title).toBe("Apply preset Soft Colors?");
+    expect(q.ok).toBe("Apply");
+    expect(q.text).toMatch(/replaces the network/);
+    expect(q.text).toMatch(/86 steps/);
+    expect(`${q.title} ${q.text}`).not.toMatch(/reroll/i);
+  });
+});
+
+describe("the presets", async () => {
+  const appCss = await read("app.css");
+  it("scroll with the rest of the section, not in a box of their own", () => {
+    const grid = appCss.match(/\.preset-grid\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(grid).toContain("grid-template-columns");
+    expect(grid).not.toMatch(/max-height|overflow/);
+  });
+});
+
+describe("the network diagram's output", () => {
+  const draw = (alpha: boolean) =>
+    renderToStaticMarkup(<NetDiagram layer={{ ...layer, net: { ...net, alpha, gradient: [], z_scale: 1, coord_scale: 2 } } as CPPNLayer} width={400} onCycleAct={() => {}} onWidths={() => {}} onOutput={() => {}} onPick={() => {}} />);
+  it("names the opacity output alpha, as the weights drawer does", () => {
+    expect(draw(true)).toContain("+ alpha");
+    expect(draw(false)).not.toContain("alpha");
   });
 });

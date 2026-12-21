@@ -670,8 +670,14 @@ def test_smoothed_previews_show_the_average_while_training(session):
     session.apply({"op": "set_train", "id": layer, "props": {"lr": 0.02, "ema": 0.9}})
     start = _weights(session)
     session.train_start(layer)
-    session.train_run(0.05, until_step=5)
-    shown = _weights(session)  # between slices the network holds what previews draw
-    session.train_run(0.05, until_step=10)  # training carries on from the raw weights, not the average
-    assert session.trainer.step == 10 and not torch.allclose(shown, start)
+    while session.trainer.step < 5:  # slices end on time as well as on a step: go on until there
+        session.train_run(0.05, until_step=5)
+    trainer = session.trainer
+    shown = _weights(session)  # between slices the network holds what previews draw: the average
+    average = torch.cat([a.flatten() for a in trainer._average])
+    raw = torch.cat([r.flatten() for r in trainer._raw])
+    assert torch.allclose(shown, average) and not torch.allclose(shown, start)
+    assert not torch.allclose(shown, raw)  # the raw weights are kept aside, not lost
+    session.train_run(30, until_step=6)  # the next slice takes up the raw weights and steps on
+    assert trainer.step == 6
     session.train_stop()

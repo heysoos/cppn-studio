@@ -1303,13 +1303,10 @@ path.net-wire-band {
   opacity: 0.75;
 }
 
-/* a colour goal: each channel's histogram in its own colour, overlaid */
-.goal-chart-chan path {
+/* a colour goal: a small mirrored histogram per channel, the layer in the channel's colour */
+.goal-chart-chan-layer {
   fill: var(--chan);
-  fill-opacity: 0.2;
-  stroke: var(--chan);
-  stroke-width: 1.25;
-  stroke-linejoin: round;
+  opacity: 0.8;
 }
 
 .goal-chart-chan-red {
@@ -1324,20 +1321,13 @@ path.net-wire-band {
   --chan: var(--c-chan-b);
 }
 
-.goal-chart-chan-opacity,
+.goal-chart-chan-opacity {
+  --chan: var(--c-chan-a);
+}
+
 .goal-chart-chan-brightness,
 .goal-chart-chan-edges {
-  --chan: var(--c-ink-dim);
-}
-
-.goal-chart-chan-opacity path {
-  stroke-dasharray: 3 2;
-  fill-opacity: 0.08;
-}
-
-.goal-chart-key-gap {
-  display: inline-block;
-  width: 10px;
+  --chan: var(--c-accent);
 }
 
 .goal-chart-bar {
@@ -1396,6 +1386,12 @@ path.net-wire-band {
   height: 6px;
   border-radius: 1px;
   background: var(--c-accent);
+}
+
+.goal-chart-swatch-chans {
+  height: 6px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, var(--c-chan-r) 33%, var(--c-chan-g) 33% 67%, var(--c-chan-b) 67%);
 }
 
 .goal-chart-swatch-layer {

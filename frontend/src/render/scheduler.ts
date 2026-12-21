@@ -219,6 +219,40 @@ export function fitView(doc: Doc, width: number, height: number, margin = 48): {
   return { cx: 0, cy: 0, zoom };
 }
 
+type ViewSize = { width: number; height: number };
+type Place = { cx: number; cy: number; zoom: number };
+
+/** The view once the space for it changes size (the weights drawer docks under it, a panel is
+ * resized). A fitted view stays fitted, so the whole canvas shows and closing the drawer gives the
+ * same view back. Any other keeps the picture where it is on screen, the space coming and going at
+ * the right and bottom, as Photoshop does; but a canvas that was all showing stays all showing,
+ * moved as little as can be, or fitted when it no longer can at that zoom. */
+export function viewAfterResize<V extends Place>(doc: Doc, view: V, old: ViewSize, next: ViewSize): V {
+  if (old.width <= 0 || old.height <= 0 || next.width <= 0 || next.height <= 0) return view;
+  const fitted = fitView(doc, old.width, old.height);
+  const near = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(b));
+  if (near(view.zoom, fitted.zoom) && near(view.cx, fitted.cx) && near(view.cy, fitted.cy)) return { ...view, ...fitView(doc, next.width, next.height) };
+  const z = view.zoom;
+  const placed = { ...view, cx: view.cx + (next.width - old.width) / (2 * z), cy: view.cy + (next.height - old.height) / (2 * z) };
+  const c = canvasRect(doc);
+  // the canvas's edges on screen
+  const edges = (v: Place, size: ViewSize) => ({
+    l: size.width / 2 + (c.x0 - v.cx) * v.zoom,
+    t: size.height / 2 + (c.y0 - v.cy) * v.zoom,
+    r: size.width / 2 + (c.x1 - v.cx) * v.zoom,
+    b: size.height / 2 + (c.y1 - v.cy) * v.zoom,
+  });
+  const was = edges(view, old);
+  const showing = was.l >= -0.5 && was.t >= -0.5 && was.r <= old.width + 0.5 && was.b <= old.height + 0.5;
+  if (!showing) return placed;
+  const now = edges(placed, next);
+  if (now.r - now.l > next.width + 0.5 || now.b - now.t > next.height + 0.5) return { ...view, ...fitView(doc, next.width, next.height) };
+  // slide it back in, as little as needed
+  const dx = now.l < 0 ? -now.l : now.r > next.width ? next.width - now.r : 0;
+  const dy = now.t < 0 ? -now.t : now.b > next.height ? next.height - now.b : 0;
+  return { ...placed, cx: placed.cx - dx / z, cy: placed.cy - dy / z };
+}
+
 /**
  * Which render requests are on their way, so the same picture is not asked for twice and frames
  * from a request that has been replaced are ignored. Slots are "layer:<id>" and "mask:<id>".

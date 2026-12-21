@@ -136,6 +136,11 @@ export function NetDiagram({ layer, width, onCycleAct, onWidths, onOutput, onPic
         <text x={ox + 9} y={g.mid + 62} textAnchor="middle">
           {OUT_NAME[net.output]}
         </text>
+        {net.alpha && (
+          <text x={ox + 9} y={g.mid + 74} textAnchor="middle">
+            + alpha
+          </text>
+        )}
       </g>
       {g.pills.map((p) => {
         const help =

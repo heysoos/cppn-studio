@@ -99,6 +99,16 @@ function upsample(values: number[], per: number): number[] {
   return out;
 }
 
+const PANEL_NAMES: Record<HistogramOf, string> = { brightness: "brightness", red: "red", green: "green", blue: "blue", opacity: "opacity", edges: "edges" };
+
+/** A colour goal's chart as small multiples: one mirrored histogram per channel, side by side
+ * across `width` with `gap` between them, each named under it. */
+export function channelPanels(series: HistogramSeries[], width: number, gap: number) {
+  const n = Math.max(1, series.length);
+  const w = (width - gap * (n - 1)) / n;
+  return series.map((s, i) => ({ ...s, x: i * (w + gap), w, label: PANEL_NAMES[s.of] }));
+}
+
 /** The mirrored histogram: the target rising from the middle line, the layer hanging below it, each
  * scaled to its own peak so their shapes compare like a reflection, heights on a square-root scale. Points across `width`. */
 export function mirrorShapes(target: number[], layer: number[], width: number, mid: number, half: number, per = 4) {

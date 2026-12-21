@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chartWords, linePoints, mirrorShapes, smoothPath, softBins, span, type GoalChartData } from "./goalChart";
+import { channelPanels, chartWords, linePoints, mirrorShapes, smoothPath, softBins, span, type GoalChartData } from "./goalChart";
 
 describe("goal chart words", () => {
   it("names what a histogram counts and its ends", () => {
@@ -82,5 +82,30 @@ describe("mirrored histogram", () => {
 
   it("draws a smooth curve through points", () => {
     expect(smoothPath([[0, 0], [10, 10], [20, 0]])).toMatch(/^M0 0Q/);
+  });
+});
+
+describe("per-channel histogram", () => {
+  const series = (of: string[]) => of.map((c) => ({ of: c as never, target: [1], layer: [1] }));
+
+  it("gives each channel its own panel side by side, the whole width, never overlapping", () => {
+    const panels = channelPanels(series(["red", "green", "blue", "opacity"]), 347, 6);
+    expect(panels.map((p) => p.of)).toEqual(["red", "green", "blue", "opacity"]);
+    expect(panels[0].x).toBe(0);
+    expect(panels.at(-1)!.x + panels.at(-1)!.w).toBeCloseTo(347);
+    for (let i = 1; i < panels.length; i++) expect(panels[i].x).toBeCloseTo(panels[i - 1].x + panels[i - 1].w + 6);
+    expect(new Set(panels.map((p) => Math.round(p.w))).size).toBe(1);
+  });
+
+  it("names each panel's channel under it", () => {
+    expect(channelPanels(series(["red", "green", "blue", "opacity"]), 347, 6).map((p) => p.label)).toEqual(["red", "green", "blue", "opacity"]);
+    expect(channelPanels(series(["brightness", "opacity"]), 347, 6).map((p) => p.label)).toEqual(["brightness", "opacity"]);
+  });
+
+  it("keeps each panel's target above its middle line and its layer below", () => {
+    const [p] = channelPanels(series(["red", "green"]), 200, 6);
+    const { up, down } = mirrorShapes([0, 3, 1, 0], [2, 0, 0, 5], p.w, 26, 23);
+    expect(Math.max(...up.map(([, y]) => y))).toBeLessThanOrEqual(26);
+    expect(Math.min(...down.map(([, y]) => y))).toBeGreaterThanOrEqual(26);
   });
 });

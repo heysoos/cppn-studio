@@ -4,11 +4,21 @@ import { useEffect, useRef, useState } from "react";
 import { useApp } from "../state/store";
 import { decode, type WeightsView } from "./view";
 
+/** The last weights each layer had, so coming back to the Weights section or drawer shows them at once
+ *  (then asks again) instead of an empty header and histogram until the engine answers. */
+const lastViews = new Map<string, WeightsView>();
+export const rememberWeights = (layerId: string, ref: boolean, view: WeightsView) => void lastViews.set(`${layerId}/${ref}`, view);
+
 export function useWeights(layerId: string, paused = false, ref = false): WeightsView | null {
   const key = useApp((s) => s.renderKeys[layerId]);
-  const [view, setView] = useState<WeightsView | null>(null);
+  const [view, setView] = useState<WeightsView | null>(() => lastViews.get(`${layerId}/${ref}`) ?? null);
   const last = useRef(0);
-  useEffect(() => setView(null), [layerId]);
+  const shown = useRef(layerId);
+  useEffect(() => {
+    if (shown.current === layerId) return; // mounted with the remembered view
+    shown.current = layerId;
+    setView(lastViews.get(`${layerId}/${ref}`) ?? null);
+  }, [layerId, ref]);
   useEffect(() => {
     if (paused) return;
     let live = true;
@@ -17,7 +27,11 @@ export function useWeights(layerId: string, paused = false, ref = false): Weight
       last.current = Date.now();
       try {
         const response = await fetch(`/api/layers/${layerId}/weights${ref ? "?ref=1" : ""}`);
-        if (live && response.ok) setView(decode(await response.json()));
+        if (live && response.ok) {
+          const got = decode(await response.json());
+          rememberWeights(layerId, ref, got);
+          setView(got);
+        }
       } catch {
         // the status line says when the engine is unreachable
       }

@@ -6,6 +6,7 @@ import { create } from "zustand";
 import type { GradHistogram } from "../kit/gradChart";
 import type { Command, Doc, EffectSpec, HistoryRow, Layer, Preset, ProjectInfo, RecentProject, ServerMessage, StateMessage, TrainEvent, TrainStatus, Transform, UndoInfo } from "../protocol";
 import { applyLocal } from "./applyCmd";
+import { viewAfterResize } from "../render/scheduler";
 import { brushOnPick } from "../layers/kinds";
 import { DEFAULT_BRUSH, type Brush } from "./brush";
 import { DEFAULT_FILL, selectionAfterDoc, type FillSettings, type Selection, type SelectionOp, type SelectionShape } from "./selection";
@@ -358,7 +359,13 @@ export const useApp = create<AppState>()((set, get) => ({
       return { selectedIds, selectedId };
     }),
   setViewport: (viewport) => set({ viewport, settleAt: Date.now() + SETTLE_MS, needsFit: false }),
-  setViewSize: (width, height) => set({ viewSize: { width, height }, settleAt: Date.now() + SETTLE_MS }),
+  // the view keeps its place as the space for it changes (see viewAfterResize); a fit still to come is left to it
+  setViewSize: (width, height) =>
+    set((state) => ({
+      viewSize: { width, height },
+      settleAt: Date.now() + SETTLE_MS,
+      ...(state.doc && !state.needsFit ? { viewport: viewAfterResize(state.doc, state.viewport, state.viewSize, { width, height }) } : {}),
+    })),
   requestFit: () => set({ needsFit: true }),
   setTool: (tool) =>
     set((s) => {
