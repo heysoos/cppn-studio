@@ -15,11 +15,15 @@ function outlined(d: string, hot: [number, number], fallback: string): string {
 
 const MOVE_CURSOR = outlined(MOVE_SHAPE, [2, 1.5], "default");
 
-/** The cursor to put on the canvas, or "" to leave it to the stylesheet. */
-export function toolCursor(tool: Tool, eyedropper: boolean): string {
+/** With Alt held the Move tool drags a copy: two arrows, one behind the other, as Photoshop's. */
+export const COPY_SHAPE = "M2 1.5v8.6l2.1-2 1.4 3.1 1.2-.5-1.4-3h2.9ZM7.5 5v8.6l2.1-2 1.4 3.1 1.2-.5-1.4-3h2.9Z";
+const COPY_CURSOR = outlined(COPY_SHAPE, [2, 1.5], "copy");
+
+/** The cursor to put on the canvas, or "" to leave it to the stylesheet. `alt`: Alt is held. */
+export function toolCursor(tool: Tool, eyedropper: boolean, alt = false): string {
   if (eyedropper) return "copy";
   if (tool === "fill") return "var(--cursor-fill)";
-  if (tool === "move") return MOVE_CURSOR;
+  if (tool === "move") return alt ? COPY_CURSOR : MOVE_CURSOR;
   if (tool === "brush" || tool === "eraser" || tool === "marquee") return "crosshair";
   return "";
 }

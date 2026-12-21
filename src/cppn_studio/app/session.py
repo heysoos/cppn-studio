@@ -625,7 +625,14 @@ class Session(TextOps):
             for i, marks in before_marks.items():
                 last.before_marks.setdefault(i, marks)
             last.after_marks.update(after_marks)
-            if json.loads(last.after) == json.loads(last.before) and not last.before_weights and not last.before_training:
+            began, ended = json.loads(last.before), json.loads(last.after)
+            # a layer the gesture made and took away again is on neither side of the step
+            for doc_, kept in ((began, (last.before_weights, last.before_training, last.before_marks)), (ended, (last.after_weights, last.after_training, last.after_marks))):
+                there = {l["id"] for l in doc_["layers"]}
+                for states in kept:
+                    for i in states.keys() - there:
+                        del states[i]
+            if ended == began and not last.before_weights and not last.before_training:
                 self._undo.pop()  # the gesture ended where it began (a cancelled transform): nothing to undo
         else:
             self._undo.append(_Entry(label, before, doc_to_json(new_doc), before_weights, after_weights, gesture, before_training, dict.fromkeys(before_training), before_marks, after_marks, {self._applying_layer} - {None}))
@@ -1994,8 +2001,9 @@ class Session(TextOps):
         source = _find(doc, cmd["id"])
         dup = copy.deepcopy(source)
         dup.id, dup.name = new_id(), f"{source.name} copy"
+        self._own_id(doc, dup, {"id": cmd.get("copy")})
         _own_mask(dup, source.id)
-        doc.layers.insert(doc.layers.index(source) + 1, dup)
+        doc.layers.insert(doc.layers.index(_find(doc, cmd["above"]) if cmd.get("above") else source) + 1, dup)
         original = self.ctx.nets.anchor(source) if isinstance(source, CPPNLayer) else None
         if original is not None:
             self._originals[dup.id] = original

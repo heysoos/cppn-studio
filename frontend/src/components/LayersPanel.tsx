@@ -16,7 +16,7 @@ import { Icon } from "../effects/icons";
 import { hasPixels, layerKind } from "../layers/kinds";
 import { dropIndex, dropSide, type Side } from "../layers/reorder";
 import { TextThumb } from "../text/CharacterBar";
-import { afterTransform, applyMask, chooseTool, rasterize } from "../actions";
+import { afterTransform, applyMask, chooseTool, duplicateSelected, rasterize } from "../actions";
 import { liveRun, trainingMark } from "../training";
 import { IconButton, pretty, Segmented, Select } from "./controls";
 import { ApplyMaskIcon, BrushIcon, ClipIcon, CopyIcon, DeleteMaskIcon, EyeIcon, GoToIcon, ImageIcon, MaskIcon, PixelsIcon, StopIcon, PlusIcon, TargetIcon, TrashIcon, TypeIcon } from "./icons";
@@ -474,7 +474,7 @@ export function LayersPanel() {
           >
             <BrushIcon />
           </IconButton>
-          <IconButton title="Duplicate" help="Duplicates the selected layer." keys="`Ctrl+D`" disabled={!selected || transforming} onClick={() => selected && sendCmd({ op: "duplicate_layer", id: selected.id })}>
+          <IconButton title="Duplicate" help="Duplicates the selected layer." keys="`Ctrl+J`" disabled={!selected || transforming} onClick={duplicateSelected}>
             <CopyIcon />
           </IconButton>
           <IconButton title="Delete" help="Deletes the selected layer." keys="`Delete`" disabled={!selected || transforming} onClick={() => selected && sendCmd({ op: "remove_layer", id: selected.id })}>

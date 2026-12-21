@@ -1,6 +1,7 @@
 // File and edit actions shared by the menus and keyboard shortcuts.
 import { create } from "zustand";
 import { brushTarget } from "./layers/kinds";
+import { planCopies, type Copy } from "./multi";
 import { pick, send, uploadAsset } from "./net/socket";
 import { showClearing } from "./render/clearing";
 import { canvasRect } from "./render/scheduler";
@@ -126,8 +127,26 @@ export function redo(): void {
 export function duplicateSelected(): void {
   const state = useApp.getState();
   if (state.transforming) return; // greyed out during a free transform, as in Photoshop
-  const step = newGestureId();
-  for (const layer of selectedLayers(state)) state.sendCmd({ op: "duplicate_layer", id: layer.id }, step);
+  copySelectedLayers(newGestureId());
+}
+
+/** Duplicate the selected layers in place and select the copies, which show at once. */
+export function copySelectedLayers(gesture: string): Copy[] {
+  const { doc, selectedId, selectedIds, sendCmd } = useApp.getState();
+  const made = planCopies(doc?.layers ?? [], selectedIds, () => `copy-${newGestureId()}`);
+  for (const { source, copy, above } of made) sendCmd({ op: "duplicate_layer", id: source, copy, above }, gesture);
+  if (made.length) {
+    // the copy of the main layer is the main one, the last
+    const picked = [...made].sort((a, b) => Number(a.source === selectedId) - Number(b.source === selectedId)).map((c) => c.copy);
+    useApp.setState({ selectedIds: picked, selectedId: picked[picked.length - 1] });
+  }
+  return made;
+}
+
+/** Take copies back in the gesture that made them, which leaves no undo step, and select `selected` again. */
+export function dropCopies(made: Copy[], gesture: string, selected: string[]): void {
+  for (const { copy } of made) useApp.getState().sendCmd({ op: "remove_layer", id: copy }, gesture);
+  useApp.setState({ selectedIds: selected, selectedId: selected[selected.length - 1] ?? null });
 }
 
 /** Ctrl+C. With a selection: the pixels inside it of the selected layer as it looks (of its mask
@@ -230,9 +249,10 @@ export function deleteSelected(): void {
   for (const layer of selectedLayers(state)) state.sendCmd({ op: "remove_layer", id: layer.id }, step);
 }
 
-/** Move the selected layer by a number of screen pixels (arrow keys). */
+/** Move the selected layers by a number of the document's pixels (arrow keys). */
 export function nudgeSelected(dx: number, dy: number, gesture: string): void {
   const state = useApp.getState();
-  const k = 1 / state.viewport.zoom;
+  if (!state.doc) return;
+  const k = 2 / state.doc.canvas.height_px; // the canvas is 2 units tall
   for (const layer of selectedLayers(state)) state.sendCmd({ op: "set_layer", id: layer.id, props: { transform: { tx: layer.transform.tx + dx * k, ty: layer.transform.ty + dy * k } } }, gesture);
 }

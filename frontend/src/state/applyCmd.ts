@@ -40,6 +40,16 @@ export function applyLocal(doc: Doc, cmd: Command): Doc {
     }
     case "set_mask":
       return cmd.mask === null ? mapLayer(doc, cmd.id, (layer) => ({ ...layer, mask: null })) : doc;
+    case "duplicate_layer": {
+      // a copy the page has named is there at once, so it can be dragged off its layer
+      const source = doc.layers.find((l) => l.id === cmd.id);
+      const at = doc.layers.findIndex((l) => l.id === (cmd.above ?? cmd.id));
+      if (!cmd.copy || !source || at < 0 || doc.layers.some((l) => l.id === cmd.copy)) return doc;
+      const mask = source.mask?.layer === source.id ? { ...source.mask, layer: cmd.copy } : source.mask; // one masking itself still does
+      const layers = [...doc.layers];
+      layers.splice(at + 1, 0, { ...source, id: cmd.copy, name: `${source.name} copy`, mask });
+      return { ...doc, layers };
+    }
     case "remove_layer":
       return { ...doc, layers: doc.layers.filter((layer) => layer.id !== cmd.id) };
     case "move_layer": {

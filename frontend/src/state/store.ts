@@ -159,6 +159,31 @@ export type Eyedropper = { pick: (hex: string, done: boolean) => void; cancel?: 
 
 const EMPTY_UNDO: UndoInfo = { canUndo: false, canRedo: false, undoLabel: null, redoLabel: null };
 
+/** Each copy the page has made and named, and the layer it is a copy of. */
+const copies = new Map<string, string>();
+export const copySource = (id: string): string | undefined => copies.get(id);
+
+/** What the page knows of a copy before the engine answers: its source's pictures are its own, and
+ * a solo that shows the source shows it too. */
+function withCopy(state: AppState, id: string, copy: string): Partial<AppState> {
+  copies.set(copy, id);
+  return {
+    renderKeys: { ...state.renderKeys, [copy]: state.renderKeys[id] },
+    maskKeys: { ...state.maskKeys, [copy]: state.maskKeys[id] ?? null },
+    ...(state.solo.length ? { solo: [...state.solo, copy] } : {}),
+  };
+}
+
+/** The selected layers that are still there; a copy that is gone (undone, refused) gives its place to its source. */
+function stillSelected(selected: string[], ids: Set<string>): string[] {
+  const kept = selected.map((id) => {
+    let at: string | undefined = id;
+    while (at && !ids.has(at)) at = copies.get(at);
+    return at;
+  });
+  return kept.filter((id, i): id is string => !!id && kept.indexOf(id) === i);
+}
+
 /** After a delete the layer below is selected, as in Photoshop; the bottom layer going selects the new bottom. */
 function selectionAfterDelete(state: AppState, id: string): Partial<AppState> {
   const layers = state.doc?.layers ?? [];
@@ -173,10 +198,12 @@ function selectionAfterDelete(state: AppState, id: string): Partial<AppState> {
 function applyState(state: AppState, msg: StateMessage): Partial<AppState> {
   // A reply to an older edit: newer local edits are still in flight, and applying it would snap them back.
   // What it made is still selected once the newer edits land (a stroke right after its new pixel layer).
-  if (msg.ack !== undefined && msg.ack < state.lastSeq) return msg.created ? { madeLate: msg.created } : {};
+  // (A copy the page named was selected when it was made.)
+  const made = msg.created && copies.has(msg.created) ? undefined : msg.created;
+  if (msg.ack !== undefined && msg.ack < state.lastSeq) return made ? { madeLate: made } : {};
   const ids = new Set(msg.doc.layers.map((l) => l.id));
-  const created = msg.created ?? (state.madeLate && ids.has(state.madeLate) ? state.madeLate : undefined);
-  let selectedIds = state.selectedIds.filter((id) => ids.has(id));
+  const created = made ?? (state.madeLate && ids.has(state.madeLate) ? state.madeLate : undefined);
+  let selectedIds = stillSelected(state.selectedIds, ids);
   if (msg.select && ids.has(msg.select)) selectedIds = [msg.select];
   else if (created && ids.has(created)) selectedIds = [created];
   else if (!selectedIds.length && msg.doc.layers.length) selectedIds = [msg.doc.layers[msg.doc.layers.length - 1].id];
@@ -352,7 +379,7 @@ export const useApp = create<AppState>()((set, get) => ({
     for (const each of cmds) {
       const state = get();
       const seq = state.lastSeq + 1;
-      set({ doc: applyLocal(state.doc!, each), lastSeq: seq, ...(each.op === "remove_layer" ? selectionAfterDelete(state, each.id) : {}), ...(each.op === "set_selection" && { selection: each.selection }) });
+      set({ doc: applyLocal(state.doc!, each), lastSeq: seq, ...(each.op === "remove_layer" ? selectionAfterDelete(state, each.id) : {}), ...(each.op === "set_selection" && { selection: each.selection }), ...(each.op === "duplicate_layer" && each.copy ? withCopy(state, each.id, each.copy) : {}) });
       sender(shared ? { type: "cmd", seq, cmd: each, gesture: shared } : { type: "cmd", seq, cmd: each });
     }
   },

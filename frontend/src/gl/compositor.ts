@@ -162,8 +162,6 @@ export class Compositor {
     if (old && keepWhole(old, header.region, doc)) {
       this.forget(whole, header.layer);
       whole.set(header.layer, old);
-    } else if (old) {
-      this.gl.deleteTexture(old.tex);
     }
     const gl = this.gl;
     const opaque = header.channels === 3;
@@ -172,6 +170,21 @@ export class Compositor {
     if (header.box && header.box[2] > 0) gl.texSubImage2D(gl.TEXTURE_2D, 0, ...header.box, format, gl.UNSIGNED_BYTE, pixels);
     this.serial += 1;
     map.set(header.layer, { tex, key: header.key, region: header.region, toLocal: header.toLocal, final: header.final, asset: header.asset, invert: header.invert, width: header.width, height: header.height, serial: this.serial });
+    if (old) this.free(old);
+  }
+
+  /** Delete a raster's texture, once no layer uses it (a new copy shares its source's). */
+  private free(raster: Raster): void {
+    for (const map of [this.layers, this.masks, this.wholeLayers, this.wholeMasks]) for (const r of map.values()) if (r.tex === raster.tex) return;
+    this.gl.deleteTexture(raster.tex);
+  }
+
+  /** Show a copy of a layer with the pictures of the layer it was made from, until its own arrive. */
+  copyPictures(from: string, to: string): void {
+    for (const map of [this.layers, this.masks, this.wholeLayers, this.wholeMasks]) {
+      const raster = map.get(from);
+      if (raster && !map.has(to)) map.set(to, raster);
+    }
   }
 
   /** A layer raster from the engine: RGBA8, straight alpha, before its effects, mask and opacity. */
@@ -185,8 +198,8 @@ export class Compositor {
 
   private forget(map: Map<string, Raster>, id: string): void {
     const raster = map.get(id);
-    if (raster) this.gl.deleteTexture(raster.tex);
     map.delete(id);
+    if (raster) this.free(raster);
   }
 
   /**
@@ -218,12 +231,7 @@ export class Compositor {
   /** Forget rasters of layers that no longer exist (or masks that were removed). */
   prune(doc: Doc): void {
     const live = new Map(doc.layers.map((l) => [l.id, l]));
-    for (const [id, raster] of this.layers) {
-      if (!live.has(id)) {
-        this.gl.deleteTexture(raster.tex);
-        this.layers.delete(id);
-      }
-    }
+    for (const id of [...this.layers.keys()]) if (!live.has(id)) this.forget(this.layers, id);
     for (const id of [...this.wholeLayers.keys()]) if (!live.has(id)) this.forget(this.wholeLayers, id);
     for (const id of [...this.wholeMasks.keys()]) if (!live.get(id)?.mask) this.forget(this.wholeMasks, id);
     // a layer not drawn (gone, hidden, fully transparent) keeps no effect output
@@ -231,14 +239,11 @@ export class Compositor {
       const layer = live.get(id);
       if (!layer || !layer.visible || layer.opacity <= 0) this.dropEffected(id);
     }
-    for (const [id, raster] of this.masks) {
+    for (const id of [...this.masks.keys()]) {
       const layer = live.get(id);
       const shown = this.layers.get(id);
       // a mask frozen into new pixels is still drawn with the old picture until that is replaced
-      if (!layer || (!layer.mask && !(shown && pictureReplaced(layer, shown)))) {
-        this.gl.deleteTexture(raster.tex);
-        this.masks.delete(id);
-      }
+      if (!layer || (!layer.mask && !(shown && pictureReplaced(layer, shown)))) this.forget(this.masks, id);
     }
   }
 

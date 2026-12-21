@@ -105,6 +105,16 @@ export function stretchAt(box: Box, handle: number, x: number, y: number, rotati
   return { pivot, fx, fy };
 }
 
+const TURN_STEP = Math.PI / 12;
+
+/** The angle a layer at angle `start` is turned to when the pointer goes round `pivot` from one point
+ * to another; `snap` (Shift) puts the angle it ends at on a 15° step. */
+export function turnTo(pivot: [number, number], from: [number, number], to: [number, number], start: number, snap: boolean): number {
+  const at = ([x, y]: [number, number]) => Math.atan2(y - pivot[1], x - pivot[0]);
+  const angle = start + at(to) - at(from);
+  return snap ? Math.round(angle / TURN_STEP) * TURN_STEP + 0 : angle; // + 0: never -0
+}
+
 const RESIZE = ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"];
 
 /** The mouse cursor over a grab: resize arrows along the handle's direction, turn, or move. */

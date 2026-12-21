@@ -457,3 +457,54 @@ def test_a_copied_image_layer_can_be_pasted_into_another_project(session, tmp_pa
     layer = session.doc.layers[-1]
     assert (layer.id, layer.asset, layer.mask.asset) == (pasted, asset["id"], mask["id"])
     assert float(_image(session)[..., 3].max()) > 0  # and it draws
+
+
+# ---- a copy dragged off its layer (Alt-drag): the copy and its moves are one gesture ----
+
+
+def test_a_named_copy_moved_in_the_same_gesture_is_one_undo_step(session):
+    base = _first(session)
+    top = session.apply({"op": "add_cppn"})
+    with torch.no_grad():
+        session.ctx.nets.get(base).readout.weight.add_(0.5)
+    steps = len(session._undo)
+    assert session.apply({"op": "duplicate_layer", "id": base.id, "copy": "c1", "above": top}, "g") == "c1"
+    for x in (0.1, 0.2):
+        session.apply({"op": "set_layer", "id": "c1", "props": {"transform": {"tx": x}}}, "g")
+    assert [l.id for l in session.doc.layers] == [base.id, top, "c1"]
+    assert len(session._undo) == steps + 1 and session._undo[-1].label == "Duplicate layer"
+    session.undo()
+    assert [l.id for l in session.doc.layers] == [base.id, top]
+    session.redo()
+    moved = session.find_layer("c1")
+    assert moved.transform.tx == 0.2
+    assert torch.equal(session.ctx.nets.get(moved).readout.weight, session.ctx.nets.get(session.find_layer(base.id)).readout.weight)
+
+
+def test_a_copy_taken_back_in_its_own_gesture_leaves_no_undo_step(session):
+    base = _first(session)
+    session.apply({"op": "set_layer", "id": base.id, "props": {"opacity": 0.5}})
+    steps = len(session._undo)
+    session.apply({"op": "duplicate_layer", "id": base.id, "copy": "c1"}, "g")
+    session.apply({"op": "set_layer", "id": "c1", "props": {"transform": {"tx": 0.1}}}, "g")
+    session.apply({"op": "remove_layer", "id": "c1"}, "g")
+    assert len(session._undo) == steps
+    session.undo()  # the step before it
+    assert session.doc.layers[0].opacity == 1.0
+
+
+def test_a_layer_made_and_removed_in_a_gesture_that_did_more_undoes_and_redoes(session):
+    base = _first(session)
+    session.apply({"op": "duplicate_layer", "id": base.id, "copy": "c1"}, "g")
+    session.apply({"op": "set_layer", "id": base.id, "props": {"opacity": 0.5}}, "g")
+    session.apply({"op": "remove_layer", "id": "c1"}, "g")
+    session.undo()
+    assert [(l.id, l.opacity) for l in session.doc.layers] == [(base.id, 1.0)]
+    session.redo()
+    assert [(l.id, l.opacity) for l in session.doc.layers] == [(base.id, 0.5)]
+
+
+def test_a_copy_needs_a_name_of_its_own(session):
+    base = _first(session)
+    with pytest.raises(CommandError, match="already used"):
+        session.apply({"op": "duplicate_layer", "id": base.id, "copy": base.id})
