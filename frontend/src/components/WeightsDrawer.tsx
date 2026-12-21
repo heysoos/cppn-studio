@@ -324,7 +324,7 @@ function useEdits(layer: CPPNLayer, view: WeightsView, setDraft: (d: Draft | nul
 type Target = { column: number; neuron?: number; input?: number };
 const targetKey = (t: Target) => `${t.column}/${t.neuron ?? ""}/${t.input ?? ""}`;
 const rateKind = (e: Rate | undefined) => (!e ? null : e.frozen ? "frozen" : e.scale > 1 ? "up" : "down");
-const RATE_KEYS = "Scroll or drag up/down: learning rate · Alt-click: freeze · Right-click: reset";
+const RATE_KEYS = "Scroll or drag up and down sets the learning rate · `Alt`-click freezes · Right-click resets";
 const RATE_COLOUR = { frozen: "--c-frozen", up: "--c-rate-up", down: "--c-rate-down" } as const;
 
 /** Learning-rate edits in the ∇ view: the wheel scales a rate (one undo step per run of notches), alt-click freezes, right-click resets. */
@@ -1212,7 +1212,7 @@ function NeuronPanel({ layer, view, mode, grads, focus, setFocus, hl, setHl, dra
           <CloseIcon />
         </button>
       </div>
-      <div className="weights-side-fill weights-side-scroll" ref={box} {...helpAttrs("Weights in and out", canEdit ? "The neuron's bias and every weight into and out of it, as bars from zero." : "How hard training pushes the neuron's bias and each weight in and out.", canEdit ? `Drag left or right · right-click goes back to the ${latestPoint(view)} value` : undefined)}>
+      <div className="weights-side-fill weights-side-scroll" ref={box} {...helpAttrs("Weights in and out", canEdit ? "The neuron's bias and every weight into and out of it, as bars from zero." : "How hard training pushes the neuron's bias and each weight in and out.", canEdit ? `Drag left or right · Right-click goes back to the ${latestPoint(view)} value` : undefined)}>
         <canvas
           ref={canvas}
           style={{ width: W, height: CH }}

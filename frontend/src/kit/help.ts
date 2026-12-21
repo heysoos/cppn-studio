@@ -3,6 +3,7 @@
 // read, always the same place, a full line wide. Everywhere else (the Layers panel, the top bar,
 // the tools, dialogs) it goes to the same bar, and a plain title is adopted as help: no tooltips.
 import { create } from "zustand";
+import { plainKeys } from "./keyText";
 
 export const HELP_DEFAULT = "Point at anything to read what it does. Right-click resets a control.";
 
@@ -15,7 +16,7 @@ export function helpAttrs(name: string | undefined, help: string | undefined, ke
 
 /** The keys line of a control that is dragged, from what it can do. */
 export function dragKeys({ reset, lock, restarts }: { reset?: boolean; lock?: boolean; restarts?: boolean }): string {
-  return ["Drag, Shift for fine", "click the number to type", reset && "right-click resets", lock && "Alt-click locks", restarts && "⟲ starts the network again"].filter(Boolean).join(" · ");
+  return ["Drag, `Shift` for fine", "Click the number to type", reset && "Right-click resets", lock && "`Alt`-click locks", restarts && "⟲ starts the network again"].filter(Boolean).join(" · ");
 }
 
 /** The keys line of a control that is clicked. */
@@ -56,7 +57,7 @@ export function adoptTitle(element: Titled): void {
   const title = element?.getAttribute("title");
   if (!element || title == null) return;
   const adopted = element.hasAttribute("data-help-title"); // its help came from an earlier title
-  if (adopted || !element.hasAttribute("aria-label")) element.setAttribute("aria-label", title);
+  if (adopted || !element.hasAttribute("aria-label")) element.setAttribute("aria-label", plainKeys(title));
   if (adopted || !element.hasAttribute("data-help")) {
     element.setAttribute("data-help", title);
     element.setAttribute("data-help-title", "");

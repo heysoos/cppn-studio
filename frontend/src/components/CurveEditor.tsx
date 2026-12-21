@@ -49,10 +49,10 @@ const HELP = {
 };
 
 const KEYS = {
-  curve: "Click adds a point · drag a point out or right-click it to remove · right-click the background straightens",
-  node: "Drag moves · drag out or right-click removes · double-click: sharp corner or smooth bend",
-  tan: "Drag sets the bend · alt-drag bends only this side",
-  knob: "Drag up raises · right-click resets",
+  curve: "Click adds a point · Drag a point out or right-click it to remove · Right-click the background straightens",
+  node: "Drag moves · Drag out or right-click removes · Double-click switches sharp corner and smooth bend",
+  tan: "Drag sets the bend · `Alt`-drag bends only this side",
+  knob: "Drag up raises · Right-click resets",
 };
 
 type Props = {
@@ -393,7 +393,7 @@ function curveCaption(
 
 const LV_H = 38;
 const LV_HELP = "Levels: the input range below black and above white is clipped, the grey bends the middle; then the output range.";
-const LV_KEYS = "Drag a triangle · right-click one resets it · right-click the row resets all";
+const LV_KEYS = "Drag a triangle · Right-click one resets it · Right-click the row resets all";
 
 /** Levels under the curve: on the top bar the input black, grey and white, on the bottom bar the
  * output black and white. Lined up with the curve's box, so the black triangle sits under the input

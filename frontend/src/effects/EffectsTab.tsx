@@ -248,7 +248,7 @@ export function EffectsTab({ layer }: { layer: Layer }) {
           <Icon name="plus" />
           Effect
         </button>
-        <button type="button" className="button fx-all" aria-label="All effects" onClick={() => useUi.getState().open("effects")} {...helpAttrs("All effects", "Every effect in a window, with search. Pin effects there to choose what + Effect shows.", "Click or Tab opens it")}>
+        <button type="button" className="button fx-all" aria-label="All effects" onClick={() => useUi.getState().open("effects")} {...helpAttrs("All effects", "Every effect in a window, with search. Pin effects there to choose what + Effect shows.", "Click or `Tab` opens it")}>
           <Icon name="all" />
         </button>
       </div>
@@ -295,7 +295,7 @@ function ThroughSwitch({ layer }: { layer: Extract<Layer, { kind: "cppn" }> }) {
         e.preventDefault();
         if (on !== DEFAULT_TRAIN.through_effects) set(DEFAULT_TRAIN.through_effects);
       }}
-      {...helpAttrs("Train through", on ? "Training compares the layer after its effects with the goals." : "Training compares the layer without its effects with the goals.", "Click switches it · right-click resets")}
+      {...helpAttrs("Train through", on ? "Training compares the layer after its effects with the goals." : "Training compares the layer without its effects with the goals.", "Click switches it · Right-click resets")}
     >
       <Icon name="through" />
       Train through
@@ -345,7 +345,7 @@ function Picker({ layer, raw, onClose }: { layer: Layer; raw: RawPicture | null;
           onClose();
           useUi.getState().open("effects");
         }}
-        {...helpAttrs("All effects", "Every effect in a window, with search. Pin effects there to choose what + Effect shows.", "Click or Tab opens it")}
+        {...helpAttrs("All effects", "Every effect in a window, with search. Pin effects there to choose what + Effect shows.", "Click or `Tab` opens it")}
       >
         <Icon name="all" />
         All effects…
@@ -370,7 +370,7 @@ function Picker({ layer, raw, onClose }: { layer: Layer; raw: RawPicture | null;
                   e.preventDefault();
                   pins.toggle(spec.kind);
                 }}
-                {...helpAttrs(spec.label, spec.help, "Click adds it after the last step · right-click unpins")}
+                {...helpAttrs(spec.label, spec.help, "Click adds it after the last step · Right-click unpins")}
               >
                 <span className="fx-thumb">
                   <Pic raw={pickerPicture(raw, spec)} look={pickerLook(layer, spec)} />
@@ -534,7 +534,7 @@ function Step({ layer, raw, index, spec, selected, result, ghost, stepRef, onPic
         onDragStart();
       }}
       onDragEnd={onDragEnd}
-      {...helpAttrs(label, `Step ${index + 1}. ${spec?.help ?? ""}`.trim(), "Click selects · right-click removes · drag to reorder")}
+      {...helpAttrs(label, `Step ${index + 1}. ${spec?.help ?? ""}`.trim(), "Click selects · Right-click removes · Drag reorders")}
     >
       <span className="fx-no">{index + 1}</span>
       <span className="fx-thumb">
@@ -761,7 +761,7 @@ function ColourParam({ param, value, without, onChange }: { param: EffectParam; 
   return (
     <label
       className="fx-colour"
-      {...helpAttrs(param.label, param.help, "Click picks a colour · right-click resets")}
+      {...helpAttrs(param.label, param.help, "Click picks a colour · Right-click resets")}
       onPointerDown={() => (gesture.current = newGestureId())} // one visit to the picker is one undo step
       onContextMenu={(e) => {
         e.preventDefault();
@@ -779,7 +779,7 @@ function ColourParam({ param, value, without, onChange }: { param: EffectParam; 
             e.preventDefault();
             pickOnCanvas();
           }}
-          {...helpAttrs("Pick from canvas", "Hold the mouse down on the canvas and move: the colour follows it live, as it was before this effect.", "Release to keep · Esc cancels")}
+          {...helpAttrs("Pick from canvas", "Hold the mouse down on the canvas and move: the colour follows it live, as it was before this effect.", "Release to keep · `Esc` cancels")}
         >
           <Icon name="eyedropper" />
         </button>
@@ -813,7 +813,7 @@ function PointPad({ param, value, raw, layer, upTo, onChange }: { param: EffectP
         <div
           className="fx-pad"
           style={{ "--fx-aspect": (rect.x1 - rect.x0) / (rect.y1 - rect.y0) } as React.CSSProperties}
-          {...helpAttrs(param.label, param.help, "Drag · right-click resets")}
+          {...helpAttrs(param.label, param.help, "Drag · Right-click resets")}
           onPointerDown={(e) => {
             if (e.button !== 0) return;
             e.currentTarget.setPointerCapture(e.pointerId);

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useUi } from "../actions";
 import { describe } from "../input/keys";
 import { helpAttrs } from "../kit";
+import { KeyText } from "../kit/keyText";
 import { useMovable } from "../kit/move";
 import type { EffectSpec } from "../protocol";
 import { selectedLayer, useApp } from "../state/store";
@@ -148,7 +149,7 @@ function AllEffects({ onClose }: { onClose: () => void }) {
           <span className="allfx-where" data-none={!layer || undefined}>
             {whereLabel(layer)}
           </span>
-          <button type="button" className="allfx-x" aria-label="Close" onClick={onClose} {...helpAttrs("Close", "Closes the list without adding anything.", "Esc closes")}>
+          <button type="button" className="allfx-x" aria-label="Close" onClick={onClose} {...helpAttrs("Close", "Closes the list without adding anything.", "`Esc` closes")}>
             ×
           </button>
         </div>
@@ -190,7 +191,7 @@ function AllEffects({ onClose }: { onClose: () => void }) {
                         e.stopPropagation();
                         pins.reset();
                       }}
-                      {...helpAttrs(pinned.has(s.kind) ? "Pinned" : "Pin", "Pinned effects are the ones + Effect shows.", "Click pins or unpins · right-click resets the pins")}
+                      {...helpAttrs(pinned.has(s.kind) ? "Pinned" : "Pin", "Pinned effects are the ones + Effect shows.", "Click pins or unpins · Right-click resets the pins")}
                     >
                       <Icon name="pin" size={12} />
                     </button>
@@ -216,18 +217,11 @@ function AllEffects({ onClose }: { onClose: () => void }) {
           </div>
         </div>
         <div className="allfx-foot">
-          <span>
-            <b>Click</b>, <b>Enter</b>: add
-          </span>
-          <span>
-            <b>Shift</b>-click: add, stay open
-          </span>
-          <span>
-            <b>↑ ↓ ← →</b>: move
-          </span>
-          <span>
-            <b>Esc</b>: close
-          </span>
+          {["Click or `Enter`: add", "`Shift`-click: add, stay open", "`↑` `↓` `←` `→`: move", "`Esc`: close"].map((keys) => (
+            <span key={keys}>
+              <KeyText text={keys} />
+            </span>
+          ))}
         </div>
       </div>
     </div>

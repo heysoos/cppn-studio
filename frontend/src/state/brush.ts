@@ -18,7 +18,8 @@ export type Brush = Tip & {
 };
 
 /** How the D key is described wherever its help shows. */
-export const DEFAULT_COLOURS_KEY = "D: default colours (white over black)";
+export const DEFAULT_COLOURS_KEY = "`D`: default colours (white over black)";
+export const SWAP_COLOURS_KEY = "`X`: swap colours";
 
 export const SIZE_RANGE = [0.005, 2] as const;
 export const DEFAULT_BRUSH: Brush = {

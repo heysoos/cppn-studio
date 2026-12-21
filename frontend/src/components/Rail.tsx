@@ -31,7 +31,7 @@ export function Rail({ tab, items, first, pinned }: { tab: RailTab; items: RailI
         {items.map((it) => {
           const on = it.name === current.name;
           return (
-            <button key={it.name} type="button" role="tab" className="rail-item" data-rail={it.name} aria-selected={on} tabIndex={on ? 0 : -1} {...helpAttrs(it.name, it.help ?? "Shows this section.", "Up and Down move along the rail")} onClick={() => go(it.name)}>
+            <button key={it.name} type="button" role="tab" className="rail-item" data-rail={it.name} aria-selected={on} tabIndex={on ? 0 : -1} {...helpAttrs(it.name, it.help ?? "Shows this section.", "`Up` and `Down` move along the rail")} onClick={() => go(it.name)}>
               <span className="rail-pic">{it.icon}</span>
               <span className="rail-name">{it.label ?? it.name}</span>
             </button>

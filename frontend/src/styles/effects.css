@@ -683,7 +683,7 @@
 }
 
 .fx-all-row kbd,
-.allfx kbd {
+.allfx kbd:not(.key) {
   margin-left: auto;
   padding: 1px 5px;
   border: 1px solid var(--c-line);
@@ -911,11 +911,6 @@
 
 .allfx-foot span {
   white-space: nowrap;
-}
-
-.allfx-foot b {
-  color: var(--c-ink-dim);
-  font-weight: 600;
 }
 
 /* Colour to alpha: the colours by distance over the opacity curve, with range and falloff marks */

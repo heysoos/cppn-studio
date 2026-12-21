@@ -387,7 +387,7 @@ function LossChart({ history, objectives, events, height }: { history: HistoryRo
           e.preventDefault();
           setView(null);
         }}
-        {...helpAttrs("Losses", "Loss of each goal per step; lower is closer. Dashed lines: learning rate. Ticks: layer rates.", "Point to read a step · Ctrl+wheel zooms · drag moves along the run · right-click shows it all")}
+        {...helpAttrs("Losses", "Loss of each goal per step; lower is closer. Dashed lines: learning rate. Ticks: layer rates.", "Point to read a step · `Ctrl`+wheel zooms · Drag moves along the run · Right-click shows it all")}
       />
       <div ref={stripRef} className="kit-events" {...helpAttrs("Changes", "Where settings were changed during the run. Point at a mark to read what changed.")}>
         {marks.map((m) => {
@@ -704,7 +704,7 @@ function GoalTiles({ objectives, layerId, chosen, onChoose, onRemove, onAdd, dis
               e.preventDefault();
               onRemove(o.id);
             }}
-            {...helpAttrs(title(o), `${CATEGORIES[look.category].label}. ${look.help}`, `Bar: its ${look.anchor ? "strength" : "weight"} · click shows its settings · right-click removes it`)}
+            {...helpAttrs(title(o), `${CATEGORIES[look.category].label}. ${look.help}`, `Bar: its ${look.anchor ? "strength" : "weight"} · Click shows its settings · Right-click removes it`)}
           >
             <span className="kit-goal-pic">
               <GoalThumb o={o} layerId={layerId} />

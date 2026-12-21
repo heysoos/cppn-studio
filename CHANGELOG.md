@@ -24,6 +24,16 @@ presets and recovery copies stay where they were.
 
 ### App
 
+- **Target text edits like any text.** A text layer made a training target could not be clicked
+  into: the Move tool's double-click and the Type tool's click made a new text layer instead.
+  Being a target no longer changes how any kind of layer behaves.
+- **Layer rows show kind and target.** Every row keeps its kind tag (CPPN, Image, Pixel, Text); a
+  target adds a red Target tag beside it, on the red tint.
+- **Move tool icon** is Photoshop's: an arrow with a four-way cross, on its button and as the
+  canvas cursor.
+- **Help bar keys are key caps.** Keyboard keys in help, keys lines, dialogs and messages show as
+  small key caps (`Ctrl+T`, `Alt`-click) instead of "(B)"; tools and buttons name their keys on the
+  keys line. Help text is sentence case throughout.
 - **Fewer messages.** Copying says nothing. An edit, a picture or a preview that fails no longer
   shows an error to dismiss: it goes to `logs/errors.log` in the app's home folder. Opening,
   saving, exporting, presets and starting training still say when they fail.

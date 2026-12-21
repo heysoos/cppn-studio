@@ -318,7 +318,7 @@ function ScalePad({ weight, bias, disabled, onCommit, onDrag }: { weight: number
     <div
       className="scale-pad"
       data-disabled={disabled || undefined}
-      {...helpAttrs("Weight and bias scales", disabled ? "This draw has its own fixed spreads. Pick Normal, Orthogonal, Student‑t or Sparse to set these." : "Across: weight σ, each weight's spread. Up: bias σ, the biases' spread.", disabled ? undefined : "Drag · right-click resets both")}
+      {...helpAttrs("Weight and bias scales", disabled ? "This draw has its own fixed spreads. Pick Normal, Orthogonal, Student‑t or Sparse to set these." : "Across: weight σ, each weight's spread. Up: bias σ, the biases' spread.", disabled ? undefined : "Drag · Right-click resets both")}
       onPointerDown={(e) => {
         if (disabled || e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -430,7 +430,7 @@ export function StartingWeights({ layer, restart, reseed }: { layer: CPPNLayer; 
                     const since = useApp.getState().renderKeys[layer.id];
                     void restart({ init: o.value }).then((ok) => ok && setBusy({ layer: layer.id, since, tile: o.value }));
                   }}
-                  {...helpAttrs(o.label, o.help, "Click to draw this way · right-click goes back to Classic")}
+                  {...helpAttrs(o.label, o.help, "Click to draw this way · Right-click goes back to Classic")}
                 >
                   <canvas ref={picture(o.value)} />
                   <InitGlyph scheme={o.value} on={scheme === o.value} />

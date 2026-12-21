@@ -28,7 +28,7 @@ const THUMB = 40;
 export function fxMarkerProps(layer: Pick<Layer, "id" | "effects_on">, sendCmd: (cmd: Command) => void): ButtonHTMLAttributes<HTMLButtonElement> {
   const set = (on: boolean) => sendCmd({ op: "set_layer", id: layer.id, props: { effects_on: on } });
   return {
-    ...helpAttrs("Effects", layer.effects_on ? "Effects on: click to turn them all off." : "Effects off: click to turn them on.", "Click switches · right-click resets to on"),
+    ...helpAttrs("Effects", layer.effects_on ? "Effects on: click to turn them all off." : "Effects off: click to turn them on.", "Click switches · Right-click resets to on"),
     onClick: (e) => {
       e.stopPropagation();
       set(!layer.effects_on);
@@ -81,7 +81,7 @@ type SweepKind = "visible" | "solo" | "target";
 let sweep: { kind: SweepKind; value: boolean; gesture: string } | null = null;
 if (typeof window !== "undefined") window.addEventListener("pointerup", () => (sweep = null));
 
-const SWEEP_KEYS = "Click switches · press and drag across rows to set several";
+const SWEEP_KEYS = "Click switches · Press and drag across rows to set several";
 
 /** `title` is the short name on the button; `help` is what the help bar adds. */
 function SweepButton({ kind, on, apply, title, help, keys = SWEEP_KEYS, className = "icon-button", children }: { kind: SweepKind; on: boolean; apply: (value: boolean, gesture: string) => void; title: string; help: string; keys?: string; className?: string; children: React.ReactNode }) {
@@ -214,7 +214,7 @@ function Row({ layer, index }: { layer: Layer; index: number }) {
       data-muted={(soloing && !soloed) || undefined}
       data-clip={layer.clip || undefined}
       ref={rowRef}
-      {...helpAttrs(layer.name, layer.clip ? "Clipped to the layer below: shows only where it does." : `${KIND_LABEL[kind]} layer${layer.target ? ", training target" : ""}.`, layer.clip ? "Alt-click releases the clip · right-click: masks, paint, Rasterize" : "Alt-click clips to the layer below · right-click: masks, paint, Rasterize")}
+      {...helpAttrs(layer.name, layer.clip ? "Clipped to the layer below: shows only where it does." : `${KIND_LABEL[kind]} layer${layer.target ? ", training target" : ""}.`, layer.clip ? "`Alt`-click releases the clip · Right-click opens the layer menu" : "`Alt`-click clips to the layer below · Right-click opens the layer menu")}
       onClick={(e) => {
         // Alt-click: clip this layer to the one below (a clipping mask), or release it
         if (e.altKey && (index > 0 || layer.clip)) sendCmd({ op: "set_layer", id: layer.id, props: { clip: !layer.clip } });
@@ -263,7 +263,7 @@ function Row({ layer, index }: { layer: Layer; index: number }) {
         }}
         title="Solo"
         help={soloed ? "Soloed: only soloed layers show." : "Shows only the soloed layers."}
-        keys={`${SWEEP_KEYS} · Esc ends every solo`}
+        keys={`${SWEEP_KEYS} · \`Esc\` ends every solo`}
       >
         <span className="dot" />
       </SweepButton>
@@ -339,7 +339,7 @@ function Row({ layer, index }: { layer: Layer; index: number }) {
           data-active={maskShown || undefined}
           data-painting={paintingOn === "mask" || undefined}
           title="Mask"
-          {...helpAttrs("Mask", "The layer's mask.", "Click paints on it · Alt-click shows the mask itself")}
+          {...helpAttrs("Mask", "The layer's mask.", "Click paints on it · `Alt`-click shows the mask itself")}
           aria-label="Layer mask"
           onClick={(e) => {
             e.stopPropagation();
@@ -413,10 +413,10 @@ export function LayersPanel() {
           >
             <BrushIcon />
           </IconButton>
-          <IconButton title="Duplicate (Ctrl+D)" disabled={!selected} onClick={() => selected && sendCmd({ op: "duplicate_layer", id: selected.id })}>
+          <IconButton title="Duplicate" help="Duplicates the selected layer." keys="`Ctrl+D`" disabled={!selected} onClick={() => selected && sendCmd({ op: "duplicate_layer", id: selected.id })}>
             <CopyIcon />
           </IconButton>
-          <IconButton title="Delete (Delete)" disabled={!selected} onClick={() => selected && sendCmd({ op: "remove_layer", id: selected.id })}>
+          <IconButton title="Delete" help="Deletes the selected layer." keys="`Delete`" disabled={!selected} onClick={() => selected && sendCmd({ op: "remove_layer", id: selected.id })}>
             <TrashIcon />
           </IconButton>
         </div>

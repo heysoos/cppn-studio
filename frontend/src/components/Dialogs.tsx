@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { confirmKey, useUi } from "../actions";
 import { pick, send } from "../net/socket";
+import { KeyText } from "../kit/keyText";
 import { useApp } from "../state/store";
 import { Button, Dialog, NumberField, Segmented, Select, Toggle } from "./controls";
 
@@ -344,7 +345,9 @@ export function ConfirmBox({ confirm }: { confirm: NonNullable<ReturnType<typeof
         </>
       }
     >
-      <p>{confirm.text}</p>
+      <p>
+        <KeyText text={confirm.text} />
+      </p>
     </Dialog>
   );
 }

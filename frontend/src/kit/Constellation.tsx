@@ -50,7 +50,7 @@ export function Constellation({ values, min, max, resetTo, trained, link, onChan
         height={SIZE}
         role="group"
         aria-label="Latent"
-        {...helpAttrs("Latent", "One spoke per latent value, inside the dashed ring below 0. Changing them morphs the picture.", "Drag across the spokes · right-click a dot resets it")}
+        {...helpAttrs("Latent", "One spoke per latent value, inside the dashed ring below 0. Changing them morphs the picture.", "Drag across the spokes · Right-click a dot resets it")}
         onPointerDown={(e) => {
           if (e.button !== 0) return;
           e.currentTarget.setPointerCapture(e.pointerId);

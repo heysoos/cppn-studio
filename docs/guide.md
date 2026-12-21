@@ -23,10 +23,10 @@ Every value is a one-line meter.
 | Alt-click | lock: Randomise and presets leave it alone |
 
 Point at a setting in the side panel to read what it does in the help bar along the bottom of the
-canvas, above the status line; its last line says how to use it. Windows (the palette, All
-effects, dialogs) move by their title bar, reopen where you left them, and a double-click on the
-bar centres them again. Elsewhere (the layer list, the top
-bar, the tools, dialogs) the same text shows as a tooltip.
+canvas, above the status line; its last line says how to use it, with keyboard keys drawn as
+key caps. The layer list, the top bar, the tools and dialogs show their help there too. Windows
+(the palette, All effects, dialogs) move by their title bar, reopen where you left them, and a
+double-click on the bar centres them again.
 
 ## Layers
 
@@ -40,7 +40,7 @@ bar, the tools, dialogs) the same text shows as a tooltip.
 - A mask's **Source** (Layer tab, Mask) is a row of tiles: **None**, **Image**, **Pixels** (switches on the mask brush to paint the mask) or **Layer** (another layer or this one, picked from a row of chips), read through its **Alpha**, **Light**, **R**, **G** or **B**. A layer's mask stays live: a CPPN source follows its network as it trains. Painting on such a mask turns it into pixels first; undo brings the link back.
 - CPPN and imported image layers are live: their pixels come from their settings, so the brush paints only their mask. **Rasterize** (right-click, or the brush bar when Pixels is picked) turns one into a pixel layer you can paint, looking the same; undo brings the live layer back. **+ Layer above** paints on a new layer instead.
 - What the brush paints follows the thumbnails: click a layer's picture to paint its pixels, its mask thumbnail to paint the mask (the one painted is outlined). Alt-click the mask thumbnail to see the mask alone; the overlay shows it in red over the artwork. B on a live layer paints its mask.
-- A target layer is left out of the artwork and the export; it is what other layers train toward.
+- A target layer is left out of the artwork and the export; it is what other layers train toward. Any kind of layer can be a target: its row keeps its kind tag (CPPN, Image, Pixel, Text) with a red **Target** tag beside it, on a red tint. A target works like any layer of its kind: move it, transform it, paint it, add effects, and edit target text on the canvas (where the view shows it: Both or Targets).
 
 ## Painting
 

@@ -23,7 +23,8 @@ beforeEach(() => {
 describe("the Move tool", () => {
   it("is V, the first tool on the bar; there are no Rotate or Scale tools", () => {
     expect(TOOLS[0].tool).toBe("move");
-    expect(TOOLS[0].title).toMatch(/^Move \(V\)/);
+    expect(TOOLS[0].name).toBe("Move");
+    expect(TOOLS[0].keys).toMatch(/^`V`/);
     expect(TOOLS.map((t) => t.tool)).not.toContain("rotate");
     expect(TOOLS.map((t) => t.tool)).not.toContain("scale");
     useApp.getState().setTool("brush");
@@ -75,9 +76,9 @@ describe("D", () => {
   });
 
   it("is described the same way everywhere", () => {
-    expect(DEFAULT_COLOURS_KEY).toBe("D: default colours (white over black)");
-    expect(TOOLS.find((t) => t.tool === "brush")!.title).toContain(DEFAULT_COLOURS_KEY);
-    expect(TOOLS.find((t) => t.tool === "fill")!.title).toContain(DEFAULT_COLOURS_KEY);
+    expect(DEFAULT_COLOURS_KEY).toBe("`D`: default colours (white over black)");
+    expect(TOOLS.find((t) => t.tool === "brush")!.keys).toContain(DEFAULT_COLOURS_KEY);
+    expect(TOOLS.find((t) => t.tool === "fill")!.keys).toContain(DEFAULT_COLOURS_KEY);
   });
 });
 

@@ -431,9 +431,9 @@ function EditMarks({ layer, lay, sel, screen }: { layer: TextLayer; lay: Layout;
 
 const RESIZE = ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"];
 const BOX_HELP = "Resize the box: the text reflows, its size stays. A + on the corner: some lines are hidden below the box.";
-const BOX_KEYS = "Drag reshapes · Shift keeps proportions · Alt from the centre · Ctrl+drag scales everything · double-click fits the height";
+const BOX_KEYS = "Drag reshapes · `Shift` keeps proportions · `Alt` from the centre · `Ctrl`+drag scales everything · Double-click fits the height";
 const POINT_HELP = "Scale the type: glyphs and stroke together.";
-const POINT_KEYS = "Drag scales · Alt from the centre";
+const POINT_KEYS = "Drag scales · `Alt` from the centre";
 
 /** A text layer's frame and its handles while it is typed into: the paragraph box, or a light
  * outline round point text. A box too short for its text shows a + on its bottom-right handle. */

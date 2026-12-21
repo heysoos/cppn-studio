@@ -8,6 +8,7 @@ import { Button, IconButton, NumberField, Slider } from "../components/controls"
 import { CloseIcon, HarmonyIcon, ImageIcon, LoopIcon, PlusIcon, RampIcon, TrashIcon, WaveIcon } from "../components/icons";
 import { Choice } from "../kit/Choice";
 import { helpAttrs } from "../kit/help";
+import { KeyText } from "../kit/keyText";
 import { useMovable } from "../kit/move";
 import type { CPPNLayer, GradientStop, NetworkSpec } from "../protocol";
 import { dropColour, useRecentColours } from "../state/recent";
@@ -179,7 +180,7 @@ export function PaletteWindow({ layer, onClose }: { layer: CPPNLayer; onClose: (
               );
             })}
           </div>
-          <button type="button" className="pw-x" aria-label="Close" onClick={cancel} {...helpAttrs("Close", "Closes without applying.", "Esc")}>
+          <button type="button" className="pw-x" aria-label="Close" onClick={cancel} {...helpAttrs("Close", "Closes without applying.", "`Esc`")}>
             <CloseIcon />
           </button>
         </div>
@@ -204,7 +205,7 @@ export function PaletteWindow({ layer, onClose }: { layer: CPPNLayer; onClose: (
         </div>
         <div className="pw-foot">
           <span className="pw-keys">
-            <b>Enter</b>: apply · <b>Esc</b>: cancel
+            <KeyText text="`Enter`: apply · `Esc`: cancel" />
           </span>
           <Button onClick={cancel}>Cancel</Button>
           <Button kind="primary" onClick={use}>
@@ -238,7 +239,7 @@ export function RecentColours({ which = "colour", always }: { which?: "colour" |
             e.preventDefault();
             dropColour(c);
           }}
-          {...helpAttrs(c, "A colour painted with lately.", "Click sets the colour · right-click forgets it")}
+          {...helpAttrs(c, "A colour painted with lately.", "Click sets the colour · Right-click forgets it")}
         />
       ))}
     </div>
@@ -357,7 +358,7 @@ export function HarmonyTab({ loop, stops, onChange }: { loop: boolean; stops: Gr
             e.preventDefault();
             put({ hue: HARMONY_DEFAULT.hue });
           }}
-          {...helpAttrs("Base hue", "Drag the big dot round the wheel; the others follow the harmony. Every dot is equally bright.", "Drag · right-click resets")}
+          {...helpAttrs("Base hue", "Drag the big dot round the wheel; the others follow the harmony. Every dot is equally bright.", "Drag · Right-click resets")}
         />
         <div className="pal-wheel-side">
           {usesSpread(h.mode) && <Slider label="Spread" value={h.spread} min={10} max={60} digits={0} suffix="°" resetTo={HARMONY_DEFAULT.spread} help="How far apart neighbouring and split colours sit." onChange={(spread) => put({ spread })} />}
@@ -530,7 +531,7 @@ function ImageTab({ layer, stops, onChange }: { layer: CPPNLayer; stops: Gradien
             e.preventDefault();
             drop([]);
           }}
-          {...helpAttrs("Pick colours", `Adds the colour under the pointer as a stop after the last; up to ${MAX_PICKS}.`, "Click adds · right-click takes them out")}
+          {...helpAttrs("Pick colours", `Adds the colour under the pointer as a stop after the last; up to ${MAX_PICKS}.`, "Click adds · Right-click takes them out")}
         />
         {picks.map((p, i) => (
           <b

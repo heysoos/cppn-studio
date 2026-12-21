@@ -129,10 +129,10 @@ export function TopBar() {
         ]}
       />
       <div className="topbar-group">
-        <IconButton title={undoInfo.undoLabel ? `Undo ${undoInfo.undoLabel} (Ctrl+Z)` : "Undo (Ctrl+Z)"} disabled={!undoInfo.canUndo} onClick={undo}>
+        <IconButton title={undoInfo.undoLabel ? `Undo ${undoInfo.undoLabel}` : "Undo"} help="Undoes the last edit." keys="`Ctrl+Z`" disabled={!undoInfo.canUndo} onClick={undo}>
           <UndoIcon />
         </IconButton>
-        <IconButton title={undoInfo.redoLabel ? `Redo ${undoInfo.redoLabel} (Ctrl+Y)` : "Redo (Ctrl+Y)"} disabled={!undoInfo.canRedo} onClick={redo}>
+        <IconButton title={undoInfo.redoLabel ? `Redo ${undoInfo.redoLabel}` : "Redo"} help="Redoes the last undone edit." keys="`Ctrl+Y`" disabled={!undoInfo.canRedo} onClick={redo}>
           <RedoIcon />
         </IconButton>
       </div>

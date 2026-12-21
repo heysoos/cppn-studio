@@ -170,7 +170,7 @@ export function FontPicker({ font, style, onChange, onTry }: { font: string; sty
           e.preventDefault();
           onChange({ font: TEXT_DEFAULTS.font, style: TEXT_DEFAULTS.style });
         }}
-        {...helpAttrs("Font", resolved.exact ? "The typeface." : `${font} ${style} is not installed: drawn in ${resolved.face?.family ?? "another font"} ${resolved.face?.style ?? ""}.`, "Click to choose, hover or ↑↓ to try · ↑↓ steps when closed · right-click resets")}
+        {...helpAttrs("Font", resolved.exact ? "The typeface." : `${font} ${style} is not installed: drawn in ${resolved.face?.family ?? "another font"} ${resolved.face?.style ?? ""}.`, "Click to choose, hover or `↑` `↓` to try · `↑` `↓` steps when closed · Right-click resets")}
       >
         {family ? <FamilyName family={family} /> : <span className="font-name">{font}</span>}
         {!resolved.exact && <span className="font-missing">missing</span>}
@@ -251,7 +251,7 @@ function Swatch({ name, help, value, resetTo, onChange }: { name: string; help: 
     <label
       className="colour-swatch text-swatch"
       style={{ background: value.slice(0, 7) }}
-      {...helpAttrs(name, help, "Click to choose · right-click resets")}
+      {...helpAttrs(name, help, "Click to choose · Right-click resets")}
       onContextMenu={(e) => {
         e.preventDefault();
         if (value !== resetTo) onChange(resetTo);
@@ -319,12 +319,12 @@ function FaceStyleButtons({ v, onChange }: { v: CharValues; onChange: CharChange
           aria-label={b.label}
           data-active={on(b.key) || undefined}
           onClick={() => onChange(b.key === "sub" || b.key === "super" ? { script: v.script === b.key ? "none" : b.key } : { [b.key]: !v[b.key] })}
-          {...helpAttrs(b.label, b.help, "Click to toggle · right-click clears all")}
+          {...helpAttrs(b.label, b.help, "Click to toggle · Right-click clears all")}
         >
           <FaceStyleIcon style={b.key} />
         </button>
       ))}
-      <button type="button" className="icon-button" aria-pressed={v.caps} aria-label="All caps" data-active={v.caps || undefined} onClick={() => onChange({ caps: !v.caps })} {...helpAttrs("All caps", CHAR_SETTINGS.caps.help, "Click to toggle · right-click clears all")}>
+      <button type="button" className="icon-button" aria-pressed={v.caps} aria-label="All caps" data-active={v.caps || undefined} onClick={() => onChange({ caps: !v.caps })} {...helpAttrs("All caps", CHAR_SETTINGS.caps.help, "Click to toggle · Right-click clears all")}>
         {CHAR_SETTINGS.caps.icon}
       </button>
     </div>
