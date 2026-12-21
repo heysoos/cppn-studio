@@ -12,10 +12,10 @@ import { layerReach } from "../effects/space";
 import { PendingStrokes } from "../render/strokes";
 import { timings } from "../render/timing";
 import { placeGroup, type GroupMove } from "../multi";
+import { clickPick, layerUnder } from "../pick";
 import { rememberColours } from "../state/recent";
 import { toolCursor } from "../cursors";
 import { contentExtent, cursorFor, grabAt, handles, layerBox, stretchAt, type Box } from "../transformBox";
-import { sizeOf } from "../gl/affine";
 import { marks, newGestureId, paints, selectedLayer, selectedLayers, useApp, type Brush, type Eyedropper } from "../state/store";
 import { strokeCommand } from "../state/brush";
 import { dragMode, fillCommand, fillStops, snapAngle, marqueeResult, paintSelection, tracePath, type Selection, type SelectionOp } from "../state/selection";
@@ -24,7 +24,6 @@ import { brushTarget, strokeWhere } from "../layers/kinds";
 import { attachPreview, holdFrame } from "../text/preview";
 import { typeOwns } from "../text/keys";
 import { TextOverlay, textBox } from "../text/TextOverlay";
-import { bakeTextScales } from "../text/session";
 
 
 function cssColour(name: string): [number, number, number] {
@@ -89,7 +88,7 @@ function showCoverage(canvas: HTMLCanvasElement, stamper: Stamper, box: TipBox):
 /** A fill shown on the overlay: while its gradient is dragged, and after, until the engine's picture with it arrives. */
 type FillLook = { kind: "linear" | "radial"; stops: [number, string][]; opacity: number; line: [[number, number], [number, number]]; selection: Selection | null };
 
-function drawOverlay(canvas: HTMLCanvasElement, doc: Doc, view: View, selected: Layer | null, paint: { hover: [number, number] | null; brush: Brush | null }, show: { origin: boolean; box: Box | null; selection: Selection | null; line: [[number, number], [number, number]] | null; gradient?: FillLook | null }): void {
+function drawOverlay(canvas: HTMLCanvasElement, doc: Doc, view: View, paint: { hover: [number, number] | null; brush: Brush | null }, show: { box: Box | null; selection: Selection | null; line: [[number, number], [number, number]] | null; gradient?: FillLook | null }): void {
   const ctx = canvas.getContext("2d")!;
   const dpr = view.dpr;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -210,24 +209,6 @@ function drawOverlay(canvas: HTMLCanvasElement, doc: Doc, view: View, selected: 
       ctx.fill();
       ctx.stroke();
     }
-  }
-
-  if (selected && !brush && show.origin) {
-    // the layer's origin: the point it rotates and scales about
-    const [ox, oy] = toScreen(selected.transform.tx, selected.transform.ty);
-    const r = 7;
-    ctx.strokeStyle = cssVar("--c-accent");
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(ox, oy, r, 0, Math.PI * 2);
-    ctx.moveTo(ox - r - 4, oy);
-    ctx.lineTo(ox + r + 4, oy);
-    ctx.moveTo(ox, oy - r - 4);
-    ctx.lineTo(ox, oy + r + 4);
-    const a = selected.transform.rotation;
-    ctx.moveTo(ox, oy);
-    ctx.lineTo(ox + Math.cos(a) * 28, oy + Math.sin(a) * 28);
-    ctx.stroke();
   }
 }
 
@@ -358,17 +339,15 @@ export function CanvasView() {
         timings.add({ what: "stroke-shown", ms: performance.now() - strokeDown, layer: compositor.stroke.layer });
         strokeDown = 0;
       }
-      // the origin marker is in the way most of the time: it shows only when it is what you turn or scale about
       const transforming = state.transforming && !!layer && !brush;
       const box = transforming ? boxFor(layer!, state.doc.canvas.width_px / state.doc.canvas.height_px, invalidate) : null;
-      // in transform mode the box turns about its own centre, so the origin is not shown
       const marquee = draft?.tool === "marquee" ? marqueeResult(draft.mode ?? "new", draft.base ?? null, draft.from, draft.to, state.marqueeShape, shiftHeld, altHeld) : null;
       const line = draft?.tool === "fill" && state.fill.mode !== "colour" ? ([draft.from, draft.to] as [[number, number], [number, number]]) : null;
       const onMaskFill = draft?.tool === "fill" && state.brush.on === "mask" && layer && brushTarget(layer, "mask") === "mask";
       const [hideC, showC] = ["#000000", "#ffffff"]; // theme-ok: a mask's black and white
       const colours: [string, string] = onMaskFill ? (state.brush.erase ? [hideC, showC] : [showC, hideC]) : [state.brush.colour, state.brush.background];
       const gradient: FillLook | null = line && state.fill.mode !== "colour" ? { kind: state.fill.mode, stops: fillStops(state.fill, onMaskFill ? "mask" : "layer", colours[0], colours[1]), opacity: state.fill.opacity * (onMaskFill ? 0.5 : 1), line, selection: state.selection } : (landing?.look ?? null);
-      drawOverlay(overlay, state.doc, view, layer, { hover, brush }, { origin: !transforming && (state.tool === "rotate" || state.tool === "scale"), box, selection: draft?.tool === "marquee" ? marquee : state.selection, line, gradient });
+      drawOverlay(overlay, state.doc, view, { hover, brush }, { box, selection: draft?.tool === "marquee" ? marquee : state.selection, line, gradient });
     };
 
     // Ask the engine for whatever is missing, but only once drags and zooms have gone quiet.
@@ -503,19 +482,37 @@ export function CanvasView() {
       invalidate(); // reading back rebuilt the screen's targets
       return "#" + Array.from(px.subarray(0, 3), (v) => v.toString(16).padStart(2, "0")).join("");
     };
+    /** The topmost shown layer with pixels under the pointer, read off each layer's own composite. */
+    const layerUnderPointer = (event: PointerEvent): string | null => {
+      const state = useApp.getState();
+      const doc = state.doc!;
+      const shown = isSoloing(doc, state.solo) ? soloDoc(doc, state.solo) : shownDoc(doc, state.targetView);
+      const [x, y] = toDoc(event);
+      const h = 0.5 / state.viewport.zoom;
+      const region = { x0: x - h, y0: y - h, x1: x + h, y1: y + h, width: 1, height: 1 };
+      const found = layerUnder(shown, (one) => compositor.readComposite(one, region)[3] / 255);
+      invalidate(); // reading back rebuilt the screen's targets
+      return found;
+    };
     // the last stroke's end, so Shift-click can draw straight on from it
     let lastDab: { id: string; at: [number, number]; above?: string } | null = null;
     let drag: null | { kind: "pan" | "move" | "rotate" | "scale" | "brush" | "marquee" | "fill" | "pick"; startX: number; startY: number; start: any; gesture: string; id?: string; on?: "mask" | "layer"; starts?: { id: string; transform: Layer["transform"] }[]; middle?: boolean; moved?: boolean; box?: Box; handle?: number } = null;
     let spaceHeld = false;
 
     const onPointerDown = (event: PointerEvent) => {
-      const state = useApp.getState();
+      let state = useApp.getState();
       if (!state.doc) return;
       // the type overlay handles its own pointer: React's stopPropagation comes too late for this listener
       if (typeOwns(event.target) && event.button !== 1 && !spaceHeld) return;
-      const layer = selectedLayer(state);
       const panning = state.tool === "hand" || event.button === 1 || spaceHeld;
       if (event.button !== 0 && !panning) return;
+      // the Move tool selects the layer under the pointer (Shift adds it), then drags it
+      if (state.tool === "move" && !state.transforming && !panning) {
+        const pick = clickPick(state.selectedIds, layerUnderPointer(event), event.shiftKey);
+        if (pick) state.select(pick.id, pick.mode);
+        state = useApp.getState();
+      }
+      const layer = selectedLayer(state);
       wrap.setPointerCapture(event.pointerId);
       event.preventDefault();
       // the eyedropper: asked for, or Alt with the brush or fill picks the brush colour
@@ -597,16 +594,16 @@ export function CanvasView() {
         showFresh();
       } else {
         const [x, y] = toDoc(event);
-        // every selected layer goes along; turning and scaling are about the main layer's origin
+        // every selected layer goes along
         const starts = selectedLayers(state).map((l) => ({ id: l.id, transform: { ...l.transform } }));
         if (state.transforming) {
           // the box decides: a handle scales, the inside moves, the outside turns; Esc takes all of it back
-          const box = boxFor(layer, state.doc.canvas.width_px / state.doc.canvas.height_px, invalidate);
+          const box = boxFor(layer, state.doc!.canvas.width_px / state.doc!.canvas.height_px, invalidate);
           const grab = grabAt(box, x, y, 10 / state.viewport.zoom);
           drag = { kind: grab.kind, startX: x, startY: y, start: { ...layer.transform }, gesture: state.transformEdit?.gesture ?? newGestureId(), id: layer.id, starts, box, handle: grab.kind === "scale" ? grab.handle : undefined };
-        } else {
-          drag = { kind: state.tool as "move" | "rotate" | "scale", startX: x, startY: y, start: { ...layer.transform }, gesture: newGestureId(), id: layer.id, starts };
-        }
+        } else if (state.tool === "move") {
+          drag = { kind: "move", startX: x, startY: y, start: { ...layer.transform }, gesture: newGestureId(), id: layer.id, starts };
+        } else return;
       }
       state.beginGesture();
     };
@@ -664,7 +661,7 @@ export function CanvasView() {
       }
       const [x, y] = toDoc(event);
       const t = drag.start;
-      // the transform box turns about its centre; the rotate and scale tools about the layer's origin
+      // the transform box turns about its centre
       const pivot: [number, number] = drag.box ? drag.box.centre : [t.tx, t.ty];
       let how: GroupMove;
       if (drag.kind === "move") {
@@ -679,10 +676,7 @@ export function CanvasView() {
         // proportions); the opposite handle stays put, or the centre with Alt
         const { pivot: about, fx, fy } = stretchAt(drag.box, drag.handle, x, y, t.rotation, event.shiftKey, event.altKey);
         how = { kind: "stretch", pivot: about, rotation: t.rotation, fx, fy };
-      } else {
-        const from = Math.hypot(drag.startX - t.tx, drag.startY - t.ty) || 1e-6;
-        how = { kind: "scale", pivot, factor: Math.max(0.01 / sizeOf(t), Math.hypot(x - t.tx, y - t.ty) / from) };
-      }
+      } else return;
       for (const placed of placeGroup(drag.starts ?? [{ id: drag.id!, transform: t }], how)) state.sendCmd({ op: "set_layer", id: placed.id, props: { transform: placed.transform } }, drag.gesture);
     };
 
@@ -754,8 +748,6 @@ export function CanvasView() {
         draft = null;
         invalidate();
       }
-      // the Scale tool on text: the scale goes into the type (the transform box bakes when it is done with)
-      if (drag.kind === "scale" && !drag.box) bakeTextScales((drag.starts ?? []).map((l) => l.id), drag.gesture);
       if (drag.kind === "pan" && drag.middle && !drag.moved) useApp.getState().requestFit(); // a middle click, not a drag
       drag = null;
       wrap.releasePointerCapture(event.pointerId);

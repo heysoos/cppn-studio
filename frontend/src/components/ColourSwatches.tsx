@@ -5,7 +5,7 @@
 import { useUi } from "../actions";
 import { colourOnMask } from "../input/shortcuts";
 import { helpAttrs } from "../kit/help";
-import { colourKey, DEFAULT_BRUSH, swatchColours } from "../state/brush";
+import { colourKey, DEFAULT_BRUSH, DEFAULT_COLOURS_KEY, swatchColours } from "../state/brush";
 import { useApp } from "../state/store";
 
 export function ColourSwatches() {
@@ -25,7 +25,7 @@ export function ColourSwatches() {
         style={{ background: value }}
         aria-label={name}
         onClick={() => useUi.getState().open(which === "colour" ? "paint-fg" : "paint-bg")}
-        {...helpAttrs(name, help, "Click opens the colour window · right-click resets · X: swap · D: default colours")}
+        {...helpAttrs(name, help, `Click opens the colour window · right-click resets · X: swap colours · ${DEFAULT_COLOURS_KEY}`)}
         onContextMenu={(e) => {
           e.preventDefault();
           setBrush({ [which]: DEFAULT_BRUSH[which] });

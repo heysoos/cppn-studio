@@ -2,9 +2,10 @@
 import { useEffect } from "react";
 import { useUi } from "../actions";
 import { onCopy, onPaste } from "../input/clipboard";
+import { dropPointerFocus } from "../input/focus";
 import { onShortcut } from "../input/shortcuts";
 import { uploadAsset } from "../net/socket";
-import { newGestureId, selectedLayer, useApp, type EngineStatus, type Tool } from "../state/store";
+import { newGestureId, selectedLayer, useApp, type EngineStatus } from "../state/store";
 import { CanvasView } from "./CanvasView";
 import { CompactMeters, IconButton } from "./controls";
 import { CanvasSizeDialog, ConfirmDialog, ExportDialog, NewDocDialog, RecoveryDialog } from "./Dialogs";
@@ -12,7 +13,8 @@ import { BrushBar } from "./BrushBar";
 import { ColourSwatches } from "./ColourSwatches";
 import { ColourWindow, GradientWindow } from "../palette/PaintPalette";
 import { FillBar, MarqueeBar } from "./SelectBars";
-import { BrushIcon, BucketIcon, EraserIcon, FitIcon, MarqueeIcon, HandIcon, MoveIcon, RotateIcon, ScaleIcon, TypeIcon } from "./icons";
+import { FitIcon } from "./icons";
+import { TOOLS } from "./tools";
 import { CharacterBar } from "../text/CharacterBar";
 import { LayersPanel } from "./LayersPanel";
 import { helpAttrs } from "../kit/help";
@@ -25,18 +27,6 @@ import { WeightsDrawer } from "./WeightsDrawer";
 import { AllEffectsHost } from "../effects/AllEffects";
 import { EffectsTab, tabLabel } from "../effects/EffectsTab";
 import { Icon } from "../effects/icons";
-
-const TOOLS: { tool: Tool; title: string; icon: JSX.Element }[] = [
-  { tool: "move", title: "Move (V)", icon: <MoveIcon /> },
-  { tool: "rotate", title: "Rotate (R) · Shift snaps to 15°", icon: <RotateIcon /> },
-  { tool: "scale", title: "Scale (S)", icon: <ScaleIcon /> },
-  { tool: "marquee", title: "Marquee (M) · Shift squares · Alt from the centre · Ctrl+D or Esc deselects", icon: <MarqueeIcon /> },
-  { tool: "brush", title: "Brush (B) · [ ] size · Shift+[ ] hardness · 0-9 opacity · X: swap colours · D: default colours", icon: <BrushIcon /> },
-  { tool: "eraser", title: "Eraser (E) · removes pixels; on a mask, hides", icon: <EraserIcon /> },
-  { tool: "fill", title: "Fill (G) · click fills · drag lays a gradient · uses the colours below", icon: <BucketIcon /> },
-  { tool: "text", title: "Type (T) · click for a line · drag for a box · click text to edit", icon: <TypeIcon /> },
-  { tool: "hand", title: "Hand (H, or hold Space)", icon: <HandIcon /> },
-];
 
 function Toolbar() {
   const tool = useApp((s) => s.tool);
@@ -252,7 +242,9 @@ export function App() {
     window.addEventListener("copy", onCopy);
     window.addEventListener("cut", onCopy);
     window.addEventListener("paste", onPaste);
+    const stopFocus = dropPointerFocus(window, document);
     return () => {
+      stopFocus();
       window.removeEventListener("keydown", onShortcut);
       window.removeEventListener("copy", onCopy);
       window.removeEventListener("cut", onCopy);

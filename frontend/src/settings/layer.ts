@@ -9,8 +9,8 @@ export type Channel = (typeof CHANNELS)[number];
 export const LAYER = {
   tx: amount({ label: "X", icon: "posX", help: "Position across. The canvas is 2 units tall, centred on 0. The move tool drags it on the canvas.", min: -3, max: 3, digits: 3, default: 0 }),
   ty: amount({ label: "Y", icon: "posY", help: "Position down. The canvas is 2 units tall, centred on 0.", min: -3, max: 3, digits: 3, default: 0 }),
-  rotation: amount({ label: "Rotation", icon: "rotate", help: "Turns the layer about its centre. The rotate tool turns it on the canvas; Shift snaps to 15°.", min: -Math.PI, max: Math.PI, displayScale: 180 / Math.PI, digits: 1, suffix: "°", default: 0 }),
-  scale: amount({ label: "Scale", icon: "scale", help: "Size: 100% is as made. The scale tool drags it on the canvas.", min: 0.05, max: 20, log: true, displayScale: 100, digits: 1, suffix: "%", default: 1 }),
+  rotation: amount({ label: "Rotation", icon: "rotate", help: "Turns the layer about its centre. On the canvas: Ctrl+T, drag outside the box; Shift snaps to 15°.", min: -Math.PI, max: Math.PI, displayScale: 180 / Math.PI, digits: 1, suffix: "°", default: 0 }),
+  scale: amount({ label: "Scale", icon: "scale", help: "Size: 100% is as made. On the canvas: Ctrl+T, drag a handle.", min: 0.05, max: 20, log: true, displayScale: 100, digits: 1, suffix: "%", default: 1 }),
   exposure: amount({ label: "Exposure", help: "In stops: +1 doubles the light. Same as the left orange dot on the curve.", min: -3, max: 3, suffix: " st", default: 0 }),
   contrast: amount({ label: "Contrast", help: "Steepens the curve around the middle grey. Same as the right orange dot on the curve.", min: -1, max: 1, displayScale: 100, digits: 0, default: 0 }),
   saturation: amount({ label: "Saturation", help: "−100 is grey, 0 unchanged, +100 more vivid. Same as the distance from the wheel's centre.", min: -1, max: 1, displayScale: 100, digits: 0, default: 0, strip: "var(--g-sat-strip)" }),

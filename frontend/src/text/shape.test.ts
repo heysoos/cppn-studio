@@ -114,7 +114,7 @@ describe("scaling a text layer", () => {
     expect(out.props).toEqual({});
     expect(out.transform.scale_x).toBe(2);
   });
-  it("bakes a layer scaled with the Scale tool, leaving the picture as it is", () => {
+  it("bakes a layer scaled with the transform box, leaving the picture as it is", () => {
     const l = layer({ text: "Hello\nworld", size: 20, align: "center" }, { scale_x: 2.5, scale_y: 2.5 });
     const out = bakeScale(l)!;
     expect(out.props.size).toBeCloseTo(50, 12);

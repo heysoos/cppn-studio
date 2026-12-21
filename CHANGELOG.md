@@ -34,6 +34,13 @@ presets and recovery copies stay where they were.
   keeps the brush round, and masks stay put when a stretched, turned layer is linked, unlinked or
   rasterized.
 - Turned text exports exactly as it shows.
+- **Move tool (V)** works like Photoshop's: a click selects the layer under the pointer (Shift
+  adds it) and a drag moves it; Ctrl+T turns and scales. The Rotate (R) and Scale (S) tools are
+  gone.
+- Picking another tool ends a text edit (its bar, highlight and box close). Double-clicking text
+  with the Move tool picks the Type tool, so undo and redo while typing keep the text bar.
+- Clicked buttons no longer keep focus: Enter after the eraser no longer goes back to the brush,
+  and keys (D, Enter, A) no longer draw focus rings. Tab still shows them.
 - Ctrl+T works with any tool active: it switches to Move while transforming (a drag on the box
   used to paint, fill or select) and gives the old tool back after.
 - **Colours**: one colour pair at the foot of the tool bar, shared by the brush, fill, gradients

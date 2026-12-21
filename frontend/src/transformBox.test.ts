@@ -70,7 +70,7 @@ describe("the transform box", () => {
   it("is left by choosing a tool", () => {
     useApp.getState().setTransforming(true);
     expect(useApp.getState().transforming).toBe(true);
-    useApp.getState().setTool("rotate");
+    useApp.getState().setTool("marquee");
     expect(useApp.getState().transforming).toBe(false);
   });
 });

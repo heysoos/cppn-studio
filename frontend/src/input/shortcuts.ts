@@ -8,7 +8,7 @@ import { canvasRect } from "../render/scheduler";
 import { newGestureId, paints, selectedLayer, useApp, type AppState, type Tool } from "../state/store";
 import { describe, isTextEntry, keepsArrowKeys } from "./keys";
 
-const TOOLS: Record<string, Tool> = { v: "move", r: "rotate", s: "scale", h: "hand", b: "brush", e: "eraser", m: "marquee", g: "fill", t: "text" };
+const TOOLS: Record<string, Tool> = { v: "move", h: "hand", b: "brush", e: "eraser", m: "marquee", g: "fill", t: "text" };
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const NUDGE_GROUP_MS = 600;
 

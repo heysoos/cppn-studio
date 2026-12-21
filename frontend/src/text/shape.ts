@@ -85,7 +85,7 @@ export function scaled(l: TextLayer, s: number, anchor: [number, number], unit: 
   return props ? { props, transform: moved } : { props: {}, transform: { ...moved, scale_x: l.transform.scale_x * s, scale_y: l.transform.scale_y * s } };
 }
 
-/** A layer scaled by its transform (the Scale tool, the transform box) with the scale moved into
+/** A layer scaled by its transform (the transform box) with the scale moved into
  * the type; null when there is nothing to move or it cannot be. A stretch or a flip stays in the
  * transform: the type has no place for it. */
 export function bakeScale(l: TextLayer): { props: Partial<TextProps>; transform: Transform } | null {
