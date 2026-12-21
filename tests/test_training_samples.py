@@ -79,11 +79,11 @@ def test_scatter_shows_at_most_the_points_asked_for(session):
     assert got["count"] == 64 * 43 and len(got["points"]) == 100
 
 
-def test_scatter_with_nothing_to_scatter_trains_on_the_grid(session):
+def test_scatter_with_nothing_to_scatter_trains_on_the_grid_fitted_to_the_target(session):
     o = session.doc.layers[0].train.objectives[0]
     session.apply({"op": "set_train", "id": session.doc.layers[0].id, "props": {"sampling": "scatter", "objectives": [{"id": o.id, "kind": "image", "asset": o.asset, "fit": "stretch", "channels": "rgb", "outside": "clear", "metric": "ssim"}]}})
     got = session.training_samples(session.doc.layers[0].id)
-    assert got["sampling"] == "grid" and got["points"] == []
+    assert got["sampling"] == "area" and got["points"] == []
 
 
 def test_a_layer_that_does_not_train_has_no_samples(session):

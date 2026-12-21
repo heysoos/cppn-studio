@@ -132,6 +132,16 @@ def test_target_area_sampling_trains_on_the_part_the_target_covers(session):
     assert float(target[..., 3].mean()) > 0.5  # most of the grid is on the target now
 
 
+def test_a_structure_goal_under_scatter_trains_on_the_part_the_target_covers(session):
+    # Structure (SSIM) compares neighbourhoods, so it cannot use scattered points: it keeps a grid,
+    # but the one fitted to the target, not the whole canvas
+    trainer, _ = _train(session, _corner_png(), sampling="scatter", objective={"metric": "ssim"})
+    region = trainer._slice["region"]
+    assert region.x0 > 0 and region.y0 > 0
+    got = session.training_samples(session.doc.layers[0].id)
+    assert got["sampling"] == "area" and got["box"][0] > 0 and got["box"][1] > 0
+
+
 def test_target_area_sampling_keeps_training_with_a_finite_loss(session):
     trainer, _ = _train(session, _corner_png(), steps=3, sampling="area")
     first = trainer.last["total"]

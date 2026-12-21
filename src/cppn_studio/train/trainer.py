@@ -723,9 +723,10 @@ class Trainer:
                 points = S.to_document(cloud["region"], S.draw(cloud["density"], max(1, int(n))))
                 return {"sampling": "scatter", "region": cloud["region"], "count": spec.points or width * height, "points": points}
             region, sampling = whole, "grid"
-            if spec.sampling == "area" and pictures:
+            fit = fitted_goals(layer, pictures)
+            if fit:
                 self._look(doc, layer, whole, None, keys)
-                region, _ = self._fitted(doc, layer, spec, pictures, whole, keys, width, height)
+                region, _ = self._fitted(doc, layer, spec, fit, whole, keys, width, height)
                 sampling = "area"
             return {"sampling": sampling, "region": region, "count": region.width * region.height, "points": region_grid(region, device).reshape(-1, 2)}
 
@@ -980,12 +981,13 @@ class Trainer:
             self._anneal(net, spec)
             keys: dict = {}  # what each objective's source looks like now, worked out once a slice
             region, crop = whole, None
-            if spec.sampling == "area" and pictures:
+            fit = fitted_goals(layer, pictures)
+            if fit:
                 with torch.no_grad():
                     self._look(doc, layer, whole, None, keys)
-                    situation = ("area", self._situation(layer, spec, pictures), whole)
+                    situation = ("area", self._situation(layer, spec, fit), whole)
                     if self._focus is None or self._focus[0] != situation:
-                        self._focus = (situation, self._fitted(doc, layer, spec, pictures, whole, keys, width, height))
+                        self._focus = (situation, self._fitted(doc, layer, spec, fit, whole, keys, width, height))
                     region, crop = self._focus[1]
             cloud = None
             if scattered or patched:
@@ -1376,6 +1378,17 @@ def room(device) -> int:
     spare = free + torch.cuda.memory_reserved(device) - held
     limit = memory_limit(device)  # and no more than the engine is allowed to take
     return spare if limit is None else min(spare, limit - held)
+
+
+def fitted_goals(layer: CPPNLayer, pictures: list[Objective]) -> list[Objective]:
+    """The picture goals the training grid is fitted to: all of them with Target sampling; with
+    scattered points, those that cannot be scattered (Structure, blurred or multi-size goals), so
+    they still look at the target and not the whole canvas."""
+    if layer.train.sampling == "area":
+        return pictures
+    if sampling_of(layer) == "scatter":
+        return [o for o in pictures if not pointwise(o)]
+    return []
 
 
 def pointwise(o: Objective) -> bool:
