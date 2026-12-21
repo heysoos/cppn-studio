@@ -86,6 +86,15 @@ presets and recovery copies stay where they were.
   (they were cropped to a portrait shape). The status chip no longer touches the title, and the
   step count no longer shifts the header while training.
 
+### Training
+
+- **Learning** shows a histogram of the gradient's sizes, averaged over recent steps: before
+  clipping above the line, after it below, with the share of clipped steps. The button is now
+  **Change learning rates**; the share by layer stays in the weights drawer.
+- Goal charts fit the goal: a **Colour** goal shows each channel it trains (RGB, or RGBA with
+  opacity), **Structure** a histogram of edge strength, target against layer.
+- Undoing a training run no longer leaves its step count and loss chart in the Train tab.
+
 ### License
 
 - MIT with the Commons Clause: free to use, change and share; what you make with it is yours to
