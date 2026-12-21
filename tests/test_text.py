@@ -618,3 +618,18 @@ def test_a_type_setting_and_its_undo_leave_the_transform_alone(session):
     session.redo()
     layer = next(l for l in session.doc.layers if l.id == made)
     assert layer.hscale == 2.0 and dataclasses.asdict(layer.transform) == before["transform"]
+
+
+def test_a_glyph_enlarged_at_a_fractional_place_is_drawn_not_refused():
+    # "box offset can't be negative": a glyph drawn larger (a closer render, as scattered training
+    # points read their target from) whose corner falls between pixels
+    import numpy as np
+    from cppn_studio.text.render import _stamp_scaled
+
+    glyph = np.ones((4, 4), dtype=np.float32)
+    for gx, gy, k in [(3.4, 2.7, 2.5), (-1.3, 0.6, 3.0), (5.9, 5.9, 1.7), (2.2, 2.2, 0.6)]:
+        acc = np.zeros((20, 20), dtype=np.float32)
+        _stamp_scaled(acc, glyph, gx, gy, k)
+        x1, y1 = min(20.0, gx + 4 * k), min(20.0, gy + 4 * k)
+        area = (x1 - max(0.0, gx)) * (y1 - max(0.0, gy))  # the part of the enlarged glyph on `acc`
+        assert abs(float(acc.sum()) - area) < 0.25 * area + 2, (gx, gy, k, float(acc.sum()), area)

@@ -119,11 +119,18 @@ def _stamp_scaled(acc: np.ndarray, a: np.ndarray, gx: float, gy: float, k: float
     if k == 1.0:
         _stamp(acc, a, math.floor(gx), math.floor(gy))
         return
+    if a.size == 0:
+        return
+    # a border of empty pixels, so the enlarged part can start and end on whole pixels of `acc`
+    # (Pillow refuses a box that reaches outside the picture) and lose only empty ones
+    pad = math.ceil(1.0 / k) + 1
+    a = np.pad(a, pad)
+    gx, gy = gx - pad * k, gy - pad * k
     h, w = a.shape
     H, W = acc.shape
-    x0, y0 = max(0, math.floor(gx)), max(0, math.floor(gy))
-    x1, y1 = min(W, math.ceil(gx + w * k)), min(H, math.ceil(gy + h * k))
-    if x0 >= x1 or y0 >= y1 or h == 0 or w == 0:
+    x0, y0 = max(0, math.ceil(gx)), max(0, math.ceil(gy))
+    x1, y1 = min(W, math.floor(gx + w * k)), min(H, math.floor(gy + h * k))
+    if x0 >= x1 or y0 >= y1:
         return
     box = ((x0 - gx) / k, (y0 - gy) / k, (x1 - gx) / k, (y1 - gy) / k)
     big = Image.fromarray(np.ascontiguousarray(a, dtype=np.float32), mode="F").resize((x1 - x0, y1 - y0), Image.Resampling.BILINEAR, box=box)
