@@ -16,6 +16,7 @@ import { drawOwnLook, lookKey, rawPicture, type RawPicture } from "../render/own
 import { NETWORK } from "../settings/network";
 import { useApp } from "../state/store";
 import { redrawn, type Busy } from "../weights/busy";
+import { initTiles, rememberTile } from "../weights/initTiles";
 import { glyphSample, paramTotal, rulerMax, sampleParams } from "../weights/draws";
 import { useWeights } from "../weights/useWeights";
 import { allParams } from "../weights/view";
@@ -137,7 +138,7 @@ let initReq = 4_000_000;
  *  is dragged, the chosen way's picture at the dragged scales, as fast as the engine draws it. */
 function useInitPictures(layer: CPPNLayer, scheme: InitScheme, props: InitProps, drag: InitProps | null): (name: string) => (el: HTMLCanvasElement | null) => void {
   const targets = useRef(new PictureTargets<HTMLCanvasElement>((el) => el.isConnected));
-  const raws = useRef(new Map<string, RawPicture>());
+  const raws = useRef<Map<string, RawPicture>>(null!);
   const latest = useRef({ req: 0, order: [] as string[] });
   const current = useRef(layer);
   current.current = layer;
@@ -148,6 +149,9 @@ function useInitPictures(layer: CPPNLayer, scheme: InitScheme, props: InitProps,
   const payload = JSON.stringify(itemsFor(props));
   const dragPayload = drag ? JSON.stringify(itemsFor(drag, scheme)) : null;
   const own = JSON.stringify([layer.net, layer.z, canvas.width_px, canvas.height_px]);
+  const tilesKey = `${own}|${payload}`;
+  const asked = useRef({ req: 0, key: "" }); // the last request for every tile, not a drag's
+  raws.current ??= initTiles(layer.id, tilesKey) ?? new Map();
   const draw = (name: string) => targets.current.targets(name).forEach((el) => drawOwnLook(el, raws.current.get(name), current.current));
   const ask = (items: string) => {
     latest.current = { req: ++initReq, order: [] };
@@ -173,7 +177,9 @@ function useInitPictures(layer: CPPNLayer, scheme: InitScheme, props: InitProps,
       if (frame.header.req !== latest.current.req) return;
       const name = latest.current.order[frame.header.index ?? -1];
       if (name === undefined) return;
-      raws.current.set(name, rawPicture(frame));
+      const picture = rawPicture(frame);
+      raws.current.set(name, picture);
+      if (frame.header.req === asked.current.req) rememberTile(current.current.id, asked.current.key, name, picture);
       draw(name);
       if (frame.header.req === dragReq.current) {
         clearTimeout(stuck.current);
@@ -190,7 +196,14 @@ function useInitPictures(layer: CPPNLayer, scheme: InitScheme, props: InitProps,
 
   // every tile, at the scales that are set
   useEffect(() => {
-    const timer = setTimeout(() => ask(payload), SETTLE_MS);
+    const kept = initTiles(layer.id, tilesKey);
+    if (kept && kept.size === JSON.parse(payload).length) {
+      // the same pictures were drawn before (a return to the section): show them, ask nothing
+      raws.current = kept;
+      kept.forEach((_, name) => draw(name));
+      return;
+    }
+    const timer = setTimeout(() => (asked.current = { req: ask(payload), key: tilesKey }), SETTLE_MS);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layer.id, own, payload]);
