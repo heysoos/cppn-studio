@@ -3,7 +3,7 @@
 // for that layer are kept back (the last one is kept, and shown as soon as it is current).
 // A setting only tried (a font hovered in the menu) is drawn here alone: the engine never sees it,
 // and when the try ends the engine's picture is put back.
-import type { Frame, TextLayer, TextProps } from "../protocol";
+import type { Doc, Frame, Layer, TextLayer, TextProps } from "../protocol";
 import type { Compositor } from "../gl/compositor";
 import { localAffine } from "../gl/affine";
 import { wantedRegion, type View } from "../render/scheduler";
@@ -35,7 +35,13 @@ const undrawable = new Set<string>();
 export function attachPreview(next: Sink): () => void {
   sink = next;
   const off = useApp.subscribe((state, previous) => {
-    if (state.doc !== previous.doc || state.viewport !== previous.viewport || state.viewSize !== previous.viewSize) schedule();
+    // type changed with the layer's placement (a scale baked into the size, its undo and redo): the
+    // engine's picture of the old type would show under the new placement until its new one is
+    // here, so the page draws it now, before the canvas draws again
+    const changed = state.doc !== previous.doc ? typeChanged(previous.doc, state.doc) : [];
+    for (const id of changed) waiting.set(id, Math.max(waiting.get(id) ?? 0, state.lastSeq));
+    if (changed.length) drawNow();
+    else if (state.doc !== previous.doc || state.viewport !== previous.viewport || state.viewSize !== previous.viewSize) schedule();
     if (state.lastAck !== previous.lastAck || state.renderKeys !== previous.renderKeys) release();
   });
   return () => {
@@ -47,6 +53,26 @@ export function attachPreview(next: Sink): () => void {
     undrawable.clear();
     shown.clear();
   };
+}
+
+/** What of a layer the engine's picture of it does not follow by itself. */
+const PLACED: (keyof TextLayer)[] = ["transform", "name", "named", "visible", "opacity", "blend", "mask", "target", "clip", "effects", "effects_on" as keyof TextLayer];
+const typeOf = (layer: TextLayer) => JSON.stringify({ ...layer, ...Object.fromEntries(PLACED.map((k) => [k, null])) });
+
+/** The text layers in both documents whose type (words, size, box, look) differs. */
+export function typeChanged(before: Doc | null, after: Doc | null): string[] {
+  if (!before || !after) return [];
+  const old = new Map<string, Layer>(before.layers.map((l) => [l.id, l]));
+  return after.layers.filter((l) => {
+    const was = old.get(l.id);
+    return isText(l) && isText(was) && was !== l && typeOf(was) !== typeOf(l);
+  }).map((l) => l.id);
+}
+
+function drawNow(): void {
+  if (frameHandle && typeof cancelAnimationFrame !== "undefined") cancelAnimationFrame(frameHandle);
+  frameHandle = 0;
+  drawAll();
 }
 
 /** Show a text layer with other settings, here only (null: as it is). The engine is not asked. */
