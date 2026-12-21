@@ -1,6 +1,7 @@
-// Everything that shapes a CPPN layer's picture: the network diagram and seed stay on top; a rail
-// picks presets, inputs (with Fourier features and the latent), output, architecture or weights. Settings come from settings/network.ts and share
-// links with the diagram (see docs/ui-style.md).
+// Everything that shapes a CPPN layer's picture, one rail section at a time: Overview (the network
+// diagram, scales, seed and presets), inputs (with Fourier features and the latent), output,
+// architecture and weights. Settings come from settings/network.ts and share links with the
+// diagram (see docs/ui-style.md).
 import { useState } from "react";
 import { ask, useUi } from "../actions";
 import { Choice } from "../kit/Choice";
@@ -30,7 +31,7 @@ import { ActivationGlyph, defaultAct, nextAct, ShapeRows } from "./ShapeRows";
 import { Variations } from "./Variations";
 import { StartingWeights, WeightsActions } from "./StartingWeights";
 import { setRail } from "../kit/rail";
-import { rerolls, sectionFor } from "../kit/netEdit";
+import { NETWORK_SECTIONS, rerolls, sectionFor } from "../kit/netEdit";
 
 type NetProps = Extract<Command, { op: "set_net" }>["props"];
 
@@ -180,49 +181,50 @@ export function NetworkTab({ layer }: { layer: CPPNLayer }) {
     <>
     <Rail
       tab="network"
-      first="Inputs"
-      pinned={
-        <Section
-          fixed
-          title="Network"
-          actions={
-            <div className="row">
-              <IconButton title="Randomise architecture" help="Randomises the architecture only: the number and widths of the hidden layers. Locked layers stay." onClick={() => void restart({ widths: randomWidths(inputColumns(net), net.z_dim, lockedWidths()) })}>
-                <DiceIcon />
-              </IconButton>
-              <LockButton lockKey={`${id}/shape`} what="The whole shape" />
-            </div>
-          }
-        >
-          <NetDiagram layer={layer} onCycleAct={cycleAct} onWidths={(widths) => void restart({ widths })} onOutput={(output) => void restart({ output })} onPick={pick} />
-          <Pair>
-            <Setting spec={NETWORK.zoom} value={net.coord_scale} lockKey={`${id}/zoom`} onChange={(coord_scale, g) => set({ coord_scale }, g)} />
-            <Setting spec={NETWORK.z_scale} label="Latent scale" link="z" value={net.z_scale} onChange={(z_scale, g) => set({ z_scale }, g)} />
-          </Pair>
-          <div className="row seed-row" {...helpAttrs("Seed", "Picks the starting weights. Same seed, same picture.")}>
-            <NumberField label="Seed" value={net.seed} digits={0} onCommit={(seed) => void reseed(Math.round(seed))} />
-            <IconButton title="Randomise seed" help="Randomises the seed only: new starting weights, same architecture and inputs." onClick={() => void reseed(newSeed())}>
-              <DiceIcon />
-            </IconButton>
-            <LockButton lockKey={`${id}/seed`} what="Seed" />
-            <Button onClick={() => void randomize()} help="Randomises everything: seed, architecture, inputs, zoom and latent. Locked settings stay as they are.">
-              <DiceIcon /> Randomise
-            </Button>
-            <Button onClick={() => setShowVariations((v) => !v)} help="Browse alternatives side by side.">
-              {showVariations ? "Hide variations" : "Variations"}
-            </Button>
-          </div>
-          {showVariations && <Variations layer={layer} mayRestart={mayRestart} />}
-        </Section>
-      }
+      first={NETWORK_SECTIONS[0]}
       items={[
         {
-          name: "Presets",
+          name: "Overview",
           icon: <Thumb layer={layer} view="rail" />,
+          help: "The network at a glance, its scales and seed, and the presets.",
           content: (
-            <Section fixed title="Presets" help="Built-in: a shape, the rest at defaults. Saved: shape, inputs, zoom, output; weights if kept, else from the seed.">
-              <PresetGrid layer={layer} onApply={(recipe) => void applyPreset(recipe)} />
-            </Section>
+            <>
+              <Section
+                fixed
+                title="Overview"
+                actions={
+                  <div className="row">
+                    <IconButton title="Randomise architecture" help="Randomises the architecture only: the number and widths of the hidden layers. Locked layers stay." onClick={() => void restart({ widths: randomWidths(inputColumns(net), net.z_dim, lockedWidths()) })}>
+                      <DiceIcon />
+                    </IconButton>
+                    <LockButton lockKey={`${id}/shape`} what="The whole shape" />
+                  </div>
+                }
+              >
+                <NetDiagram layer={layer} onCycleAct={cycleAct} onWidths={(widths) => void restart({ widths })} onOutput={(output) => void restart({ output })} onPick={pick} />
+                <Pair>
+                  <Setting spec={NETWORK.zoom} value={net.coord_scale} lockKey={`${id}/zoom`} onChange={(coord_scale, g) => set({ coord_scale }, g)} />
+                  <Setting spec={NETWORK.z_scale} label="Latent scale" link="z" value={net.z_scale} onChange={(z_scale, g) => set({ z_scale }, g)} />
+                </Pair>
+                <div className="row seed-row" {...helpAttrs("Seed", "Picks the starting weights. Same seed, same picture.")}>
+                  <NumberField label="Seed" value={net.seed} digits={0} onCommit={(seed) => void reseed(Math.round(seed))} />
+                  <IconButton title="Randomise seed" help="Randomises the seed only: new starting weights, same architecture and inputs." onClick={() => void reseed(newSeed())}>
+                    <DiceIcon />
+                  </IconButton>
+                  <LockButton lockKey={`${id}/seed`} what="Seed" />
+                  <Button onClick={() => void randomize()} help="Randomises everything: seed, architecture, inputs, zoom and latent. Locked settings stay as they are.">
+                    <DiceIcon /> Randomise
+                  </Button>
+                  <Button onClick={() => setShowVariations((v) => !v)} help="Browse alternatives side by side.">
+                    {showVariations ? "Hide variations" : "Variations"}
+                  </Button>
+                </div>
+                {showVariations && <Variations layer={layer} mayRestart={mayRestart} />}
+              </Section>
+              <Section fixed title="Presets" help="Built-in: a shape, the rest at defaults. Saved: shape, inputs, zoom, output; weights if kept, else from the seed.">
+                <PresetGrid layer={layer} onApply={(recipe) => void applyPreset(recipe)} />
+              </Section>
+            </>
           ),
         },
         { name: "Inputs", icon: <RailInputsIcon />, content: inputsSection },
@@ -294,6 +296,8 @@ export function NetworkTab({ layer }: { layer: CPPNLayer }) {
         {
           name: "Weights",
           icon: <RailWeightsIcon />,
+          help: "Shows this section and opens the weights under the canvas.",
+          onEnter: () => useApp.getState().setWeightsOpen(true),
           content: (
             <Section fixed title="Weights" actions={<WeightsActions layer={layer} />}>
               <StartingWeights layer={layer} restart={restart} reseed={() => void reseed(newSeed())} />

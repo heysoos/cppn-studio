@@ -23,6 +23,9 @@ export function addLayer(widths: number[]): number[] {
   return [...widths, widths.length ? widths[widths.length - 1] : NETWORK.width.default];
 }
 
+/** The Network tab's rail, top to bottom: the diagram, seed and presets first, then one section each. */
+export const NETWORK_SECTIONS = ["Overview", "Inputs", "Output", "Architecture", "Weights"] as const;
+
 /** The Network tab section that edits the diagram part with this link. */
 export function sectionFor(link: string): string {
   if (link === "z") return "Inputs";

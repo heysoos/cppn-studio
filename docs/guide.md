@@ -57,10 +57,9 @@ bar, the tools, dialogs) the same text shows as a tooltip.
 
 ## Network
 
-The tab keeps the network diagram on top and shows one section at a time, picked from the rail at its left: **Presets**, **Inputs**, **Output**, **Arch.** (architecture) and **Weights**. Up and Down move along the rail; the tab remembers the last one. Clicking a pill in the diagram (an input, the latent) opens its section.
+The tab shows one section at a time, picked from the rail at its left: **Overview**, **Inputs**, **Output**, **Arch.** (architecture) and **Weights**. Up and Down move along the rail; the tab remembers the last one.
 
-- Under the diagram: the **seed**, **Randomise** (new values for everything that is not locked) and **Variations**.
-- **Presets** are thumbnails of the selected layer in each preset's network. Save your own.
+- **Overview**: the network diagram, the input and latent scales, the **seed**, **Randomise** (new values for everything that is not locked) and **Variations**, then the **Presets**: thumbnails of the selected layer in each preset's network. Save your own. Clicking a pill in the diagram (an input, the latent, a layer) opens its section.
 - **Inputs**: up to eight formulas over `x y r a`, with thumbnails, and the **input scale** (how far the coordinates reach). **+ Image** beside **+ Input** feeds a picture in too: an imported image or another layer as it looks, live. Read it as **Grey** (one input), **RGB** (three) or **RGBA** (four). Image inputs are coral, formulas teal, here and in the diagram. **Fourier features** and the **Latent** sit under the inputs. **Editor** opens the inputs in a larger window, with the helper functions (click one to insert it at the cursor), **Randomise picks from**, Fourier features and the latent beside them; Esc closes it.
 - **Architecture**: one width per layer and an activation for each, drawn as its curve: tanh, sin, cos, abs,
   sigmoid, gauss (a bell: soft blobs), Gabor (a ripple under a bell) and FINER (a wave that speeds up
@@ -77,10 +76,13 @@ The tab keeps the network diagram on top and shows one section at a time, picked
 
 ## Weights
 
-- **Weights** (Network tab, tanh networks) picks how the starting weights are drawn: **Classic**
-  (the original look; old seeds stay the same), **Normal**, **Orthogonal**, **Student-t**,
-  **Sparse**, **Xavier** and **Kaiming**, each tile a picture of this layer drawn that way. The pad
-  sets the weight and bias spread (σw, σb); the preview follows it as you drag.
+- **Weights** (Network tab): choosing it on the rail opens the weights drawer under the canvas
+  (**Hide weights** or its × closes it). At the top, **New seed** and **Show weights**, then a
+  histogram of every weight. For tanh networks, the pad sets the weight and bias spread (σw, σb)
+  beside a preview that follows it as you drag, and the tiles below pick how the starting weights
+  are drawn: **Classic** (the original look; old seeds stay the same), **Normal**, **Orthogonal**,
+  **Student-t**, **Sparse**, **Xavier** and **Kaiming**, each a picture of this layer drawn that
+  way, shaped like the canvas.
 - The chip in the section's header says where the weights stand (Seed, Preset, Trained, Edited,
   Training); the icons beside it put them back to the seed, the preset or where training stopped.
 - **Show weights** opens a drawer under the canvas with the whole network: **Weights** (red above

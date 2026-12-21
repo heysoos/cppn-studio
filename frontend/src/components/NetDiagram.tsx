@@ -1,8 +1,9 @@
 // The network at a glance, and a place to change it: inputs, hidden layers (height = units),
 // activations, output. Each part has the same data-link as its setting below, so hovering one
 // lights up the other. Click a pill to edit that input, drag a layer to change its units, click
-// a glyph or the output to step through the choices; right-click puts a part back.
-import { useState } from "react";
+// a glyph or the output to step through the choices; right-click puts a part back. It is as wide
+// as the section it sits in (scaled down when that is narrow), so the output and the count always show.
+import { useLayoutEffect, useRef, useState } from "react";
 import type { CPPNLayer, NetworkSpec } from "../protocol";
 import { paramShort, paramTotal } from "../weights/draws";
 import { useApp } from "../state/store";
@@ -14,7 +15,8 @@ import { NETWORK } from "../settings/network";
 import { InputThumb } from "./InputsEditor";
 import { imagePills } from "../layers/imageInputs";
 
-const W = 376;
+const W = 376; // the width before it is measured
+const W_MIN = 340; // narrower than this the layers crowd: it is drawn this wide and scaled down to fit
 const H = 196;
 
 const OUT_CHANNELS = {
@@ -52,23 +54,43 @@ export type DiagramEdits = {
   onPick: (link: string) => void;
 };
 
-export function NetDiagram({ layer, onCycleAct, onWidths, onOutput, onPick }: { layer: CPPNLayer } & DiagramEdits) {
+/** The width of the element `ref` is on, kept up to date. */
+function useWidth(fallback: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(fallback);
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const measure = () => el.clientWidth > 0 && setWidth(el.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
+
+export function NetDiagram({ layer, width, onCycleAct, onWidths, onOutput, onPick }: { layer: CPPNLayer; width?: number } & DiagramEdits) {
   const canvas = useApp((s) => s.doc!.canvas);
+  const [box, measured] = useWidth(W);
+  const fit = Math.floor(width ?? measured);
+  const w = Math.max(W_MIN, fit); // the width it is laid out at
+  const shown = Math.min(w, fit); // and drawn at
   const net = layer.net;
   const [drag, setDrag] = useState<{ index: number; y: number; start: number; units: number } | null>(null);
   const widths = drag ? net.widths.map((w, i) => (i === drag.index ? drag.units : w)) : net.widths;
-  const g = netGeometry({ inputs: net.inputs, images: imagePills(net.image_inputs), zDim: net.z_dim, widths, width: W, height: H });
+  const g = netGeometry({ inputs: net.inputs, images: imagePills(net.image_inputs), zDim: net.z_dim, widths, width: w, height: H });
   const setUnits = (i: number, units: number) => units !== net.widths[i] && onWidths(net.widths.map((w, j) => (j === i ? units : w)));
   const first = g.layers[0];
   const last = g.layers[g.layers.length - 1];
-  const ox = W - OUT_X_FROM_RIGHT;
+  const ox = w - OUT_X_FROM_RIGHT;
   const colourChans = net.output === "mono" ? null : OUT_CHANNELS[net.output];
   const chans = colourChans && net.alpha ? [...colourChans, ALPHA_CHANNEL] : colourChans;
   const out = chans ? { top: g.mid - (chans.length * 22 - 4) / 2, h: chans.length * 22 - 4 } : { top: g.mid - 34, h: 68 };
   const zMax = Math.max(1, ...layer.z.map(Math.abs));
 
   return (
-    <svg className="net-diagram" width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
+    <div ref={box} className="net-diagram-box">
+    <svg className="net-diagram" width={shown} height={Math.round((H * shown) / w)} viewBox={`0 0 ${w} ${H}`}>
       <defs>
         <pattern id="net-chk" width="6" height="6" patternUnits="userSpaceOnUse">
           <rect width="6" height="6" style={{ fill: "var(--c-check-a)" }} />
@@ -221,9 +243,10 @@ export function NetDiagram({ layer, onCycleAct, onWidths, onOutput, onPick }: { 
           <text x={PILL_W + 58} y={H - 5} textAnchor="middle">−</text>
         </g>
       </g>
-      <text className="net-count" x={W - 2} y={H - 2} textAnchor="end">
+      <text className="net-count" x={w - 2} y={H - 2} textAnchor="end">
         {paramShort(paramTotal(net))}
       </text>
     </svg>
+    </div>
   );
 }

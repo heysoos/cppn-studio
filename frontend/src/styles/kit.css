@@ -740,6 +740,10 @@ svg [data-lit] {
 }
 
 /* ------------------------------------------------------------ network diagram */
+.net-diagram-box {
+  min-width: 0;
+}
+
 .net-diagram {
   display: block;
   overflow: visible;
