@@ -96,8 +96,6 @@ presets and recovery copies stay where they were.
 - **Brush**: the first stroke on a live layer shows from its first dab, and strokes settle about
   five times faster (the engine stamps only where each dab lands, and saves the pixels in the
   background).
-- Ctrl+Z during a run stops it and takes back a stroke or setting made while it ran, then the run
-  (it used to undo the run and leave the stroke).
 - After a marquee selection, the canvas, the Layers list and the Effects tab keep updating: undo
   and redo of brush strokes show again, and thumbnails no longer stay blank until a restart.
 - **Speed**: the canvas renders only the layers that show (not those under an opaque layer), the
@@ -123,6 +121,8 @@ presets and recovery copies stay where they were.
 - Goal charts fit the goal: a **Colour** goal shows each channel it trains (RGB, or RGBA with
   opacity), **Structure** a histogram of edge strength, target against layer.
 - Undoing a training run no longer leaves its step count and loss chart in the Train tab.
+- Ctrl+Z during a run stops it and takes back a stroke or setting made while it ran, then the run
+  (it used to undo the run and leave the stroke).
 - **Structure trains dark targets as well as light ones.** Black text barely trained: the
   transparent ground around it counted as black, so it had no edges, and brightness near black
   hardly pulled. Where a target is see-through, Structure now measures edges against what the

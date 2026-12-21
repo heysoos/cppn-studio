@@ -112,7 +112,7 @@ def take(shot: Shot) -> Path:
         folder = Path(tmp)
         env = {**os.environ, "CUDA_VISIBLE_DEVICES": "-1", "CPPN_STUDIO_HOME": str(folder / "home")}
         project = ROOT / "examples" / shot.project
-        app = subprocess.Popen([sys.executable, "-m", "cppn_studio.cli", "app", "--no-window", "--port", str(PORT), str(project)], env=env)
+        app = subprocess.Popen([sys.executable, "-m", "cppn_studio.cli", "app", "--no-window", "--port", str(PORT), "--idle-exit", "120", "--max-minutes", "10", str(project)], env=env)
         try:
             for _ in range(300):
                 try:
