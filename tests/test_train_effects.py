@@ -123,10 +123,11 @@ def test_goal_chart_shows_the_layer_with_its_effects(tmp_path):
     s, layer = _session(tmp_path, [("threshold", {"level": 0.5, "softness": 0.0})])
     asset = s.import_asset(buf.getvalue(), "grey.png")["id"]
     s.apply({"op": "set_train", "id": layer, "props": {"objectives": [{"id": "g", "kind": "image", "asset": asset, "metric": "mse"}]}})
-    bars = s.objective_chart(layer, "g")["layer"]
+    red = lambda: s.objective_chart(layer, "g")["series"][0]["layer"]  # a colour goal charts each colour
+    bars = red()
     assert sum(bars[1:-1]) < 0.05  # near all or nothing (training's stand-in for the step is a little soft)
     s.apply({"op": "set_train", "id": layer, "props": {"through_effects": False}})
-    assert sum(s.objective_chart(layer, "g")["layer"][1:-1]) > 0.2
+    assert sum(red()[1:-1]) > 0.2
 
 
 NOTICE = "Effects that read neighbours train on the full grid."

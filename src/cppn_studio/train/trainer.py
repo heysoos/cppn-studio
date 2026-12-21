@@ -41,6 +41,13 @@ GB = float(1 << 30)
 GRAD_DECAY = 0.93  # the watched gradient's average: each step moves it 7% of the way
 GRAD_WINDOW = 300  # steps of gradient shares and clipping kept while watched
 TRACE_POINTS = 2000  # most points of the change and gradient traces kept while watched; past it, every other goes
+# The Learning section's gradient histogram: the sizes |g| of every gradient value on a log scale,
+# GRAD_PER_DECADE bars a decade from 10^GRAD_LO up (the ends take what lies beyond), averaged over
+# the steps: each step moves it 1 - GRAD_HIST_DECAY of the way (about the last 20 steps).
+GRAD_LO = -10
+GRAD_PER_DECADE = 4
+GRAD_BINS = 14 * GRAD_PER_DECADE  # 1e-10 .. 1e4
+GRAD_HIST_DECAY = 0.95
 
 
 def _on_cpu(value):
@@ -235,6 +242,12 @@ class Trainer:
         self._trace_every = 1
         self._trace_ref: tuple | None = None  # (key, the original's tensors in chain order, on the device)
         self._trace_push: torch.Tensor | None = None  # this step's push part, until the step is taken
+        # The gradient histogram (grad_histogram), averaged over the steps, on the device: (3,
+        # GRAD_BINS) before clipping, after it, and in [2, 0] the share of steps clipped. Its last
+        # report is kept off the device, so a run that stopped still answers.
+        self._ghist: torch.Tensor | None = None
+        self._ghist_clip = False  # whether the last step clipped or equalised: after differs from before
+        self._ghist_sent: tuple | None = None  # (step, report)
         if resume is not None:
             self.step = self.start_step = int(resume["step"])
             self.history = [list(row) for row in resume["history"]]
@@ -319,6 +332,38 @@ class Trainer:
         if len(self._trace) > TRACE_POINTS:
             self._trace, self._trace_steps = self._trace[::2], self._trace_steps[::2]
             self._trace_every *= 2
+
+    @torch.no_grad()
+    def _grad_step(self, before: torch.Tensor, grads: list[torch.Tensor], equalised: bool, clipped: torch.Tensor | None) -> None:
+        """Fold this step's gradient histogram, before and after clipping (and equalising), into the
+        average. `grads` are the step's gradients, clipped by now (`clipped` is None with clipping
+        off). No syncing with the card."""
+        changes = equalised or clipped is not None
+        same = (not equalised and clipped is not None and before.device.type == "cpu"
+                and not bool(clipped))  # on the CPU asking is free: an unclipped step left them as they were
+        after = grad_histogram(grads) if changes and not same else before
+        clip = torch.zeros_like(before)
+        if clipped is not None:
+            clip[0] = clipped.float()
+        now = torch.stack([before, after, clip])
+        if self._ghist is None:
+            self._ghist = now
+        else:
+            self._ghist.lerp_(now, 1.0 - GRAD_HIST_DECAY)
+        self._ghist_clip = changes
+
+    def grad_report(self) -> dict | None:
+        """The averaged gradient histogram (see GRAD_LO), or None before the first step:
+        {"lo", "perDecade", "before", "after": shares per bar, "clipped": the share of recent steps
+        clipped, "clip": whether clipping or equalising was on (else after is before), "step"}."""
+        if self._ghist is None:
+            return None
+        if self._ghist_sent is None or self._ghist_sent[0] != self.step:
+            h = self._ghist.float().cpu()
+            before, after = (h[i] / h[i].sum().clamp_min(1e-12) for i in (0, 1))
+            report = {"lo": GRAD_LO, "perDecade": GRAD_PER_DECADE, "before": _floats(before), "after": _floats(after), "clipped": round(float(h[2, 0]), 4), "clip": self._ghist_clip, "step": self.step}
+            self._ghist_sent = (self.step, report)
+        return self._ghist_sent[1]
 
     def grads(self, net) -> dict | None:
         """What the watched gradients say (see _watch_step), or None when nothing is recorded:
@@ -598,7 +643,8 @@ class Trainer:
     def chart(self, doc: Document, layer: CPPNLayer, o: Objective, width: int, height: int) -> dict:
         """What a goal's chart in the Train tab draws, the layer as it is now beside what the goal
         aims at, at this size. "histogram" (a picture goal: shares of its pixels by brightness, one
-        colour or opacity), "profile" (a vignette: the mean from the middle out to the corners),
+        colour, opacity or, for Structure, edge strength), "channels" (a picture goal on several of
+        those: {"series": [{"of", "target", "layer"}]}, each colour and opacity), "profile" (a vignette: the mean from the middle out to the corners),
         "spectrum" (log power by detail size, coarse to fine), "style" (palettes, and how far the
         texture is at each size from 0 the same to 1 far) or "layers" (a weight anchor: how far
         each layer's weights have moved, 0 not at all). Uses this trainer's own slice and targets,
@@ -640,14 +686,20 @@ class Trainer:
                 mine = made[..., 3] if of == "opacity" else made[..., colours].mean(-1) if colours else L.luma(made[..., :3])
                 return {"type": "profile", "of": of, "target": radial_profile(target[..., 4]), "layer": radial_profile(mine), "edge": 1 / math.sqrt(2)}
             inside = target[..., 3] > COVERED
-            if not colours:
-                where = inside if o.outside == "free" else torch.ones_like(inside)
-                return {"type": "histogram", "of": "opacity", "target": histogram(target[..., 4], where), "layer": histogram(made[..., 3], where)}
-            if len(colours) == 1:
-                i = colours[0]
-                return {"type": "histogram", "of": ("red", "green", "blue")[i], "target": histogram(target[..., i], inside), "layer": histogram(made[..., i], inside)}
             bright = (lambda t: L.luma(t[..., :3])) if len(colours) == 3 else (lambda t: t[..., colours].mean(-1))
-            return {"type": "histogram", "of": "brightness", "target": histogram(bright(target), inside), "layer": histogram(bright(made), inside)}
+            series = []
+            if colours and o.metric == "ssim":  # Structure: how strong the edges are, not the tones
+                series.append({"of": "edges", "target": histogram(edge_strength(bright(target)), inside), "layer": histogram(edge_strength(bright(made)), inside)})
+            elif o.metric == "luma" and len(colours) > 1:  # Brightness: the colours' brightness is what is compared
+                series.append({"of": "brightness", "target": histogram(bright(target), inside), "layer": histogram(bright(made), inside)})
+            else:  # each colour compared on its own: each its own histogram
+                series += [{"of": ("red", "green", "blue")[i], "target": histogram(target[..., i], inside), "layer": histogram(made[..., i], inside)} for i in colours]
+            if "a" in chosen and o.metric != "ssim":  # Structure: the edges alone
+                where = inside if o.outside == "free" else torch.ones_like(inside)
+                series.append({"of": "opacity", "target": histogram(target[..., 4], where), "layer": histogram(made[..., 3], where)})
+            if len(series) == 1:
+                return {"type": "histogram", **series[0]}
+            return {"type": "channels", "series": series}
 
     def samples(self, doc: Document, layer: CPPNLayer, n: int) -> dict:
         """Where one training step of `layer` looks, chosen as run() chooses: "grid" (the even grid
@@ -1055,16 +1107,22 @@ class Trainer:
                         break
                 if self._watch:
                     self._watch_step(net)
+                with_grad = [p.grad for p in net.parameters() if p.grad is not None]
+                before = grad_histogram(with_grad) if with_grad else None
+                clipped = None
                 if spec.grad_norm:  # every tensor's gradient to unit size
                     for p in net.parameters():
                         if p.grad is not None:
                             p.grad /= p.grad.norm() + 1e-8
                 if spec.clip_norm > 0:  # the whole gradient no longer than clip_norm
                     norm = torch.nn.utils.clip_grad_norm_([p for p in net.parameters() if p.grad is not None], spec.clip_norm)
+                    clipped = norm > spec.clip_norm
                     if self._watch:
-                        self._clips.append(norm > spec.clip_norm)
+                        self._clips.append(clipped)
                 elif self._watch:
                     self._clips.append(torch.zeros((), dtype=torch.bool, device=ctx.device))
+                if before is not None:
+                    self._grad_step(before, with_grad, bool(spec.grad_norm), clipped)
                 self._set_lr(spec)
                 rated = self._rates(net, spec)
                 kept = [t.detach().clone() for t in rated[0]] if rated is not None else None
@@ -1155,6 +1213,7 @@ class Trainer:
             "losses": self.last,
             "message": self.message,
             "fitsResolution": self.fits,
+            "grads": self.grad_report(),
         }
 
 
@@ -1167,6 +1226,16 @@ def _floats(t: torch.Tensor) -> list[float]:
     return [round(v, 4) if math.isfinite(v) else 0.0 for v in t.detach().float().cpu().tolist()]
 
 
+@torch.no_grad()
+def grad_histogram(grads: list[torch.Tensor]) -> torch.Tensor:
+    """(GRAD_BINS,) shares of the gradients' non-zero values by size, on the device (no syncing):
+    bar k holds 10^(GRAD_LO + k / GRAD_PER_DECADE) up to the next. All zeros when every value is 0."""
+    g = torch.cat([t.detach().reshape(-1) for t in grads]).abs().float()
+    at = ((torch.log10(g.clamp_min(1e-38)) - GRAD_LO) * GRAD_PER_DECADE).floor().clamp(0, GRAD_BINS - 1).long()
+    counts = torch.zeros(GRAD_BINS, device=g.device).index_add_(0, at, (g > 0).float())
+    return counts / counts.sum().clamp_min(1.0)
+
+
 def histogram(values: torch.Tensor, where: torch.Tensor | None = None) -> list[float]:
     """Shares of `values` (0 to 1) in each of CHART_BINS bars from 0 to 1, counting only `where`."""
     v = values.flatten() if where is None else values[where]
@@ -1174,6 +1243,15 @@ def histogram(values: torch.Tensor, where: torch.Tensor | None = None) -> list[f
         return [0.0] * CHART_BINS
     counts = torch.bincount((v.clamp(0, 1) * CHART_BINS).long().clamp(max=CHART_BINS - 1), minlength=CHART_BINS).float()
     return _floats(counts / counts.sum())
+
+
+def edge_strength(values: torch.Tensor) -> torch.Tensor:
+    """(H, W) brightness -> (H, W) how sharply it changes at each pixel, 0 flat to 1 a full black to
+    white step from one pixel to the next or sharper, on a square-root scale so faint edges show."""
+    v = torch.nn.functional.pad(values[None, None].float(), (1, 1, 1, 1), mode="replicate")[0, 0]
+    dx = (v[1:-1, 2:] - v[1:-1, :-2]) / 2
+    dy = (v[2:, 1:-1] - v[:-2, 1:-1]) / 2
+    return (2 * torch.sqrt(dx * dx + dy * dy)).clamp(0, 1).sqrt()
 
 
 def radial_profile(values: torch.Tensor) -> list[float]:

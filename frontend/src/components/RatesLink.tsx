@@ -39,7 +39,7 @@ export function RatesLink({ layer }: { layer: CPPNLayer }) {
   return (
     <div className="row rates-row">
       <Button onClick={open} help="Opens ∇ Gradients under the canvas, where each column, neuron and weight can train at its own rate.">
-        <RateIcon /> Learning rates
+        <RateIcon /> Change learning rates
       </Button>
       {rates.length > 0 && (
         <Button onClick={() => sendCmd({ op: "reset_rates", id: layer.id })} help="Every column, neuron and weight back to the layer's rate, none frozen. Undo brings them back.">

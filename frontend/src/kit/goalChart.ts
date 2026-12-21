@@ -1,8 +1,13 @@
 // What a goal's chart says and where its lines go. The engine sends the numbers
 // (GET /api/layers/{id}/chart/{goal}); the chart is drawn in GoalChart.tsx.
 
+/** What a histogram counts: a colour, brightness, opacity, or (a Structure goal) edge strength. */
+export type HistogramOf = "brightness" | "red" | "green" | "blue" | "opacity" | "edges";
+export type HistogramSeries = { of: HistogramOf; target: number[]; layer: number[] };
+
 export type GoalChartData =
-  | { type: "histogram"; of: "brightness" | "red" | "green" | "blue" | "opacity"; target: number[]; layer: number[] }
+  | ({ type: "histogram" } & HistogramSeries)
+  | { type: "channels"; series: HistogramSeries[] }
   | { type: "profile"; of: "opacity" | "brightness"; target: number[]; layer: number[]; edge: number }
   | { type: "spectrum"; target: number[]; layer: number[]; band: [number, number] }
   | { type: "style"; target: string[]; layer: string[]; gaps: number[] | null }
@@ -18,12 +23,22 @@ export type ChartWords = {
   note?: string;
 };
 
-const HISTOGRAM_ENDS: Record<string, [string, string]> = { brightness: ["black", "white"], opacity: ["clear", "solid"] };
+const HISTOGRAM_ENDS: Record<string, [string, string]> = { brightness: ["black", "white"], opacity: ["clear", "solid"], edges: ["flat", "sharp"] };
+const HISTOGRAM_NAMES: Record<HistogramOf, string> = { brightness: "Brightness", red: "Red", green: "Green", blue: "Blue", opacity: "Opacity", edges: "Edge" };
+
+/** "RGBA" for colours (and opacity) together, else the names joined: "Brightness and opacity". */
+function seriesName(series: HistogramSeries[]): string {
+  const of = series.map((s) => s.of);
+  if (of.every((c) => c === "red" || c === "green" || c === "blue" || c === "opacity")) return of.map((c) => (c === "opacity" ? "A" : c[0].toUpperCase())).join("");
+  return of.map((c, i) => (i ? HISTOGRAM_NAMES[c].toLowerCase() : HISTOGRAM_NAMES[c])).join(" and ");
+}
 
 export function chartWords(c: GoalChartData): ChartWords {
   switch (c.type) {
     case "histogram":
-      return { caption: `${c.of[0].toUpperCase()}${c.of.slice(1)} histogram`, ends: HISTOGRAM_ENDS[c.of] ?? ["none", "full"], target: "target" };
+      return { caption: `${HISTOGRAM_NAMES[c.of]} histogram`, ends: HISTOGRAM_ENDS[c.of] ?? ["none", "full"], target: "target" };
+    case "channels":
+      return { caption: `${seriesName(c.series)} histogram`, ends: ["0", "1"], target: "target" };
     case "profile":
       return { caption: `${c.of === "opacity" ? "Opacity" : "Brightness"} from the middle`, ends: ["middle", "corner"], target: "asked" };
     case "spectrum":

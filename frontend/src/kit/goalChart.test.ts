@@ -9,6 +9,17 @@ describe("goal chart words", () => {
     expect(chartWords({ type: "histogram", of: "opacity", target: [], layer: [] }).ends).toEqual(["clear", "solid"]);
   });
 
+  it("names edge strength and its ends for a Structure goal", () => {
+    expect(chartWords({ type: "histogram", of: "edges", target: [], layer: [] })).toMatchObject({ caption: "Edge histogram", ends: ["flat", "sharp"] });
+  });
+
+  it("names each colour's histogram together", () => {
+    const words = chartWords({ type: "channels", series: [{ of: "red", target: [], layer: [] }, { of: "green", target: [], layer: [] }, { of: "blue", target: [], layer: [] }, { of: "opacity", target: [], layer: [] }] });
+    expect(words).toMatchObject({ caption: "RGBA histogram", ends: ["0", "1"], target: "target" });
+    expect(chartWords({ type: "channels", series: [{ of: "red", target: [], layer: [] }, { of: "blue", target: [], layer: [] }] }).caption).toBe("RB histogram");
+    expect(chartWords({ type: "channels", series: [{ of: "brightness", target: [], layer: [] }, { of: "opacity", target: [], layer: [] }] }).caption).toBe("Brightness and opacity histogram");
+  });
+
   it("calls a vignette's aim what is asked, from the middle to the corners", () => {
     const words = chartWords({ type: "profile", of: "opacity", target: [], layer: [], edge: 0.7 });
     expect(words).toMatchObject({ caption: "Opacity from the middle", ends: ["middle", "corner"], target: "asked" });

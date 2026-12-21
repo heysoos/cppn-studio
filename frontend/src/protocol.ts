@@ -318,6 +318,7 @@ export type TrainEventKind = "train" | "goal" | "network" | "layer" | "target" |
 /** A project opened or saved lately; `thumb` is the URL of the picture saved in it. */
 export type RecentProject = { path: string; name: string; folder: string; thumb: string };
 export type TrainEvent = { step: number; kind: TrainEventKind; key: string; label: string; from?: unknown; to?: unknown; text: string };
+import type { GradHistogram } from "./kit/gradChart";
 export type TrainStatus = {
   layer: string | null;
   status: "idle" | "running" | "paused" | "stopped";
@@ -328,6 +329,8 @@ export type TrainStatus = {
   message: string | null;
   /** When it stopped for want of video memory: a training resolution that fits. */
   fitsResolution?: number | null;
+  /** The run's gradient histogram, averaged over recent steps; null before its first step. */
+  grads?: GradHistogram | null;
 };
 
 export type CPPNLayer = LayerBase & { kind: "cppn"; net: NetworkSpec; z: number[]; train: TrainSpec | null; trained_steps: number };

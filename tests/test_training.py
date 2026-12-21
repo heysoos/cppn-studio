@@ -516,6 +516,19 @@ def test_undo_and_redo_take_the_training_state_with_the_weights(session):
     session.train_stop()
 
 
+def test_an_undone_run_is_no_longer_reported_as_the_last_run(session):
+    """The Train tab shows the last run's steps and chart while its trainer stands: once undo or
+    redo puts back another training state, that run is not where the layer is any more."""
+    layer = session.doc.layers[0].id
+    _run_in(session, layer, 20)
+    session.train_stop()
+    assert session.trainer is not None  # the stopped run still answers for its chart
+    session.undo()
+    assert session.trainer is None and session.train_history(layer)["step"] == 0
+    session.redo()
+    assert session.trainer is None and session.train_history(layer)["step"] == 20
+
+
 def test_a_saved_project_keeps_the_training_state_and_the_chart(session, tmp_path):
     layer = session.doc.layers[0].id
     _run_in(session, layer, 120)

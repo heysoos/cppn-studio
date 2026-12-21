@@ -1298,6 +1298,43 @@ path.net-wire-band {
   opacity: 0.75;
 }
 
+/* a colour goal: each channel's histogram in its own colour, overlaid */
+.goal-chart-chan path {
+  fill: var(--chan);
+  fill-opacity: 0.2;
+  stroke: var(--chan);
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+}
+
+.goal-chart-chan-red {
+  --chan: var(--c-chan-r);
+}
+
+.goal-chart-chan-green {
+  --chan: var(--c-chan-g);
+}
+
+.goal-chart-chan-blue {
+  --chan: var(--c-chan-b);
+}
+
+.goal-chart-chan-opacity,
+.goal-chart-chan-brightness,
+.goal-chart-chan-edges {
+  --chan: var(--c-ink-dim);
+}
+
+.goal-chart-chan-opacity path {
+  stroke-dasharray: 3 2;
+  fill-opacity: 0.08;
+}
+
+.goal-chart-key-gap {
+  display: inline-block;
+  width: 10px;
+}
+
 .goal-chart-bar {
   fill: var(--c-accent);
 }
@@ -1428,4 +1465,13 @@ path.net-wire-band {
   color: var(--c-ink-dim);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------ gradient histogram (Learning) */
+.grad-chart .kit-label {
+  white-space: nowrap; /* one line in every state, so nothing below moves when a run starts */
+}
+
+.grad-chart-clipped {
+  margin-left: 8px;
 }

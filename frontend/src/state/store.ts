@@ -3,6 +3,7 @@
 import { fanOut, pickLayers, type PickMode } from "../multi";
 import type { TargetView } from "../targetView";
 import { create } from "zustand";
+import type { GradHistogram } from "../kit/gradChart";
 import type { Command, Doc, EffectSpec, HistoryRow, Layer, Preset, ProjectInfo, RecentProject, ServerMessage, StateMessage, TrainEvent, TrainStatus, Transform, UndoInfo } from "../protocol";
 import { applyLocal } from "./applyCmd";
 import { brushOnPick } from "../layers/kinds";
@@ -50,6 +51,9 @@ export type AppState = {
   training: TrainStatus | null;
   trainHistory: HistoryRow[];
   trainEvents: TrainEvent[]; // settings changed during the current run
+  /** Each layer's last gradient histogram from a run, kept after it stops; by layer id. */
+  gradHists: Record<string, GradHistogram>;
+  forgetGradHist: (layerId: string) => void;
   trainCaps: { style: boolean; text: boolean };
   effectCatalogue: Record<string, EffectSpec>;
   /** File > Open recent, newest first. */
@@ -181,6 +185,8 @@ function applyState(state: AppState, msg: StateMessage): Partial<AppState> {
     madeLate: null,
     needsFit: state.needsFit || replaced,
     selectedEffect: effectAfter(state.selectedEffect, msg),
+    // another project: its layers' ids may be the last one's, but not their runs
+    ...(state.doc && state.project.path !== msg.project.path ? { gradHists: {} } : {}),
   };
 }
 
@@ -217,6 +223,8 @@ export const useApp = create<AppState>()((set, get) => ({
   training: null,
   trainHistory: [],
   trainEvents: [],
+  gradHists: {},
+  forgetGradHist: (layerId) => set((state) => ({ gradHists: Object.fromEntries(Object.entries(state.gradHists).filter(([id]) => id !== layerId)) })),
   trainCaps: { style: false, text: false },
   effectCatalogue: {},
   recent: [],
@@ -282,6 +290,7 @@ export const useApp = create<AppState>()((set, get) => ({
           training: status.status === "idle" || !status.layer ? null : ({ ...state.training, ...status } as TrainStatus),
           trainHistory: reset ? history : state.trainHistory.concat(history),
           trainEvents: events ?? state.trainEvents,
+          gradHists: status.grads && status.layer ? { ...state.gradHists, [status.layer]: status.grads } : state.gradHists,
         }));
         break;
       }

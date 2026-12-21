@@ -43,13 +43,50 @@ def _goal(session, **o):
     return session.objective_chart(layer, "g")
 
 
-def test_a_picture_goal_charts_the_brightness_of_target_and_layer(session):
+def test_a_colour_goal_charts_each_colour_and_opacity(session):
     chart = _goal(session, kind="image", asset=session.halves, fit="stretch")
+    assert chart["type"] == "channels"
+    assert [s["of"] for s in chart["series"]] == ["red", "green", "blue", "opacity"]
+    for s in chart["series"]:
+        target, made = s["target"], s["layer"]
+        assert len(target) == len(made) == 32
+        assert math.isclose(sum(target), 1, abs_tol=1e-3) and math.isclose(sum(made), 1, abs_tol=1e-3)
+    red = chart["series"][0]["target"]
+    assert red[0] > 0.45 and red[-1] > 0.45  # half black, half white
+
+
+def test_a_colour_goal_without_transparency_charts_red_green_and_blue(session):
+    layer = session.doc.layers[0].id
+    session.apply({"op": "set_net", "id": layer, "props": {"alpha": False}})
+    chart = _goal(session, kind="image", asset=session.halves, fit="stretch")
+    assert [s["of"] for s in chart["series"]] == ["red", "green", "blue"]
+    chart = _goal(session, kind="image", asset=session.halves, fit="stretch", channels="rg")
+    assert [s["of"] for s in chart["series"]] == ["red", "green"]
+
+
+def test_a_brightness_goal_charts_brightness(session):
+    layer = session.doc.layers[0].id
+    session.apply({"op": "set_net", "id": layer, "props": {"alpha": False}})
+    chart = _goal(session, kind="image", asset=session.halves, fit="stretch", metric="luma")
     assert chart["type"] == "histogram" and chart["of"] == "brightness"
-    target, made = chart["target"], chart["layer"]
-    assert len(target) == len(made) == 32
-    assert math.isclose(sum(target), 1, abs_tol=1e-3) and math.isclose(sum(made), 1, abs_tol=1e-3)
-    assert target[0] > 0.45 and target[-1] > 0.45  # half black, half white
+    assert chart["target"][0] > 0.45 and chart["target"][-1] > 0.45
+    session.apply({"op": "set_net", "id": layer, "props": {"alpha": True}})
+    chart = _goal(session, kind="image", asset=session.halves, fit="stretch", metric="luma")
+    assert [s["of"] for s in chart["series"]] == ["brightness", "opacity"]
+
+
+def test_a_structure_goal_charts_edge_strength(session):
+    layer = session.doc.layers[0].id
+    session.apply({"op": "set_net", "id": layer, "props": {"alpha": False}})
+    chart = _goal(session, kind="image", asset=session.halves, fit="stretch", metric="ssim")
+    assert chart["type"] == "histogram" and chart["of"] == "edges"
+    target = chart["target"]
+    assert len(target) == len(chart["layer"]) == 32 and math.isclose(sum(target), 1, abs_tol=1e-3)
+    assert target[0] > 0.9  # flat but for the one edge down the middle
+    assert sum(target[16:]) > 0.005  # and that edge is sharp
+    session.apply({"op": "set_net", "id": layer, "props": {"alpha": True}})
+    chart = _goal(session, kind="image", asset=session.halves, fit="stretch", metric="ssim")
+    assert chart["type"] == "histogram" and chart["of"] == "edges"  # the edges alone, transparency or not
 
 
 def test_a_picture_goal_on_one_colour_charts_that_colour(session):
@@ -69,7 +106,7 @@ def test_a_vignette_charts_what_is_asked_from_the_middle_out(session):
 
 def test_a_vignette_on_a_layer_without_transparency_charts_brightness(session):
     layer = session.doc.layers[0].id
-    session.apply({"op": "set_net", "id": layer, "props": {"output": "rgb"}})
+    session.apply({"op": "set_net", "id": layer, "props": {"alpha": False}})
     assert _goal(session, kind="image", source="vignette", channels="rgb")["of"] == "brightness"
 
 
@@ -128,7 +165,7 @@ def test_the_chart_is_served(session):
         client = TestClient(app, base_url="http://127.0.0.1", headers={"host": "127.0.0.1"})
         layer = session.doc.layers[0].id
         got = client.get(f"/api/layers/{layer}/chart/g")
-        assert got.status_code == 200 and got.json()["type"] == "histogram"
+        assert got.status_code == 200 and got.json()["type"] == "channels"
         assert client.get(f"/api/layers/{layer}/chart/nope").status_code == 404
     finally:
         app.state.worker.stop()
