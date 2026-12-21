@@ -7,6 +7,7 @@ import { invert, layerLookup, localAffine, maskLookup, pictureReplaced, toMat3 }
 import { EffectFailed, EffectRunner, effectKey, planPasses } from "../effects/runner";
 import { shortSide } from "../effects/space";
 import { drawsBlank, type PendingStrokes } from "../render/strokes";
+import { lookOf, planFrame, same, type Signature } from "./reuse";
 import { BLEND_INDEX, GRID_VERTEX, LAYER_FRAGMENT, PRESENT_FRAGMENT, SOURCE_FRAGMENT, VERTEX } from "./shaders";
 
 /** The part of the document being drawn: its centre and half its width and height. */
@@ -95,6 +96,12 @@ export class Compositor {
   pending: PendingStrokes | null = null;
   private pendingTex: { over: WebGLTexture; cut: WebGLTexture } | null = null;
   private readback: Target | null = null;
+  /** The live frame last drawn: the view and settings it was drawn under, and its groups. */
+  private last: { frame: Signature; groups: Signature[] } | null = null;
+  /** The composite of that frame's first groups, which the next frame starts from (see reuse.ts). */
+  private kept: { target: Target; groups: Signature[] } | null = null;
+  /** What is on the screen, to leave it there while nothing changes. */
+  private onScreen: Signature | undefined;
   private size = { width: 0, height: 0 };
   private readonly layers = new Map<string, Raster>();
   private readonly masks = new Map<string, Raster>();
@@ -158,7 +165,11 @@ export class Compositor {
     } else if (old) {
       this.gl.deleteTexture(old.tex);
     }
-    const tex = this.texture(header.width, header.height, internal, format, this.gl.UNSIGNED_BYTE, pixels);
+    const gl = this.gl;
+    const opaque = header.channels === 3;
+    // (a texture made without pixels is clear, and one without alpha reads as opaque)
+    const tex = this.texture(header.width, header.height, opaque ? gl.RGB8 : internal, opaque ? gl.RGB : format, gl.UNSIGNED_BYTE, header.box ? null : pixels);
+    if (header.box && header.box[2] > 0) gl.texSubImage2D(gl.TEXTURE_2D, 0, ...header.box, format, gl.UNSIGNED_BYTE, pixels);
     this.serial += 1;
     map.set(header.layer, { tex, key: header.key, region: header.region, toLocal: header.toLocal, final: header.final, asset: header.asset, invert: header.invert, width: header.width, height: header.height, serial: this.serial });
   }
@@ -262,13 +273,15 @@ export class Compositor {
   }
 
   private ensureTargets(width: number, height: number): void {
-    if (this.size.width === width && this.size.height === height && this.targets.length === 2) return;
+    if (this.size.width === width && this.size.height === height && this.targets.length === 3) return;
+    this.last = this.kept = null;
     this.targets.forEach((t) => this.dropTarget(t));
     this.clipTargets.forEach((t) => this.dropTarget(t));
     this.clipTargets = [this.makeTarget(width, height, this.floatTargets), this.makeTarget(width, height, this.floatTargets)];
     this.dropTarget(this.readback);
     this.readback = null;
-    this.targets = [this.makeTarget(width, height, this.floatTargets), this.makeTarget(width, height, this.floatTargets)];
+    // two to draw back and forth between, and one that holds what is kept from frame to frame
+    this.targets = [0, 1, 2].map(() => this.makeTarget(width, height, this.floatTargets));
     this.size = { width, height };
   }
 
@@ -425,6 +438,19 @@ export class Compositor {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
+  /** Everything the live canvas draws a layer from, for telling whether it would look the same again. */
+  private drawnFrom(layer: Layer, doc: Doc): Signature {
+    const { stroke, pending } = this.strokesOn(layer, true);
+    const strokes = stroke || pending ? [stroke, pending, this.strokeVersion] : [null, null, 0];
+    const blank = !this.layers.has(layer.id) && !!this.rasterFor(layer, doc, true);
+    return [lookOf(layer), this.layers.get(layer.id), this.masks.get(layer.id), this.wholeLayers.get(layer.id), this.wholeMasks.get(layer.id), blank, this.overlay === layer.id, ...strokes];
+  }
+
+  /** The canvas was cleared (setting its size does that): the next draw is made in full. */
+  cleared(): void {
+    this.onScreen = undefined;
+  }
+
   /** Composite the visible layers for `view`; returns the target holding the straight-alpha result. */
   private composite(doc: Doc, view: Window, width: number, height: number, live = false): Target {
     const gl = this.gl;
@@ -450,10 +476,7 @@ export class Compositor {
     }
     this.ensureTargets(width, height);
     gl.viewport(0, 0, width, height);
-    let [src, dst] = this.targets;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, src.fbo);
     gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
 
     this.window = view;
     this.short = shortSide(doc.canvas);
@@ -461,15 +484,40 @@ export class Compositor {
     // nothing under the top layer that hides all below it (and is on hand) is drawn: it would not show
     let from = 0;
     if (!this.maskOnly) for (let i = doc.layers.length - 1; i > 0 && !from; i--) if (hidesBelow(doc.layers[i]) && this.layers.has(doc.layers[i].id)) from = i;
-    for (const { base, clipped } of layerGroups(doc.layers.slice(from))) {
+    const groups = layerGroups(doc.layers.slice(from));
+    // a live frame starts from what the last one left standing; any other is drawn whole
+    let start = 0;
+    let keep = 0;
+    let signatures: Signature[] = [];
+    if (live) {
+      const frame: Signature = [view.cx, view.cy, view.halfX, view.halfY, this.short, this.effectCatalogue, this.effects.failed.size, this.maskOnly];
+      signatures = groups.map(({ base, clipped }) => [base, ...clipped].flatMap((layer) => this.drawnFrom(layer, doc)));
+      const before = this.last && same(this.last.frame, frame) ? this.last.groups : [];
+      if (!before.length) this.kept = null;
+      ({ from: start, keep } = planFrame(signatures, before, this.kept?.groups ?? []));
+      this.last = { frame, groups: signatures };
+    } else this.last = this.kept = null;
+    const spare = (used: Target) => this.targets.find((t) => t !== used && t !== this.kept?.target)!;
+    let src: Target;
+    if (start) src = this.kept!.target;
+    else {
+      this.kept = null;
+      src = this.targets[0];
+      gl.bindFramebuffer(gl.FRAMEBUFFER, src.fbo);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    for (let g = start; g < groups.length; g++) {
+      if (keep && g === keep) this.kept = { target: src, groups: signatures.slice(0, keep) };
+      const { base, clipped } = groups[g];
       const baseRaster = this.rasterFor(base, doc, live);
       const draw = (layer: Layer, clip: WebGLTexture | null) => {
         const raster = this.rasterFor(layer, doc, live);
         const only = this.maskOnly === layer.id;
         if (this.maskOnly ? !only || !raster : !layer.visible || layer.opacity <= 0 || !raster) return;
+        const dst = spare(src);
         gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
         this.drawLayer(layer, raster!, src.tex, clip, only, live);
-        [src, dst] = [dst, src];
+        src = dst;
       };
       if (!this.maskOnly && (!base.visible || base.opacity <= 0)) continue; // a hidden base hides what is clipped to it
       draw(base, null);
@@ -517,7 +565,13 @@ export class Compositor {
     const height = this.canvas.height;
     if (width === 0 || height === 0) return;
     const window: Window = { cx: view.cx, cy: view.cy, halfX: view.width / 2 / view.zoom, halfY: view.height / 2 / view.zoom };
+    const before = this.last;
     const composite = this.composite(doc, window, width, height, true);
+    const under = [chrome, view.dpr, width, height, doc.canvas.width_px, doc.canvas.height_px, doc.canvas.background];
+    const { frame, groups } = this.last!;
+    const unchanged = !!before && same(before.frame, frame) && before.groups.length === groups.length && groups.every((g, i) => same(g, before.groups[i]));
+    if (unchanged && same(this.onScreen, under)) return; // the canvas goes on showing it
+    this.onScreen = under;
     this.gl.bindFramebuffer(this.gl.FRAMEBUFFER, null);
     this.gl.viewport(0, 0, width, height);
     this.present(doc, window, composite, view.dpr, chrome);

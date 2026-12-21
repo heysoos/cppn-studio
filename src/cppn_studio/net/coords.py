@@ -70,10 +70,9 @@ def region_grid(region: Region, device) -> torch.Tensor:
     dy = (region.y1 - region.y0) / region.height
     xs = region.x0 + (torch.arange(region.width, dtype=torch.float64) + 0.5) * dx
     ys = region.y0 + (torch.arange(region.height, dtype=torch.float64) + 0.5) * dy
-    grid = torch.stack(
-        [xs.unsqueeze(0).expand(region.height, -1), ys.unsqueeze(1).expand(-1, region.width)], dim=-1
-    )
-    return grid.to(device=device, dtype=torch.float32)
+    # only the two axes are worked out in double and sent to the device: the grid is filled in there
+    xs, ys = (axis.to(torch.float32).to(device) for axis in (xs, ys))
+    return torch.stack([xs.unsqueeze(0).expand(region.height, -1), ys.unsqueeze(1).expand(-1, region.width)], dim=-1)
 
 
 def to_layer_space(xy: torch.Tensor, t: Transform) -> torch.Tensor:

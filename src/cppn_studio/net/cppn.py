@@ -21,6 +21,7 @@ from __future__ import annotations
 import math
 
 import torch
+import torch.nn.functional as F
 from torch import nn
 
 from ..document.model import CPPNLayer, NetworkSpec
@@ -197,15 +198,20 @@ class CPPNNet(nn.Module):
                 h = lin(h) * torch.sin(f(v))
             return self._finish(self.readout(h))
 
-        if self.fourier:
-            u = self.inp(self.features(inputs))
-        else:
-            u = self.inp(inputs)
-        u = _ACTS[layer_activation(self.spec, 0)](u + self.zin(zs))
-        for i, lin in enumerate(self.hidden):
-            u = _ACTS[layer_activation(self.spec, i + 1)](lin(u))
-        return self._finish(self.readout(u))
-
+        # `u` through (weight, bias) is the layer being worked out, before its activation. A layer
+        # without one (the input sum, by default) is folded into the next: two matrices multiplied
+        # once, in place of a wide layer for every pixel. The same function, gradients included.
+        u = self.features(inputs) if self.fourier else inputs
+        weight, bias = self.inp.weight, self.zin(zs)
+        for i, lin in enumerate([*self.hidden, self.readout]):
+            name = layer_activation(self.spec, i)
+            if name == "none" and _folds(u.shape[1], *lin.weight.shape):
+                bias = F.linear(bias, lin.weight, lin.bias)
+                weight = lin.weight @ weight
+            else:
+                u = _ACTS[name](F.linear(u, weight, bias))
+                weight, bias = lin.weight, lin.bias
+        return self._finish(F.linear(u, weight, bias))
 
     def features(self, inputs: torch.Tensor) -> torch.Tensor:
         """The Fourier features of `inputs` (N, n_inputs): (N, 2 * fourier_dim), cosines first."""
@@ -220,6 +226,11 @@ class CPPNNet(nn.Module):
             ],
             dim=-1,
         )
+
+
+def _folds(n_in: int, n_out: int, width: int) -> bool:
+    """Whether n_in -> n_out in one matrix costs a pixel less than through a linear layer of `width`."""
+    return n_in * n_out < width * (n_in + n_out)
 
 
 ANNEAL_START = 0.1  # the share of the waves, coarsest first, fed in fully from the first step

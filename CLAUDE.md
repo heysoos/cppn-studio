@@ -49,6 +49,7 @@ cd frontend; npm run check:theme                   no colour literals outside th
 cd frontend; npm run build                         type-check and build the UI into app/static
 .venv\Scripts\python.exe -m cppn_studio.cli app --no-window --port 8766 --idle-exit 300 --max-minutes 120
                                                    engine + UI in a browser (stops itself)
+.venv\Scripts\python.exe scripts\bench_app.py [section] [--versus OLD\src]   speed, or two versions compared
 .venv\Scripts\python.exe scripts\leftovers.py [--port N] [--kill]   dev servers, headless browsers left running
 ```
 
@@ -78,5 +79,7 @@ cd frontend; npm run build                         type-check and build the UI i
   headless browsers are Playwright's, closed in a `with`/`finally`. Whoever starts one stops it, and
   `scripts/leftovers.py` (with `--port` for your own engine) prints "none left" before the work is
   reported done; agent reports include that output. Never stop the native app or `cppn-studio mcp`.
+- Speed (`dev/performance.md`): redo only what changed, read from the GPU once per step, no per-item
+  GPU calls, let edits interrupt long work; bench anything on a hot path with `--versus`.
 - Write a failing test before a fix or feature. Keep the UI plain: visual controls over text
   menus, right-click resets a control, rarely used settings folded away.

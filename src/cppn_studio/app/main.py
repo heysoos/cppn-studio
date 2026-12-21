@@ -43,7 +43,8 @@ def start_server(app, port: int) -> tuple[uvicorn.Server, threading.Thread]:
     """Serve `app` on 127.0.0.1 only, in a background thread; returns once it accepts connections."""
     import uvicorn
 
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    # pictures go to a window on this computer: compressing them takes far longer than sending them
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", ws_per_message_deflate=False))
     thread = threading.Thread(target=server.run, name="cppn-studio-server", daemon=True)
     thread.start()
     deadline = time.time() + 30

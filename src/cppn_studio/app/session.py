@@ -383,11 +383,14 @@ class Session(TextOps):
     def _seed(seed: int | None) -> int:
         return secrets.randbelow(1_000_000) if seed is None else int(seed)
 
+    def keys(self) -> dict:
+        """What says which pictures are out of date: every layer's render key and mask key."""
+        return {"renderKeys": {l.id: self.state_key(l) for l in self.doc.layers}, "maskKeys": {l.id: self.mask_key(l) for l in self.doc.layers}}
+
     def state(self) -> dict:
         state = {
             "doc": json.loads(doc_to_json(self.doc)),
-            "renderKeys": {l.id: self.state_key(l) for l in self.doc.layers},
-            "maskKeys": {l.id: self.mask_key(l) for l in self.doc.layers},
+            **self.keys(),
             # layers whose original (weights from before training) is kept, with a number that changes when it does
             "anchors": {l.id: self.ctx.nets.anchor_version(l) for l in self.doc.layers if isinstance(l, CPPNLayer) and self.ctx.nets.anchor(l) is not None},
             # layers whose training can be carried on, with the step it left off at
@@ -970,13 +973,14 @@ class Session(TextOps):
             self._close_segment()
             self.trainer.status = "stopped"
 
-    def train_run(self, budget_s: float, until_step: int | None = None, between=None) -> dict | None:
+    def train_run(self, budget_s: float, until_step: int | None = None, between=None, waiting=None) -> dict | None:
         """One slice of training, ending early at `until_step`. None when nothing is running.
-        `between` is called between the chunks of a heavy step (see Trainer.run)."""
+        `between` is called between the chunks of a heavy step, and `waiting` after each step (see
+        Trainer.run)."""
         trainer = self.trainer
         if trainer is None or trainer.status != "running":
             return None
-        result = trainer.run(self.doc, budget_s, until_step, between)
+        result = trainer.run(self.doc, budget_s, until_step, between, waiting)
         if trainer.notices:  # what the run has to tell: a mark under the loss chart, not a reason for stopping
             log = self.train_events.setdefault(trainer.layer_id, [])
             for text in trainer.notices:

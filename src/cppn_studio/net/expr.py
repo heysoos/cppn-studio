@@ -213,6 +213,21 @@ def check(src: str) -> str | None:
     return None
 
 
+@lru_cache(maxsize=512)
+def _names(src: str) -> frozenset[str]:
+    """The variables an expression reads."""
+
+    def walk(ast: tuple):
+        if ast[0] == "var":
+            yield ast[1]
+        for part in ast[1:]:
+            for a in part if ast[0] == "call" and isinstance(part, tuple) else (part,):
+                if isinstance(a, tuple):
+                    yield from walk(a)
+
+    return frozenset(walk(parse(src)))
+
+
 def _eval(ast: tuple, v: dict[str, torch.Tensor]) -> torch.Tensor:
     kind = ast[0]
     if kind == "num":
@@ -228,9 +243,15 @@ def _eval(ast: tuple, v: dict[str, torch.Tensor]) -> torch.Tensor:
 
 def evaluate(src: str, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
     """The expression over points (x, y): always finite, clamped to +-CHANNEL_LIMIT."""
-    zero = torch.zeros_like(x)
-    variables = {"x": x, "y": y, "r": torch.hypot(x, y), "a": torch.atan2(y, x), "t": zero, "px": zero, "py": zero}
-    out = _eval(parse(src), variables)
+    ast = parse(src)
+    named, variables = _names(src), {"x": x, "y": y}
+    if "r" in named:
+        variables["r"] = torch.hypot(x, y)
+    if "a" in named:
+        variables["a"] = torch.atan2(y, x)
+    if named & {"t", "px", "py"}:
+        variables["t"] = variables["px"] = variables["py"] = torch.zeros_like(x)
+    out = _eval(ast, variables)
     return torch.nan_to_num(out, nan=0.0, posinf=0.0, neginf=0.0).clamp(-CHANNEL_LIMIT, CHANNEL_LIMIT)
 
 

@@ -467,6 +467,10 @@ export type FrameHeader = {
   asset?: string;
   /** Mask rasters: the mask's invert switch when it was rendered (the raster itself is not inverted). */
   invert?: boolean;
+  /** Layer pictures: 3 when the picture is opaque and its pixels are RGB; RGBA without it. */
+  channels?: 3;
+  /** Layer pictures: the pixels are of this part only, [x, y, width, height]; the rest is clear. */
+  box?: [number, number, number, number];
 };
 
 export type Frame = { header: FrameHeader; pixels: Uint8Array };

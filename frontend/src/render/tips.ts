@@ -192,10 +192,11 @@ export class Stamper {
     for (let py = y0; py < y1; py++) {
       const dy = py + 0.5 - cy;
       for (let px = x0; px < x1; px++) {
-        const c = dabCoverage(px + 0.5 - cx, dy, radius, tip, i, seed);
-        if (c <= 0) continue;
         const k = py * width + px;
         const s = cover[k];
+        if (s >= 1) continue; // covered in full already: no dab adds to it
+        const c = dabCoverage(px + 0.5 - cx, dy, radius, tip, i, seed);
+        if (c <= 0) continue;
         if (flow >= 1) {
           if (c > s) cover[k] = c;
         } else if (c > s) cover[k] = s + flow * (c - s);

@@ -48,6 +48,7 @@ GRAD_LO = -10
 GRAD_PER_DECADE = 4
 GRAD_BINS = 14 * GRAD_PER_DECADE  # 1e-10 .. 1e4
 GRAD_HIST_DECAY = 0.95
+GRAD_HIST_EVERY = 4  # the histogram is taken every this many steps: working it out costs as much as a small network's step
 
 
 def _on_cpu(value):
@@ -59,6 +60,15 @@ def _on_cpu(value):
     if isinstance(value, (list, tuple)):
         return type(value)(_on_cpu(v) for v in value)
     return copy.deepcopy(value)
+
+
+def _as_run_here(state: dict, opt) -> dict:
+    """An optimiser's saved state, to be carried on the way `opt` runs on this device (a saved
+    state also says how it was run, perhaps on another)."""
+    how = {k: opt.param_groups[0][k] for k in ("fused", "foreach") if k in opt.param_groups[0]}
+    for group in state["param_groups"]:
+        group.update(how)
+    return state
 
 
 def trained_effects(layer: CPPNLayer) -> list:
@@ -349,7 +359,7 @@ class Trainer:
         if self._ghist is None:
             self._ghist = now
         else:
-            self._ghist.lerp_(now, 1.0 - GRAD_HIST_DECAY)
+            self._ghist.lerp_(now, 1.0 - GRAD_HIST_DECAY**GRAD_HIST_EVERY)
         self._ghist_clip = changes
 
     def grad_report(self) -> dict | None:
@@ -451,7 +461,9 @@ class Trainer:
                 slow = {id(p) for p in slow_parameters(net)}
                 groups = [{"params": [p for p in params if id(p) not in slow]}, {"params": [p for p in params if id(p) in slow], "slow": True}]
                 params = [g for g in groups if g["params"]]
-            self._opt = torch.optim.Adam(params, lr=spec.lr) if spec.optimizer == "adam" else torch.optim.SGD(params, lr=spec.lr)
+            # fused: the whole update in one go on the graphics card, with nothing read back
+            fused = {"fused": True} if self.ctx.device.type == "cuda" else {}
+            self._opt = torch.optim.Adam(params, lr=spec.lr, **fused) if spec.optimizer == "adam" else torch.optim.SGD(params, lr=spec.lr)
             self._opt_key, self._split = key, split
             if old is not None:
                 for group in self._opt.param_groups:
@@ -462,7 +474,7 @@ class Trainer:
                 resume, self._resume = self._resume, None
                 if resume is not None and resume["opt"] is not None and (resume["optimizer"], resume["trainable"]) == (spec.optimizer, spec.trainable):
                     try:  # the optimiser's memory of the last run: without it the first steps are full-size
-                        self._opt.load_state_dict(_on_cpu(resume["opt"]))
+                        self._opt.load_state_dict(_as_run_here(_on_cpu(resume["opt"]), self._opt))
                     except (ValueError, KeyError, RuntimeError):
                         pass  # it no longer fits this network: start the optimiser afresh
         self._set_lr(spec)
@@ -945,7 +957,7 @@ class Trainer:
             inputs = build_inputs(layer.net, lxy, self.ctx, self._slice["aspect"], block["px"])
         return to_rgba(net(inputs, z), layer.net)
 
-    def run(self, doc: Document, budget_s: float, until_step: int | None = None, between=None) -> dict:
+    def run(self, doc: Document, budget_s: float, until_step: int | None = None, between=None, waiting=None) -> dict:
         """Train for about `budget_s` seconds, or until the run has taken `until_step` steps.
         Returns {"steps": n, "preview": whether to repaint}.
 
@@ -953,7 +965,8 @@ class Trainer:
         is fastest. One that does not fit is worked through chunk by chunk (see chunk_points),
         which costs a second pass but keeps it out of memory that is not there.
         `between()` is called between those chunks: it may let other work run, and returns True
-        to have the step given up, which leaves the network as it was (the slice then ends)."""
+        to have the step given up, which leaves the network as it was (the slice then ends).
+        `waiting()` says whether other work is waiting: the slice then ends after the step it is on."""
         result = {"steps": 0, "preview": False}
         if self.status != "running" or (until_step is not None and self.step >= until_step):
             return result
@@ -1041,6 +1054,7 @@ class Trainer:
             if floor > spare:  # not even in chunks: say so now, rather than crawl in borrowed memory
                 self._out_of_memory(doc, layer, floor, spare)
                 return result
+            params = list(net.parameters())
             whole_picture = picture_bytes(on_grid) * (region.width * region.height if draws_a_picture else 0)
 
             while True:
@@ -1101,11 +1115,13 @@ class Trainer:
                     for o in patched:
                         values[o.id] = 0.5 * (values[o.id] + close[o.id]) if o.id in values else close[o.id]
                 total = sum(o.weight * values[o.id] for o in objectives)
-                if not math.isfinite(total.item()):
-                    self._stop("The loss stopped being a number. Try a lower learning rate.")
-                    break
                 opt.zero_grad(set_to_none=True)
                 total.backward()
+                # the one place a step waits for the graphics card: every number it reports, read together
+                read = torch.stack([total.detach(), *(v.detach() for v in values.values())]).tolist()
+                if not math.isfinite(read[0]):
+                    self._stop("The loss stopped being a number. Try a lower learning rate.")
+                    break
                 if split:
                     gave_way = False
                     for name, b in blocks.items():
@@ -1122,15 +1138,14 @@ class Trainer:
                         break
                 if self._watch:
                     self._watch_step(net)
-                with_grad = [p.grad for p in net.parameters() if p.grad is not None]
-                before = grad_histogram(with_grad) if with_grad else None
+                with_grad = [p.grad for p in params if p.grad is not None]
+                before = grad_histogram(with_grad) if with_grad and (self._ghist is None or self.step % GRAD_HIST_EVERY == 0) else None
                 clipped = None
                 if spec.grad_norm:  # every tensor's gradient to unit size
-                    for p in net.parameters():
-                        if p.grad is not None:
-                            p.grad /= p.grad.norm() + 1e-8
+                    for g in with_grad:
+                        g /= g.norm() + 1e-8
                 if spec.clip_norm > 0:  # the whole gradient no longer than clip_norm
-                    norm = torch.nn.utils.clip_grad_norm_([p for p in net.parameters() if p.grad is not None], spec.clip_norm)
+                    norm = torch.nn.utils.clip_grad_norm_([p for p in params if p.grad is not None], spec.clip_norm)
                     clipped = norm > spec.clip_norm
                     if self._watch:
                         self._clips.append(clipped)
@@ -1153,14 +1168,14 @@ class Trainer:
                     self._trace_step(net, ctx.nets.anchor(layer), ctx.nets.anchor_version(layer))
                 self._anneal(net, spec)
                 result["steps"] += 1
-                self.last = {"total": total.item(), "objectives": {k: v.item() for k, v in values.items()}}
+                self.last = {"total": read[0], "objectives": dict(zip(values, read[1:]))}
                 self._record()
                 if self.step % spec.preview_every == 0:
                     result["preview"] = True
                 if spec.max_steps and self.step - self.start_step >= spec.max_steps:
                     self._stop("Reached the step limit.")
                     break
-                if time.perf_counter() - started >= budget_s or (until_step is not None and self.step >= until_step):
+                if time.perf_counter() - started >= budget_s or (until_step is not None and self.step >= until_step) or (waiting is not None and waiting()):
                     break
         except torch.OutOfMemoryError:
             if ctx.device.type == "cuda":

@@ -20,6 +20,7 @@ from __future__ import annotations
 import math
 from dataclasses import asdict, dataclass
 
+import numpy as np
 import torch
 
 SHAPES = ("round", "chalk", "spatter")
@@ -267,6 +268,10 @@ def stamp_coverage(height: int, width: int, points, radius: float, tip: Tip, flo
         ix, iy = math.floor(cx) - pad, math.floor(cy) - pad  # the pixel at the square's corner
         if ix + side > x0 and iy + side > y0 and ix < x1 and iy < y1:
             keep.append((i, cx, cy, size, ix, iy))
+    # on the CPU the squares are laid down by numpy, over the same memory: a small dab is a few
+    # hundred pixels, and there torch's cost per call is many times the work itself
+    on_cpu = cover.device.type == "cpu"
+    board, least, most = (cover.numpy(), np.minimum, np.maximum) if on_cpu else (cover, torch.minimum, torch.maximum)
     grid = torch.arange(side, dtype=torch.float32, device=device)
     chunk = max(1, _CHUNK // (side * side))
     for at in range(0, len(keep), chunk):
@@ -285,15 +290,17 @@ def stamp_coverage(height: int, width: int, points, radius: float, tip: Tip, flo
             values = torch.stack([dab_coverage(dx[j].expand(side, side), dy[j].expand(side, side), radius, tip, k[0], seed) for j, k in enumerate(part)])
         else:
             values = dab_coverage(dx, dy, radius, tip, 0, seed)
+        if on_cpu:
+            values = values.numpy()
         for j, k in enumerate(part):
             bx, by = k[4] - x0 + side, k[5] - y0 + side  # the square's corner in the buffer
-            square = cover[by : by + side, bx : bx + side]
+            square = board[by : by + side, bx : bx + side]
             if nearest:
-                torch.minimum(square, values[j], out=square)
+                least(square, values[j], out=square)
             elif stack:
-                torch.maximum(square, values[j], out=square)
+                most(square, values[j], out=square)
             else:
-                square += flow * (values[j] - square).clamp(min=0)
+                square += flow * (values[j] - square).clip(0)
     out = cover[side : side + y1 - y0, side : side + x1 - x0]
     if nearest:
         out = _falloff(out.sqrt(), radius, tip.hardness)

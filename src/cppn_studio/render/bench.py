@@ -44,6 +44,33 @@ def px_per_sec(spec: NetworkSpec, mads_per_sec: float) -> float:
     return mads_per_sec / cost_units(spec)
 
 
+class Speeds:
+    """How fast this machine draws each kind of network, learnt from the renders as they happen.
+    A kind not drawn yet is judged by the last one that was, or by the calibration before that."""
+
+    LEAST_PX = 65536  # a smaller picture's time is mostly not the network's
+    KEEP = 0.5  # how much of what was known a new render leaves: the card slows and speeds up with heat
+
+    def __init__(self, mads_per_sec: float):
+        self.mads_per_sec = mads_per_sec
+        self._known: dict[tuple, float] = {}
+
+    @staticmethod
+    def _kind(spec: NetworkSpec) -> tuple:
+        return (tuple(spec.widths), spec.activation, tuple(spec.activations), spec.fourier, spec.fourier_dim, spec.output, spec.gradient_space, n_inputs(spec))
+
+    def px_per_sec(self, spec: NetworkSpec) -> float:
+        return self._known.get(self._kind(spec)) or px_per_sec(spec, self.mads_per_sec)
+
+    def drew(self, spec: NetworkSpec, pixels: int, seconds: float) -> None:
+        if pixels < self.LEAST_PX or seconds <= 0:
+            return
+        rate, kind = pixels / seconds, self._kind(spec)
+        before = self._known.get(kind)
+        self._known[kind] = rate if before is None else self.KEEP * before + (1 - self.KEEP) * rate
+        self.mads_per_sec = self._known[kind] * cost_units(spec)
+
+
 def measure_px_per_sec(spec: NetworkSpec, device, n_px: int = 262144, repeats: int = 3) -> float:
     """Time the network alone on random inputs: one warm-up run, then the median of `repeats`."""
     device = torch.device(device)
