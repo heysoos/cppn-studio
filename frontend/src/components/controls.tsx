@@ -5,7 +5,7 @@ import { clickKeys, dragKeys, helpAttrs } from "../kit/help";
 import { useFold } from "../kit/fold";
 import { useMovable } from "../kit/move";
 import { LockIcon } from "./icons";
-import { scrubPos } from "./scrub";
+import { MeterDrag } from "../kit/meterDrag";
 
 const SEND_EVERY_MS = 50;
 
@@ -37,25 +37,24 @@ type SliderProps = {
   strip?: string;
   /** A small picture before the name. */
   icon?: ReactNode;
-  /** Pixels of sideways drag for the whole range (default ROW_PX): longer for a gentler meter. */
-  travel?: number;
 };
-
-const SLOP = 4;
 
 /**
  * A one-line "meter": name on the left, value on the right, and a faint fill behind the row
- * showing where the value sits in its range. Drag anywhere on the row to change it (Shift for
- * fine), click the number to type, right-click to reset, Alt-click to lock. One drag is one
+ * showing where the value sits in its range. Drag anywhere on the row to change it: the knob
+ * follows the pointer from the first pixel (Shift for fine); a press on the track jumps there
+ * (kit/meterDrag). Click the number to type, right-click to reset, Alt-click to lock. One drag is one
  * undo step, sent at most every 50 ms.
  */
-export function Slider({ label, value, min, max, step, displayScale = 1, digits = 2, suffix = "", log = false, onChange, resetTo, lockKey, commitOnRelease, help, restarts, link, strip, icon, travel }: SliderProps) {
+export function Slider({ label, value, min, max, step, displayScale = 1, digits = 2, suffix = "", log = false, onChange, resetTo, lockKey, commitOnRelease, help, restarts, link, strip, icon }: SliderProps) {
   const gesture = useRef("");
   const pending = useRef<number | null>(null);
   const timer = useRef(0);
   const lastSent = useRef(0);
-  const drag = useRef<{ id: number; x0: number; p0: number; active: boolean } | null>(null);
+  const drag = useRef<{ id: number; m: MeterDrag } | null>(null);
   const moved = useRef(false);
+  // the press was on the number: pointer capture makes the click's target the row, so remember it
+  const pressedValue = useRef(false);
   const [local, setLocal] = useState<number | null>(null);
   const [typing, setTyping] = useState<string | null>(null);
   const locked = useApp((s) => (lockKey ? !!s.locks[lockKey] : false));
@@ -112,22 +111,32 @@ export function Slider({ label, value, min, max, step, displayScale = 1, digits 
       {...helpAttrs(label, help, dragKeys({ reset: resetTo !== undefined, lock: !!lockKey, restarts }))}
       data-link={link}
       onPointerDown={(e) => {
+        pressedValue.current = false;
         if (e.button !== 0 || e.altKey || (e.target as HTMLElement).tagName === "INPUT") return;
-        drag.current = { id: e.pointerId, x0: e.clientX, p0: toPos(value), active: false };
+        const r = e.currentTarget.getBoundingClientRect();
+        const onValue = !!(e.target as HTMLElement).closest(".meter-value");
+        const m = new MeterDrag({ left: r.left, width: r.width, top: r.top, bottom: r.bottom }, toPos(value), { x: e.clientX, y: e.clientY, onValue });
+        drag.current = { id: e.pointerId, m };
         moved.current = false;
+        pressedValue.current = onValue;
         e.currentTarget.setPointerCapture(e.pointerId);
+        if (m.start !== null) {
+          moved.current = true;
+          gesture.current = newGestureId();
+          queue(clampV(snap(fromPos(m.start))));
+        }
       }}
       onPointerMove={(e) => {
         const d = drag.current;
         if (!d || d.id !== e.pointerId) return;
-        const dx = e.clientX - d.x0;
-        if (!d.active) {
-          if (Math.abs(dx) < SLOP) return;
-          d.active = true;
+        const first = !moved.current;
+        const p = d.m.move(e.clientX, e.shiftKey);
+        if (p === null) return;
+        if (first) {
           moved.current = true;
           gesture.current = newGestureId();
         }
-        queue(clampV(snap(fromPos(scrubPos(d.p0, dx, e.shiftKey, travel)))));
+        queue(clampV(snap(fromPos(p))));
       }}
       onPointerUp={(e) => {
         if (drag.current?.id !== e.pointerId) return;
@@ -146,7 +155,7 @@ export function Slider({ label, value, min, max, step, displayScale = 1, digits 
           return;
         }
         if (e.altKey && lockKey) return useApp.getState().toggleLock(lockKey);
-        if (e.ctrlKey || e.metaKey || (e.target as HTMLElement).closest(".meter-value")) setTyping(format(value));
+        if (e.ctrlKey || e.metaKey || pressedValue.current || (e.target as HTMLElement).closest(".meter-value")) setTyping(format(value));
       }}
       onContextMenu={(e) => {
         e.preventDefault();
