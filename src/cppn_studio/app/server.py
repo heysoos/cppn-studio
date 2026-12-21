@@ -14,6 +14,7 @@ import secrets
 import struct
 import threading
 import time
+import traceback
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
@@ -179,8 +180,33 @@ class Engine:
                 return layer
         return None
 
-    def _run(self, conn: Connection, fn, ack=None, command: bool = True) -> None:
-        """Queue `fn` on the worker; afterwards send the state, preceded by an error if it failed."""
+    def _log_error(self, what: str, e: BaseException) -> None:
+        """Write a failure to `<home>/logs/errors.log`, with its traceback, for whoever fixes it."""
+        try:
+            folder = Path(self.session.home) / "logs"
+            folder.mkdir(parents=True, exist_ok=True)
+            path = folder / "errors.log"
+            if path.exists() and path.stat().st_size > 2_000_000:  # keep one older log, no more
+                path.replace(folder / "errors.old.log")
+            trace = "".join(traceback.format_exception(type(e), e, e.__traceback__))
+            with path.open("a", encoding="utf-8") as f:
+                f.write(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')} {what}\n{trace}\n")
+        except OSError:
+            pass  # a log that cannot be written must not stop the engine
+
+    def _quiet_error(self, conn: Connection, what: str, e: BaseException, ack=None) -> None:
+        """A failure the owner did not ask to hear about (an edit, a picture): logged, and the UI
+        is told only so it stops waiting."""
+        self._log_error(what, e)
+        error = {"type": "error", "message": str(e), "quiet": True}
+        if ack is not None:
+            error["ack"] = ack
+        conn.send(error)
+
+    def _run(self, conn: Connection, fn, ack=None, command: bool = True, shown: bool = False, what: str = "") -> None:
+        """Queue `fn` on the worker; afterwards send the state, preceded by an error if it failed.
+        An error is shown only when `shown` (opening, saving: the owner asked for a file);
+        otherwise it is logged and sent quiet."""
 
         def job():
             extra = {}
@@ -189,11 +215,15 @@ class Engine:
                 if isinstance(result, dict):
                     extra = result
             except Exception as e:  # always answer, so the UI is never left waiting on an acknowledgement
-                message = str(e) if isinstance(e, USER_ERRORS) else f"unexpected error: {e!r}"
-                error = {"type": "error", "message": message}
-                if ack is not None:
-                    error["ack"] = ack
-                conn.send(error)
+                if shown:
+                    message = str(e) if isinstance(e, USER_ERRORS) else f"unexpected error: {e!r}"
+                    self._log_error(what, e)
+                    error = {"type": "error", "message": message}
+                    if ack is not None:
+                        error["ack"] = ack
+                    conn.send(error)
+                else:
+                    self._quiet_error(conn, what, e, ack)
             self._train_changed()  # an edit, an undo or opening a project may have ended the run
             conn.send(self._state(conn, **extra))
 
@@ -221,7 +251,7 @@ class Engine:
                     self._train_status()
                 return {"created": created} if created else None
 
-            self._run(conn, run_cmd, ack=msg.get("seq"))
+            self._run(conn, run_cmd, ack=msg.get("seq"), what=f"cmd {json.dumps(msg.get('cmd'))[:500]}")
         elif kind == "copy":
 
             def copy_them():
@@ -231,7 +261,7 @@ class Engine:
                     return {"copied": s.copy_pixels(layers[0] if layers else "", msg["selection"], on, bool(msg.get("merged")))}
                 return {"copied": s.copy_layers(layers)}
 
-            self._run(conn, copy_them)
+            self._run(conn, copy_them, what="copy")
         elif kind == "place_example":
 
             def place():
@@ -240,19 +270,19 @@ class Engine:
                 effect = next((e for e in reversed(layer.effects) if e.kind == msg["kind"]), None) if layer else None
                 return {"created": effect.id, "select": layer_id} if effect else None
 
-            self._run(conn, place)
+            self._run(conn, place, what="place_example")
         elif kind == "undo":
-            self._run(conn, s.undo)
+            self._run(conn, s.undo, what="undo")
         elif kind == "redo":
-            self._run(conn, s.redo)
+            self._run(conn, s.redo, what="redo")
         elif kind == "new":
-            self._run(conn, lambda: s.new(msg["width"], msg["height"], msg["dpi"], msg.get("background")))
+            self._run(conn, lambda: s.new(msg["width"], msg["height"], msg["dpi"], msg.get("background")), shown=True, what="new")
         elif kind == "open":
-            self._run(conn, self._then_remember(conn, lambda: s.open(Path(msg["path"]))))
+            self._run(conn, self._then_remember(conn, lambda: s.open(Path(msg["path"]))), shown=True, what="open")
         elif kind == "save":
-            self._run(conn, self._then_remember(conn, lambda: s.save(Path(msg["path"]) if msg.get("path") else None) and None))
+            self._run(conn, self._then_remember(conn, lambda: s.save(Path(msg["path"]) if msg.get("path") else None) and None), shown=True, what="save")
         elif kind == "recover":
-            self._run(conn, lambda: s.recover(bool(msg.get("accept"))))
+            self._run(conn, lambda: s.recover(bool(msg.get("accept"))), shown=True, what="recover")
         elif kind == "preset":
             try:
                 if msg["action"] == "save":
@@ -282,7 +312,7 @@ class Engine:
             on = bool(msg.get("on"))
             self.worker.submit(lambda: s.set_watch_grads(on), priority=FAST)
         else:
-            conn.send({"type": "error", "message": f"unknown message type {kind!r}"})
+            self._quiet_error(conn, "message", ValueError(f"unknown message type {kind!r}"))
 
     # --------------------------------------------------------------- training
 
@@ -312,6 +342,7 @@ class Engine:
             try:
                 act()
             except Exception as e:
+                self._log_error("train", e)
                 conn.send({"type": "error", "message": str(e) if isinstance(e, USER_ERRORS) else f"training could not start: {e}"})
             self._train_status(reset=action == "start")
             conn.send(self._state(conn))  # undo labels, trained steps and render keys may have changed
@@ -470,7 +501,7 @@ class Engine:
                 if not superseded():
                     self.worker.submit(job, priority=priority)  # an edit changed this picture: draw the new one
             except Exception as e:
-                conn.send({"type": "error", "message": f"render failed: {e}"})
+                self._quiet_error(conn, "render", e)
                 conn.send({"type": "render_none", "layer": layer_id, "kind": kind, "req": req})
 
         # masks, thumbnails and image layers take milliseconds: do not make them wait behind network renders
@@ -561,7 +592,7 @@ class Engine:
             except RenderCancelled:
                 pass
             except Exception as e:
-                conn.send({"type": "error", "message": f"variations failed: {e}"})
+                self._quiet_error(conn, "variations", e)
             finally:
                 s.ctx.nets.get(layer)  # point the shared network back at the real layer's settings
 
@@ -584,6 +615,7 @@ class Engine:
                 conn.send({"type": "export_cancelled"})
             except Exception as e:  # always answer: the UI is showing "exporting" until it hears back
                 message = str(e) if isinstance(e, (TypeError, *USER_ERRORS)) else f"export failed: {e}"
+                self._log_error("export", e)
                 conn.send({"type": "error", "message": message})
 
         self.worker.submit(job)
@@ -662,12 +694,12 @@ def create_app(session: Session, static_dir: Path | None, picker=None, mads_per_
                 try:
                     msg = json.loads(await ws.receive_text())
                 except ValueError:
-                    conn.send({"type": "error", "message": "messages must be JSON"})
+                    engine._quiet_error(conn, "message", ValueError("messages must be JSON"))
                     continue
                 try:
                     engine.handle(conn, msg)
                 except (KeyError, TypeError) as e:
-                    conn.send({"type": "error", "message": f"malformed {msg.get('type')!r} message: {e}"})
+                    engine._quiet_error(conn, f"malformed {msg.get('type')!r} message", e)
         except WebSocketDisconnect:
             pass
         finally:

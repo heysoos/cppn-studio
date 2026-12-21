@@ -757,3 +757,22 @@ def test_starting_weight_previews_draw_each_way_from_the_layers_seed(served):
                 frames[msg[1]["index"]] = msg[2]
         assert frames[0] != frames[1] != frames[2]
     assert session.doc.layers[0].net.init == before
+
+
+def test_an_edit_that_fails_is_logged_not_shown(served):
+    client, session, _ = served
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "cmd", "seq": 2, "cmd": {"op": "set_net", "id": session.doc.layers[0].id, "props": {"widths": []}}})
+        error = recv_json(ws, "error")
+        assert error["quiet"] is True and error["ack"] == 2  # the UI still hears back, but shows nothing
+        recv_json(ws, "state")
+    log = (session.home / "logs" / "errors.log").read_text(encoding="utf-8")
+    assert "widths" in log and "set_net" in log
+
+
+def test_opening_a_file_that_fails_is_shown(served, tmp_path):
+    client, session, _ = served
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "open", "path": str(tmp_path / "missing.cppn")})
+        error = recv_json(ws, "error")
+        assert not error.get("quiet")

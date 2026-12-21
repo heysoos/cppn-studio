@@ -135,20 +135,17 @@ export function copySelected(merged = false): void {
     const selection = state.selection ?? { shape: "rect" as const, box: [r.x0, r.y0, r.x1, r.y1] as [number, number, number, number] };
     state.send({ type: "copy", layers: layer ? [layer.id] : [], selection, on: "layer", merged: true });
     copiedFrom = state.selection; // the whole canvas, copied without one, is not selected on paste
-    state.notify(state.selection ? "Copied the selection, merged" : "Copied the canvas, merged", "info");
     return;
   }
   if (state.selection && layer) {
     const on = brushTarget(layer, state.brush.on) === "mask" ? "mask" : "layer";
     state.send({ type: "copy", layers: [layer.id], selection: state.selection, on });
     copiedFrom = state.selection;
-    state.notify(on === "mask" ? `Copied the selection of ${layer.name}'s mask` : `Copied the selection of ${layer.name}`, "info");
     return;
   }
   if (!layers.length) return;
   state.send({ type: "copy", layers: layers.map((each) => each.id) });
   copiedFrom = null;
-  state.notify(layers.length === 1 ? `Copied ${layers[0].name}` : `Copied ${layers.length} layers`, "info");
 }
 
 /** Delete inside the selection, on the selected layer: its pixels, or its mask as the brush is set.

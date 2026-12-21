@@ -140,14 +140,19 @@ describe("store reconciliation", () => {
     expect(useApp.getState().renderKeys.a).toBe("new");
   });
 
-  it("shows the engine's state and message when an edit is rejected", () => {
+  it("shows the engine's state, and no message, when an edit is rejected quietly", () => {
     const { sendCmd, receive } = useApp.getState();
     const d = useApp.getState().doc!;
     sendCmd({ op: "set_layer", id: "a", props: { opacity: 7 } });
-    receive({ type: "error", message: "opacity must be between 0 and 1", ack: 1 });
+    receive({ type: "error", message: "opacity must be between 0 and 1", ack: 1, quiet: true });
     receive(stateMsg(d, { ack: 1 }));
     expect(useApp.getState().doc!.layers[0].opacity).toBe(1);
-    expect(useApp.getState().message).toEqual({ text: "opacity must be between 0 and 1", kind: "error" });
+    expect(useApp.getState().message).toBeNull();
+  });
+
+  it("shows an error the engine does not mark quiet", () => {
+    useApp.getState().receive({ type: "error", message: "could not open t.cppn" });
+    expect(useApp.getState().message).toEqual({ text: "could not open t.cppn", kind: "error" });
   });
 
   it("selects a layer the engine just created, and falls back when the selection disappears", () => {

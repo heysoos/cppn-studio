@@ -289,6 +289,12 @@ export const useApp = create<AppState>()((set, get) => ({
         set({ renderKeys: msg.renderKeys, maskKeys: msg.maskKeys });
         break;
       case "error":
+        if (msg.quiet) {
+          // an edit or a picture that failed: the engine logged it; the owner is not interrupted
+          console.warn(`engine: ${msg.message}`);
+          set((state) => ({ lastAck: Math.max(state.lastAck, msg.ack ?? 0) }));
+          break;
+        }
         set((state) => ({ message: { text: msg.message, kind: "error" }, exporting: null, lastAck: Math.max(state.lastAck, msg.ack ?? 0) }));
         break;
       case "notice":

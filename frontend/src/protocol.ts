@@ -450,7 +450,7 @@ export type ServerMessage =
   | { type: "meta"; presets: Preset[]; blendModes: string[]; train?: { style: boolean; text: boolean }; recent?: RecentProject[]; effects?: EffectSpec[] }
   | ({ type: "train_status"; history: HistoryRow[]; reset: boolean; events?: TrainEvent[] } & Partial<TrainStatus>)
   | { type: "keys"; renderKeys: Record<string, string>; maskKeys: Record<string, string | null> }
-  | { type: "error"; message: string; ack?: number }
+  | { type: "error"; message: string; ack?: number; quiet?: boolean } // quiet: logged by the engine, not shown
   /** Something the engine did on its own (a failed autosave): shown like an error, but no edit of this window's failed. */
   | { type: "notice"; message: string; kind: "error" | "info" }
   | { type: "picked"; purpose: string; req: number | null; path: string | null }

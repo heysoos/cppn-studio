@@ -12,12 +12,12 @@ describe("copying and pasting layers", () => {
     useApp.getState().receive(stateMsg(doc(cppn("a"), cppn("b"), cppn("c"))));
   });
 
-  it("copies every selected layer in one go and says so", () => {
+  it("copies every selected layer in one go, without a message", () => {
     useApp.getState().select("a");
     useApp.getState().select("c", "toggle");
     copySelected();
     expect(sent).toEqual([{ type: "copy", layers: ["a", "c"] }]);
-    expect(useApp.getState().message).toEqual({ text: "Copied 2 layers", kind: "info" });
+    expect(useApp.getState().message).toBeNull();
   });
 
   it("pastes once, above the selected layer, however many are selected", () => {
