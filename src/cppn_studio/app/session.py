@@ -600,6 +600,8 @@ class Session(TextOps):
                 self.ctx.nets.drop_training(i)
         for i, kept in marks.items():
             self.ctx.nets.put_marks(i, kept)
+        if self.trainer is not None and self.trainer.layer_id in training:
+            self.trainer = None  # its run was undone (or redone): the layer's kept state says where it is now
         self.dirty = True
 
     # --------------------------------------------------------------- training
