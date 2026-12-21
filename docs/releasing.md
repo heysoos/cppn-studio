@@ -38,6 +38,7 @@ user can now do, not how. Lead with whether old projects still open.
   the release page has the notes. To try a release first: push `app` to `main` without the tag
   (the Run workflow button needs the workflow on `main`), then Actions -> release -> Run workflow
   publishes to TestPyPI. Try it with `uv tool install cppn-studio==X.Y.Z --index-url
-  https://pypi.org/simple --extra-index-url https://test.pypi.org/simple/ --torch-backend auto`
-  (everything but cppn-studio from PyPI). TestPyPI takes each version once. A project with no
+  https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple --torch-backend auto`:
+  uv searches the extra index first, so everything but cppn-studio comes from PyPI (TestPyPI holds
+  junk uploads of real names, such as a fastapi 1.0). TestPyPI takes each version once. A project with no
   uploads yet answers 404 on its JSON API though it exists on the site
