@@ -1637,7 +1637,11 @@ class Session(TextOps):
             cover = marquee.coverage(chosen, grey.shape[1], grey.shape[0], aspect, transforms, self.device)
             layer.mask.asset = self.ctx.assets.add_array(marquee.clear_grey(grey, cover))
             return "Clear mask", None, {}
-        rgba = self._layer_pixels(doc, layer)
+        # on the layer's own raster, where it is: a clear never needs more pixels (as a fill may), so a
+        # moved layer keeps its place, and what hangs off the canvas stays
+        rgba = self.ctx.assets.image(layer.asset)
+        if rgba.dtype != np.uint8:
+            rgba = (rgba.astype(np.float32) / np.iinfo(rgba.dtype).max * 255.0).round().astype(np.uint8)
         cover = marquee.coverage(chosen, rgba.shape[1], rgba.shape[0], aspect, (layer.transform,), self.device)
         layer.asset = self.ctx.assets.add_array(marquee.clear_rgba(rgba, cover))
         return "Clear", None, {}

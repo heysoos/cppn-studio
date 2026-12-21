@@ -20,7 +20,7 @@ import { marks, newGestureId, paints, selectedLayer, selectedLayers, useApp, typ
 import { strokeCommand } from "../state/brush";
 import { dragMode, fillCommand, fillStops, snapAngle, marqueeResult, paintSelection, selectionBounds, type Selection, type SelectionOp } from "../state/selection";
 import { Ants, MARCH_MS } from "../render/ants";
-import { onClearing } from "../render/clearing";
+import { clearedOn, onClearing } from "../render/clearing";
 import { Stamper, type Box as TipBox } from "../render/tips";
 import { brushTarget, strokeWhere } from "../layers/kinds";
 import { attachPreview, holdFrame } from "../text/preview";
@@ -820,9 +820,8 @@ export function CanvasView() {
       const state = useApp.getState();
       const layer = state.doc?.layers.find((l) => l.id === id);
       if (!layer || stroke) return;
-      const pixels = on === "layer" && layer.kind === "image" && !!layer.paint;
-      if (!pixels && !layer.mask) return; // the engine makes the mask: nothing to draw over yet
-      const kind = pixels ? "layer" : "mask";
+      const kind = clearedOn(layer, on);
+      const pixels = kind === "layer";
       if (pending && (pending.layer !== id || pending.kind !== kind || pendingView !== JSON.stringify(currentView()))) dropPending();
       const [width, height] = [glCanvas.width, glCanvas.height];
       // the part of the screen the selection reaches, in device pixels

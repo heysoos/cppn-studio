@@ -18,7 +18,7 @@ import torch
 from ..assets.sample import image_extent
 from ..color import parse_hex_alpha
 from ..document.model import Transform
-from ..net.coords import from_layer_space
+from ..net.coords import from_layer_space, invert_affine, place_affine
 
 SHAPES = ("rect", "ellipse")
 OPS = ("add", "subtract")
@@ -143,17 +143,43 @@ def coverage(selection: dict | None, width: int, height: int, aspect: float, tra
     """(height, width) float32 in [0, 1]: how much of each pixel is selected; all ones without a selection."""
     if selection is None:
         return np.ones((height, width), np.float32)
-    if all(t == Transform() for t in transforms):
-        # a raster covering the canvas: only the pixels the selection can reach are sampled
-        window = _pixel_window(selection, width, height, aspect)
-        out = np.zeros((height, width), np.float32)
-        if window is not None:
-            px0, py0, w, h = window
-            out[py0:py0 + h, px0:px0 + w] = _sampled(selection, width, height, aspect, window, device)
-        return out
-    xy = doc_coords(width, height, aspect, transforms, SUB, device)
-    cov = _covered(selection, xy[..., 0], xy[..., 1]).float().reshape(height, SUB, width, SUB).mean(dim=(1, 3))
-    return cov.cpu().numpy()
+    if not all(t == Transform() for t in transforms):
+        mapped = _into_raster(selection, transforms)
+        if mapped is None:  # a raster squashed flat: sample all of it
+            xy = doc_coords(width, height, aspect, transforms, SUB, device)
+            return _covered(selection, xy[..., 0], xy[..., 1]).float().reshape(height, SUB, width, SUB).mean(dim=(1, 3)).cpu().numpy()
+        selection = mapped
+    # the selection as it lies on the raster: only the pixels it can reach are sampled
+    window = _pixel_window(selection, width, height, aspect)
+    out = np.zeros((height, width), np.float32)
+    if window is not None:
+        px0, py0, w, h = window
+        out[py0:py0 + h, px0:px0 + w] = _sampled(selection, width, height, aspect, window, device)
+    return out
+
+
+def _compose(m: list[float], n: list[float]) -> list[float]:
+    """The affine m after n."""
+    a, b, c, d, e, f = m
+    p, q, r, s, t, u = n
+    return [a * p + c * q, b * p + d * q, a * r + c * s, b * r + d * s, a * t + c * u + e, b * t + d * u + f]
+
+
+def _into_raster(selection: dict, transforms: tuple[Transform, ...]) -> dict | None:
+    """The selection in the space of a raster under `transforms` (each shape given the matrix that
+    places it there), or None when the raster is squashed flat."""
+    placed = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+    for t in transforms:  # outermost first
+        placed = _compose(placed, place_affine(t))
+    a, b, c, d = placed[:4]
+    if abs(a * d - b * c) < 1e-12:
+        return None
+    back = invert_affine(placed)
+    one = lambda part: {**part, "matrix": _compose(back, part.get("matrix", [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]))}  # noqa: E731
+    out = one(selection)
+    if "more" in selection:
+        out["more"] = [one(part) for part in selection["more"]]
+    return out
 
 
 def _pixel_window(selection: dict, width: int, height: int, aspect: float) -> tuple[int, int, int, int] | None:
