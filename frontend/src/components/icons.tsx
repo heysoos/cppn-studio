@@ -15,16 +15,6 @@ export const MoveIcon = () => (
     <path d="M8 1.5v13M1.5 8h13M8 1.5 6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2" />
   </Icon>
 );
-export const RotateIcon = () => (
-  <Icon>
-    <path d="M13.5 8a5.5 5.5 0 1 1-1.8-4.1M13.5 2v3h-3" />
-  </Icon>
-);
-export const ScaleIcon = () => (
-  <Icon>
-    <path d="M2.5 13.5v-4M2.5 13.5h4M2.5 13.5l11-11M13.5 2.5v4M13.5 2.5h-4" />
-  </Icon>
-);
 export const HandIcon = () => (
   <Icon>
     <path d="M5.5 8V3.2a1 1 0 0 1 2 0V7m0-4.5a1 1 0 0 1 2 0V7m0-3.3a1 1 0 0 1 2 0V8m0-2.3a1 1 0 0 1 2 0V10a4.5 4.5 0 0 1-4.5 4.5c-2 0-3-.8-4-2.3L3 9.5a1 1 0 0 1 1.7-1L5.5 9.6" />

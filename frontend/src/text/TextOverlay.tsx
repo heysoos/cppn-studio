@@ -15,7 +15,7 @@ import { boxFromDrag, docToText, textExtent, textToScreen, unitOf } from "./geom
 import { textKey } from "./keys";
 import { layoutText, type Layout } from "./layout";
 import { isText } from "./model";
-import { commitText, editingLayer, editText, startText, typeText, useTextEdit } from "./session";
+import { commitText, editingLayer, editText, startText, typeInto, typeText, useTextEdit } from "./session";
 import { noteTextChange } from "./preview";
 import { handlePoints, movedTo, reshapeBox, scaled, scaleFactor } from "./shape";
 
@@ -119,11 +119,6 @@ export function TextOverlay() {
   useEffect(() => {
     if (editing) input.current?.focus({ preventScroll: true });
   }, [editing?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  // another tool ends the edit (but not one picked by a double-click into the text)
-  useEffect(() => {
-    if (tool !== "text" && tool !== "move") commitText();
-  }, [tool]);
-
   useEffect(() => {
     // keys pressed while the edit is on but focus sits on some other control (after using the
     // character bar) still go to the text, never to the canvas's shortcuts
@@ -163,7 +158,7 @@ export function TextOverlay() {
     };
   }, []);
 
-  // double-click text with the move tool (or the Type tool) to edit it
+  // double-click text with the Move tool to edit it, with the Type tool
   useEffect(() => {
     const wrap = root.current?.parentElement;
     if (!wrap) return;
@@ -172,7 +167,7 @@ export function TextOverlay() {
       if (state.tool !== "move" || useTextEdit.getState().editing || (e.target as Element | null)?.closest?.(".text-hit")) return;
       const [x, y] = toDoc(e);
       const found = textAt(x, y, 6 / state.viewport.zoom);
-      if (found) editText(found.layer, caret(found.place));
+      if (found) typeInto(found.layer, caret(found.place));
     };
     wrap.addEventListener("dblclick", onDouble);
     return () => wrap.removeEventListener("dblclick", onDouble);

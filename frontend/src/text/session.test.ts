@@ -1,4 +1,4 @@
-// Scaling a text layer with the Scale tool or the transform box moves the scale into its type.
+// Scaling a text layer with the transform box moves the scale into its type.
 import { beforeEach, describe, expect, it } from "vitest";
 import type { TextLayer } from "../protocol";
 import { setSender, useApp } from "../state/store";

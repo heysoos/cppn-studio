@@ -17,6 +17,9 @@ export type Brush = Tip & {
   background: string;
 };
 
+/** How the D key is described wherever its help shows. */
+export const DEFAULT_COLOURS_KEY = "D: default colours (white over black)";
+
 export const SIZE_RANGE = [0.005, 2] as const;
 export const DEFAULT_BRUSH: Brush = {
   ...TIP_PRESETS.hard.tip,
@@ -52,7 +55,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 
 /**
  * What a key does to the brush while the brush or eraser is the tool, or null if nothing:
- * `[` `]` size, Shift with them hardness, 0-9 opacity, X swaps the colours (on a mask, hide and reveal), D sets the default colours.
+ * `[` `]` size, Shift with them hardness, 0-9 opacity, X swaps the colours (on a mask, hide and reveal), D gives the default colours (white over black).
  */
 export function brushKey(brush: Brush, key: string, shift: boolean, onMask: boolean, _tool: "brush" | "eraser"): Partial<Brush> | null {
   const down = key === "{" || (shift && key === "[");

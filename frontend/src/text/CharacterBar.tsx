@@ -8,7 +8,7 @@ import { charValues, CharControls, useDefaultValues } from "./CharControls";
 import { isText } from "./model";
 import { setText, useTextEdit } from "./session";
 import { TypeIcon } from "../components/icons";
-import { editText } from "./session";
+import { typeInto } from "./session";
 import { helpAttrs } from "../kit/help";
 import { convertHelp, convertLabel, convertText } from "./convert";
 
@@ -54,9 +54,7 @@ export function TextThumb({ layer }: { layer: TextLayer }) {
       aria-label="Text layer"
       onDoubleClick={(e) => {
         e.stopPropagation();
-        const state = useApp.getState();
-        if (state.tool !== "text" && state.tool !== "move") state.setTool("text");
-        editText(layer);
+        typeInto(layer);
       }}
       {...helpAttrs("Text", "A text layer.", "Double-click to edit the text")}
     >

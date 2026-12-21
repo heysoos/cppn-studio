@@ -14,7 +14,7 @@ describe("the canvas cursor", () => {
   });
 
   it("every tool that draws on the canvas picks its cursor distinctly from fill", () => {
-    const tools: Tool[] = ["move", "rotate", "scale", "hand", "brush", "eraser", "marquee", "fill", "text"];
+    const tools: Tool[] = ["move", "hand", "brush", "eraser", "marquee", "fill", "text"];
     const bucket = tools.filter((t) => toolCursor(t, false) === "var(--cursor-fill)");
     expect(bucket).toEqual(["fill"]);
   });

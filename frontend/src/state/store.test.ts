@@ -37,14 +37,14 @@ describe("store reconciliation", () => {
       useApp.getState().cancelTransform();
       expect(useApp.getState().tool).toBe(tool);
     }
-    useApp.getState().setTool("rotate");
+    useApp.getState().setTool("hand");
     useApp.getState().setTransforming(true);
-    expect(useApp.getState().tool).toBe("rotate");
+    expect(useApp.getState().tool).toBe("hand");
     useApp.getState().setTool("brush");
     useApp.getState().setTransforming(true);
-    useApp.getState().setTool("scale"); // picking a tool leaves transform mode with that tool
+    useApp.getState().setTool("marquee"); // picking a tool leaves transform mode with that tool
     expect(useApp.getState().transforming).toBe(false);
-    expect(useApp.getState().tool).toBe("scale");
+    expect(useApp.getState().tool).toBe("marquee");
   });
 
   it("selects a layer the engine made even when its reply arrives behind a newer edit", () => {

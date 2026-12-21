@@ -42,6 +42,11 @@ useTextEdit.subscribe((s, p) => {
   if (s.editing?.id !== p.editing?.id) setPreviewEditing(s.editing?.id ?? null);
 });
 
+// another tool ends the edit: its bar, highlighted text and paragraph box close with it
+useApp.subscribe((s, p) => {
+  if (s.tool !== p.tool && s.tool !== "text") commitText();
+});
+
 export function editingLayer(): TextLayer | null {
   const id = useTextEdit.getState().editing?.id;
   const layer = useApp.getState().doc?.layers.find((l) => l.id === id);
@@ -83,6 +88,13 @@ export function editText(layer: TextLayer, sel?: Selection): void {
   useTextEdit.setState({ editing: { id: layer.id, sel: sel ?? { anchor: 0, focus: lengthOf(layer.text) }, gesture: newGestureId(), fresh: false, goalX: null } });
 }
 
+/** Type into a text layer from any tool: the Type tool is picked first, so the edit and its bar
+ *  belong to it and stay with it (undo, redo, Esc) whatever tool was picked before. */
+export function typeInto(layer: TextLayer, sel?: Selection): void {
+  useApp.getState().setTool("text");
+  editText(layer, sel);
+}
+
 /** Stop editing, keeping what was typed. A new layer left empty is taken away (no undo step). */
 export function commitText(): void {
   const editing = useTextEdit.getState().editing;
@@ -101,7 +113,7 @@ export function typeText(text: string, sel: Selection): void {
   if (text !== layer.text) setText(layer.id, { text });
 }
 
-/** Text layers scaled by their transform (the Scale tool, the transform box) get the scale moved
+/** Text layers scaled by their transform (the transform box) get the scale moved
  * into their type, so the Character bar shows the real size: the picture does not change. */
 export function bakeTextScales(ids: string[], gesture: string): void {
   for (const id of ids) {

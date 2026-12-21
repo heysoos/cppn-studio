@@ -183,7 +183,7 @@ any time.
 - The **text** tool (T): click for point text, which grows along its line, or drag a box for paragraph text, which wraps inside it. Type on the canvas; Esc or another tool finishes.
 - The **Character** bar along the top and the **Type** section in the Layer tab set the font, size, leading, tracking, kerning, alignment, stroke, scale, baseline and caps. Size and Leading scrub gently; Shift is finer. Hover a font in the list to see it on the text; ↑↓ try each, Esc goes back, and with the list closed ↑↓ on the font button step through the fonts. The **B I U** and subscript/superscript buttons force those styles on any font (right-click clears them).
 - A paragraph box never loses text: a **+** on its corner means lines are hidden, and double-clicking a handle fits the box to the text.
-- The box handles reshape the box and the text reflows (Shift keeps proportions, Alt resizes from the centre). Ctrl+drag, the Scale tool or the transform box scale the whole layer instead, and the size shows in pt.
+- The box handles reshape the box and the text reflows (Shift keeps proportions, Alt resizes from the centre). Ctrl+drag or the transform box (Ctrl+T) scale the whole layer instead, and the size shows in pt.
 - **Convert to point / paragraph text** is in the Type section and the layer's right-click menu; nothing moves.
 - Editing: Shift or Ctrl with the arrows, Home/End and Ctrl+A select; double-click selects a word,
   triple-click a line; copy and paste are plain text. Ctrl+Enter, Esc or a click outside commits;
@@ -199,13 +199,11 @@ any time.
 
 | Key | Tool |
 |---|---|
-| V | move |
-| R | rotate (Shift for 15° steps) |
-| S | scale |
-| B | brush: `[` `]` size, Shift+`[` `]` hardness, 0-9 opacity (0 is 100%), X swaps the colours (on a mask, hide and reveal), D: default colours |
+| V | move: click selects the layer under the pointer (Shift adds it), drag moves the selected layers; double-click text to edit it |
+| B | brush: `[` `]` size, Shift+`[` `]` hardness, 0-9 opacity (0 is 100%), X swaps the colours (on a mask, hide and reveal), D: default colours (white over black) |
 | E | eraser: the same keys; removes pixels, on a mask hides |
 | M | marquee: Shift square, Alt from the centre; with a selection Shift-drag adds, Alt-drag subtracts, drag inside or the arrows move it; Ctrl+A all, Ctrl+Shift+I invert, Ctrl+D or Esc deselects, Ctrl+Shift+D reselects; Delete empties the selection, Ctrl+X cuts it |
-| G | fill: click fills, drag lays a gradient (Shift: 15° steps); X swaps the colours, D: default colours; Alt-click picks a colour |
+| G | fill: click fills, drag lays a gradient (Shift: 15° steps); X swaps the colours, D: default colours (white over black); Alt-click picks a colour |
 | T | text: click for point text, drag a box for paragraph text |
 | H or Space | pan |
 | Wheel; Ctrl+0 or middle click | zoom; fit |
