@@ -16,12 +16,12 @@ function items(html: string): string[] {
 
 describe("the layer row menu", () => {
   it("groups the mask items, then clip and rasterize, then Delete layer alone", () => {
-    expect(items(menu(masked))).toEqual(["Paint mask", "Show mask", "Apply mask", "Delete mask", "—", "Clip to layer below", "Rasterize", "—", "Delete layer"]);
-    expect(items(menu(cppn("a")))).toEqual(["Add mask", "—", "Clip to layer below", "Rasterize", "—", "Delete layer"]);
+    expect(items(menu(masked))).toEqual(["Paint mask", "Show mask", "Apply mask", "Delete mask", "—", "Clip", "Rasterize", "—", "Delete layer"]);
+    expect(items(menu(cppn("a")))).toEqual(["Add mask", "—", "Clip", "Rasterize", "—", "Delete layer"]);
   });
 
   it("names the clip it releases", () => {
-    expect(items(menu(cppn("a", { clip: true })))).toContain("Release clip");
+    expect(items(menu(cppn("a", { clip: true })))).toContain("Release");
   });
 
   it("gives every item an icon", () => {

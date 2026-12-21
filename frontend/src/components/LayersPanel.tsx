@@ -212,7 +212,7 @@ export function RowMenu({ layer, index, at, onClose }: { layer: Layer; index: nu
         item(<MaskIcon />, "Add mask", paintMask)
       )}
       <li role="separator" className="menu-sep" />
-      {item(<ClipIcon />, layer.clip ? "Release clip" : "Clip to layer below", () => sendCmd({ op: "set_layer", id: layer.id, props: { clip: !layer.clip } }), { disabled: index === 0 && !layer.clip, keys: "Alt+click" })}
+      {item(<ClipIcon />, layer.clip ? "Release" : "Clip", () => sendCmd({ op: "set_layer", id: layer.id, props: { clip: !layer.clip } }), { disabled: index === 0 && !layer.clip, keys: "Alt+click" })}
       {!hasPixels(layer) && item(<PixelsIcon />, "Rasterize", () => rasterize(layer.id))}
       {isText(layer) && item(<TypeIcon />, convertLabel(layer), () => convertText(layer))}
       <li role="separator" className="menu-sep" />

@@ -150,7 +150,7 @@ export const DeleteMaskIcon = () => (
     <path d="M2.500 14.500 13.500 1.500" />
   </Icon>
 );
-/** Clip to the layer below: the arrow a clipped row shows. */
+/** Clip: the arrow a clipped row shows. */
 export const ClipIcon = () => (
   <Icon>
     <path d="M4.500 2.500v6a2.500 2.500 0 0 0 2.500 2.500h6" />
