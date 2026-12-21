@@ -2,8 +2,14 @@
 // fill, an imported image) are changed only through their settings, until they are rasterized.
 import type { Layer } from "../protocol";
 
+/** A pixel layer: the brush, fill and Delete change its own pixels. */
 export function hasPixels(layer: Layer): boolean {
-  return layer.kind === "image" && !!layer.paint;
+  return layer.kind === "pixels";
+}
+
+/** A layer drawn from a raster of its own (an imported image or a pixel layer). */
+export function isRaster(layer: Layer): layer is Extract<Layer, { asset: string }> {
+  return layer.kind === "image" || layer.kind === "pixels";
 }
 
 /** What a brush stroke would change: the mask, the layer's pixels, or nothing yet ("locked"):
@@ -19,7 +25,7 @@ export function brushOnPick(_layer: Layer | null, on: "mask" | "layer"): "mask" 
   return on;
 }
 
-/** Where a stroke of this tool goes: on the layer ("here"), on a new paint layer added above it in
+/** Where a stroke of this tool goes: on the layer ("here"), on a new pixel layer added above it in
  * the same undo step ("above"), or nowhere ("locked": erasing pixels a live layer does not have). */
 export function strokeWhere(layer: Layer, on: "mask" | "layer", tool: "brush" | "eraser" | "fill"): "here" | "above" | "locked" {
   if (brushTarget(layer, on) !== "locked") return "here";

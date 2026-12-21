@@ -331,7 +331,7 @@ def test_apply_effects_bakes_a_blurred_layer(small):
     before = _look(small, _layer(small))
     small.apply({"op": "apply_effects", "id": _layer(small).id})
     layer = _layer(small)
-    assert isinstance(layer, ImageLayer) and layer.paint
+    assert isinstance(layer, ImageLayer) and layer.kind == "pixels"
     assert layer.effects == []
     assert layer.opacity == 0.5
     assert (_look(small, layer) - before).abs().max() <= 1 / 255 + 1e-6

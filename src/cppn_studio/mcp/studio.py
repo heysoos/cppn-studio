@@ -16,7 +16,7 @@ from PIL import Image, ImageDraw
 from ..app.presets import PRESET_FIELDS, PresetStore
 from ..app.session import CommandError, Session
 from ..composite.compositor import composite_region, flatten, layer_rgba
-from ..document.model import CPPNLayer, TextLayer
+from ..document.model import CPPNLayer, ImageLayer, TextLayer
 from ..document.serialize import DocumentError
 from ..export.export import export_document
 from ..export.options import FORMATS, ExportOptions
@@ -101,7 +101,7 @@ class Studio:
             if isinstance(layer, TextLayer):
                 what = f"text {layer.text[:40]!r} in {layer.font} {layer.style} {layer.size:g}pt"
             else:
-                what = f"widths {layer.net.widths}" if isinstance(layer, CPPNLayer) else "paint" if layer.paint else "image"
+                what = f"widths {layer.net.widths}" if isinstance(layer, CPPNLayer) else f"asset {layer.asset}" if isinstance(layer, ImageLayer) else layer.fill
             flags = "".join(f" [{f}]" for f, on in (("hidden", not layer.visible), ("target", layer.target), ("clip", layer.clip), ("mask", layer.mask is not None)) if on)
             lines.append(f"  {layer.id}  {layer.name!r}  {layer.kind}  {layer.blend} {layer.opacity:.0%}  {what}{flags}")
         return "\n".join(lines)

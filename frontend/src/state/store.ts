@@ -154,7 +154,7 @@ const EMPTY_UNDO: UndoInfo = { canUndo: false, canRedo: false, undoLabel: null, 
 
 function applyState(state: AppState, msg: StateMessage): Partial<AppState> {
   // A reply to an older edit: newer local edits are still in flight, and applying it would snap them back.
-  // What it made is still selected once the newer edits land (a stroke right after its new paint layer).
+  // What it made is still selected once the newer edits land (a stroke right after its new pixel layer).
   if (msg.ack !== undefined && msg.ack < state.lastSeq) return msg.created ? { madeLate: msg.created } : {};
   const ids = new Set(msg.doc.layers.map((l) => l.id));
   const created = msg.created ?? (state.madeLate && ids.has(state.madeLate) ? state.madeLate : undefined);

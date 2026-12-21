@@ -8,7 +8,7 @@ import { onClearing } from "../render/clearing";
 import { onShortcut } from "./shortcuts";
 
 const BOX = { shape: "rect" as const, box: [-0.5, -0.5, 0.5, 0.5] as [number, number, number, number] };
-const paint = (id: string): Layer => ({ ...cppn(id), kind: "image", asset: "a1", paint: true } as unknown as Layer);
+const paint = (id: string): Layer => ({ ...cppn(id), kind: "pixels", asset: "a1" } as unknown as Layer);
 
 type FakeKey = KeyboardEvent & { defaultPrevented: boolean };
 

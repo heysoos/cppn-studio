@@ -27,7 +27,7 @@ def _cppn(s):
 
 
 def _paint(s, colour):
-    layer = s.apply({"op": "add_paint"})
+    layer = s.apply({"op": "add_pixels"})
     s.apply({"op": "fill", "id": layer, "on": "layer", "colour": colour})
     return layer
 
@@ -141,7 +141,7 @@ def test_layer_sources_save_and_reference_no_image(session):
 
 
 def _edge(s):
-    layer = s.apply({"op": "add_paint"})
+    layer = s.apply({"op": "add_pixels"})
     stops = [[0, "#000000"], [0.5, "#000000"], [0.5001, "#ffffff"], [1, "#ffffff"]]
     s.apply({"op": "fill", "id": layer, "on": "layer", "gradient": {"kind": "linear", "from": [-4 / 3, 0], "to": [4 / 3, 0], "stops": stops}})
     return layer

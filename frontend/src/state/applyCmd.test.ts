@@ -31,20 +31,20 @@ describe("optimistic commands", () => {
   });
 });
 
-describe("a new paint layer shows at once", () => {
-  it("puts the paint layer above the named one before the engine answers, so the first stroke is drawn on it", () => {
+describe("a new pixel layer shows at once", () => {
+  it("puts the pixel layer above the named one before the engine answers, so the first stroke is drawn on it", () => {
     const d = doc(cppn("a"), cppn("b"));
-    const out = applyLocal(d, { op: "add_paint", above: "a", id: "p" });
+    const out = applyLocal(d, { op: "add_pixels", above: "a", id: "p" });
     expect(out.layers.map((l) => l.id)).toEqual(["a", "p", "b"]);
     const p = out.layers[1];
-    expect(p).toMatchObject({ kind: "image", paint: true, visible: true, opacity: 1, blend: "normal", mask: null, clip: false, target: false, effects: [], transform: T0 });
-    expect(p.name).toBe("Paint 3");
+    expect(p).toMatchObject({ kind: "pixels", visible: true, opacity: 1, blend: "normal", mask: null, clip: false, target: false, effects: [], transform: T0 });
+    expect(p.name).toBe("Pixels 3");
   });
 
   it("goes on top without `above`, and is left to the engine without an id", () => {
     const d = doc(cppn("a"));
-    expect(applyLocal(d, { op: "add_paint", id: "p" }).layers.map((l) => l.id)).toEqual(["a", "p"]);
-    expect(applyLocal(d, { op: "add_paint" })).toBe(d);
-    expect(applyLocal(applyLocal(d, { op: "add_paint", id: "p" }), { op: "add_paint", id: "p" }).layers.length).toBe(2);
+    expect(applyLocal(d, { op: "add_pixels", id: "p" }).layers.map((l) => l.id)).toEqual(["a", "p"]);
+    expect(applyLocal(d, { op: "add_pixels" })).toBe(d);
+    expect(applyLocal(applyLocal(d, { op: "add_pixels", id: "p" }), { op: "add_pixels", id: "p" }).layers.length).toBe(2);
   });
 });

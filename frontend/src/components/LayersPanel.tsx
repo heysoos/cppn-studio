@@ -112,7 +112,7 @@ function SweepButton({ kind, on, apply, title, help, keys = SWEEP_KEYS, classNam
   );
 }
 
-const KIND_LABEL = { target: "Target", cppn: "CPPN", paint: "Paint", image: "Image", text: "Text" } as const;
+const KIND_LABEL = { target: "Target", cppn: "CPPN", pixels: "Pixel", image: "Image", text: "Text" } as const;
 
 /** The right-click menu of a layer row. */
 function RowMenu({ layer, index, at, onClose }: { layer: Layer; index: number; at: { x: number; y: number }; onClose: () => void }) {
@@ -199,7 +199,7 @@ function Row({ layer, index }: { layer: Layer; index: number }) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const setProp = (prop: "visible" | "target") => (value: boolean, gesture: string) => sendCmd({ op: "set_layer", id: layer.id, props: { [prop]: value } }, gesture);
   // what the layer is, shown as a coloured tag and stripe: a target is told apart from the artwork at a glance
-  const kind = layer.target ? "target" : layer.kind === "cppn" ? "cppn" : layer.kind === "text" ? "text" : layer.paint ? "paint" : "image";
+  const kind = layer.target ? "target" : layer.kind === "cppn" ? "cppn" : layer.kind === "text" ? "text" : layer.kind === "pixels" ? "pixels" : "image";
 
   return (
     <li
@@ -401,10 +401,11 @@ export function LayersPanel() {
             <ImageIcon />
           </IconButton>
           <IconButton
-            title="+ Paint layer"
+            title="+ Pixels"
+            help="An empty pixel layer, to paint and fill."
             onClick={() =>
               chooseTool("brush", () => {
-                sendCmd({ op: "add_paint", above: selected?.id });
+                sendCmd({ op: "add_pixels", above: selected?.id });
                 useApp.getState().setBrush({ on: "layer", erase: false });
               })
             }

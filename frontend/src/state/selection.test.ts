@@ -140,7 +140,7 @@ describe("a selection follows its layer's pixels", () => {
   });
 
   it("follows a transform made to the selected layer, and back on undo; not a redraw of its pixels", () => {
-    const layer = (transform: ReturnType<typeof T>, asset = "a") => ({ id: "p", kind: "image", asset, paint: true, transform }) as any;
+    const layer = (transform: ReturnType<typeof T>, asset = "a") => ({ id: "p", kind: "pixels", asset, transform }) as any;
     const docOf = (l: any) => ({ canvas: { width_px: 100, height_px: 100 }, layers: [l] }) as any;
     const before = docOf(layer(T({})));
     const after = docOf(layer(T({ tx: 0.5 })));

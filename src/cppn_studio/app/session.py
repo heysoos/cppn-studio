@@ -46,6 +46,7 @@ from ..document.model import (
     Transform,
     new_id,
     ImageLayer,
+    is_pixels,
     TextLayer,
 )
 from ..effects import registry as effect_registry
@@ -80,6 +81,10 @@ _LAYER_LABELS = {
     "clip": "Clip to the layer below",
     "effects_on": "Effects on/off",
 }
+
+
+# Commands by an earlier name: still understood, no longer documented.
+_OLD_OPS = {"add_paint": "add_pixels"}  # before 0.3 a pixel layer was a "paint layer"
 
 
 class CommandError(ValueError):
@@ -285,7 +290,7 @@ def apply_net_props(layer: CPPNLayer, props: dict, z=None) -> None:
         layer.z = (list(layer.z) + seeded[len(layer.z):])[: layer.net.z_dim]
 
 
-# A paint layer's raster grows, to reach a fill or a stroke, up to about this many pixels; past
+# A pixel layer's raster grows, to reach a fill or a stroke, up to about this many pixels; past
 # that its pixels get coarser instead.
 MAX_GROWN_PIXELS = 24_000_000
 GROW_STEP = 64
@@ -409,6 +414,8 @@ class Session(TextOps):
         """Apply one command. Returns the id of a layer it created, if any. Raises CommandError."""
         if not isinstance(cmd, dict) or "op" not in cmd:
             raise CommandError("a command needs an 'op'")
+        if cmd["op"] in _OLD_OPS:
+            cmd = {**cmd, "op": _OLD_OPS[cmd["op"]]}
         handler = getattr(self, f"_op_{cmd['op']}", None)
         if handler is None:
             raise CommandError(f"unknown command {cmd['op']!r}")
@@ -1406,16 +1413,16 @@ class Session(TextOps):
                 layer.mask.transform = compose(inverse(l), m) if layer.mask.linked else compose(l, m)
         return "Edit mask", None, {}
 
-    def _op_add_paint(self, doc, cmd):
-        """An empty, transparent layer the size of the canvas, to draw on with the brush."""
+    def _op_add_pixels(self, doc, cmd):
+        """A pixel layer: empty, transparent, the size of the canvas, to draw on with the brush."""
         width, height = brush.blank_size(doc.canvas.width_px / doc.canvas.height_px)
         asset = self.ctx.assets.add_array(np.zeros((height, width, 4), np.uint8))
-        layer = new_image_layer(f"Paint {len(doc.layers) + 1}", asset)
-        layer.paint = True
+        layer = new_image_layer(f"Pixels {len(doc.layers) + 1}", asset)
+        layer.kind = "pixels"
         self._own_id(doc, layer, cmd)
         index = doc.layers.index(_find(doc, cmd["above"])) + 1 if cmd.get("above") else len(doc.layers)
         doc.layers.insert(index, layer)
-        return "Add paint layer", layer.id, {}
+        return "Add pixel layer", layer.id, {}
 
     def _op_paint(self, doc, cmd):
         """One brush stroke, in document coordinates, on a layer's mask or on an image layer's own pixels."""
@@ -1459,8 +1466,8 @@ class Session(TextOps):
         if cmd.get("on") == "layer":
             if not isinstance(layer, ImageLayer):
                 raise CommandError("a CPPN layer cannot be painted on directly: paint on its mask instead")
-            if layer.paint:
-                # a paint layer grows, in its own space, to reach the stroke; it stays where it is
+            if is_pixels(layer):
+                # a pixel layer grows, in its own space, to reach the stroke; it stays where it is
                 spread = size / 2 * (1.0 + 2.0 * (tip.scatter if tip else 0.0)) + 1e-3
                 lo, hi = points.min(dim=0).values, points.max(dim=0).values
                 rgba = self._reach(doc, layer, (float(lo[0]) - spread, float(lo[1]) - spread, float(hi[0]) + spread, float(hi[1]) + spread))
@@ -1580,7 +1587,7 @@ class Session(TextOps):
         return rgba
 
     def _reach(self, doc, layer, box) -> np.ndarray:
-        """A paint layer's pixels (uint8 RGBA), its raster first grown with clear pixels, in its own
+        """A pixel layer's pixels (uint8 RGBA), its raster first grown with clear pixels, in its own
         space and at its own pixel size, to reach the document box `box` [x0, y0, x1, y1] as far as it
         lies on the canvas. The layer keeps its place: only its frame (and asset) change. A raster
         that would grow past MAX_GROWN_PIXELS is first made coarser."""
@@ -1698,7 +1705,7 @@ class Session(TextOps):
             cover = marquee.coverage(chosen, w, h, aspect, transforms, self.device)
             layer.mask.asset = self.ctx.assets.add_array(marquee.fill_grey(grey, colours, cover, opacity))
             return "Fill mask", None, {}
-        if not (isinstance(layer, ImageLayer) and layer.paint):
+        if not is_pixels(layer):
             raise CommandError(f"{layer.name} is a live layer: Rasterize it first, or fill a new layer above")
         # the raster grows, in its own space, to reach all the fill covers on the canvas; the layer stays put
         rgba = self._reach(doc, layer, (marquee.bounds(chosen) if chosen else None) or (-math.inf, -math.inf, math.inf, math.inf))
@@ -1714,7 +1721,7 @@ class Session(TextOps):
         if chosen is None:
             raise CommandError("clearing needs a selection")
         aspect = doc.canvas.width_px / doc.canvas.height_px
-        live = not (isinstance(layer, ImageLayer) and layer.paint)
+        live = not is_pixels(layer)
         if on == "mask" or live:  # a live layer has no pixels to remove: it is hidden there by its mask
             grey, transforms = self._mask_pixels(doc, layer)
             cover = marquee.coverage(chosen, grey.shape[1], grey.shape[0], aspect, transforms, self.device)
@@ -1768,7 +1775,7 @@ class Session(TextOps):
         resolution, which the brush can paint. It looks the same: its transform is drawn into the
         pixels, and a mask that moved with it stays where it is. Everything else stays."""
         layer = _find(doc, cmd["id"])
-        if isinstance(layer, ImageLayer) and layer.paint:
+        if is_pixels(layer):
             raise CommandError(f"layer {layer.name!r} is already a layer of pixels")
         doc.layers[doc.layers.index(layer)] = self._rasterized(doc, layer, self._drawn(doc, layer))
         return "Rasterize layer", None, {}
@@ -1793,7 +1800,7 @@ class Session(TextOps):
                 at = marquee.doc_coords(w, h, aspect, (layer.transform,), 1, self.device, layer.frame)
                 mask = render_mask(layer, canvas, None, self.ctx, at=(at, (fy1 - fy0) / h * layer.transform.scale))
                 rgba[..., 3] *= mask.cpu().numpy()
-                layer.paint = True
+                layer.kind = "pixels"
                 layer.asset = self.ctx.assets.add_array((rgba.clip(0, 1) * 255).round().astype(np.uint8))
                 layer.mask = None
                 return "Apply mask", None, {}
@@ -1832,7 +1839,7 @@ class Session(TextOps):
         mask = layer.mask
         pixels = ImageLayer(
             id=layer.id, name=layer.name, asset=asset, visible=layer.visible, opacity=layer.opacity, blend=layer.blend,
-            transform=Transform(), mask=mask, target=layer.target, paint=True, clip=layer.clip,
+            transform=Transform(), mask=mask, target=layer.target, kind="pixels", clip=layer.clip,
             effects=[effect_registry.rebase_params(e, layer.transform) for e in layer.effects], effects_on=layer.effects_on,
         )
         return pixels
@@ -1929,7 +1936,7 @@ class Session(TextOps):
         h, w = item.rgba.shape[:2]
         ex, _ = image_extent(w, h, doc.canvas.width_px / doc.canvas.height_px)
         layer = new_image_layer(f"{item.name} copy" if item.name != "Merged" else "Merged", self.ctx.assets.add_array(item.rgba))
-        layer.paint = True
+        layer.kind = "pixels"
         layer.transform = Transform(tx=item.centre[0], ty=item.centre[1], scale=item.half[0] / ex)
         doc.layers.insert(at, layer)
         return "Paste", layer.id, {}
@@ -2085,7 +2092,7 @@ class Session(TextOps):
     def _adopt_painted(self, doc: Document) -> None:
         """Recognise masks and layers painted in an earlier version, which did not mark them.
 
-        A painted mask shows past the edge of its raster (`fill` 1) and a paint layer can grow to
+        A painted mask shows past the edge of its raster (`fill` 1) and a pixel layer can grow to
         cover the canvas; without the marks, a canvas change leaves such a mask hiding everything
         outside the old canvas. The app's own rasters are told by their size and format."""
         assets = self.ctx.assets
@@ -2093,8 +2100,9 @@ class Session(TextOps):
             m = layer.mask
             if m is not None and not m.layer and m.fill == 0.0 and m.channel == "luma" and max(assets.size(m.asset)) == brush.PAINT_LONG_SIDE and not assets.has_alpha(m.asset):
                 m.fill = 1.0
-            if isinstance(layer, ImageLayer) and not layer.paint and max(assets.size(layer.asset)) == brush.PAINT_LONG_SIDE and assets.has_alpha(layer.asset) and layer.name.startswith("Paint"):
-                layer.paint = True
+            # named as an earlier version named the layers it made to paint on ("Paint 2")
+            if isinstance(layer, ImageLayer) and layer.kind == "image" and max(assets.size(layer.asset)) == brush.PAINT_LONG_SIDE and assets.has_alpha(layer.asset) and layer.name.startswith("Paint"):
+                layer.kind = "pixels"
 
     def save(self, path: Path | None = None) -> Path:
         target = Path(path) if path is not None else self.path

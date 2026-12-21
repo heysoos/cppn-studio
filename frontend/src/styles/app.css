@@ -2225,7 +2225,7 @@ input[type="range"]::-moz-range-thumb {
   --kind: var(--c-series-3);
 }
 
-.layer-row[data-kind="paint"] {
+.layer-row[data-kind="pixels"] {
   --kind: var(--c-series-5);
 }
 

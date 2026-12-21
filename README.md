@@ -28,7 +28,7 @@ cppn-studio app                # add a .cppn path to open a project
 cppn-studio app --browser      # in your web browser instead of a window
 ```
 
-- **Layers**: CPPN, image, paint and text layers (brush, marquee, fill with a colour or gradient) with blend modes, opacity, masks and clipping.
+- **Layers**: CPPN, image, pixel and text layers (brush, marquee, fill with a colour or gradient) with blend modes, opacity, masks and clipping.
 - **Network**: presets, seed, zoom, input formulas, layer widths and activations. Randomize, or lock what should stay.
 - **Train**: pull a layer toward an image, a style, or other layers marked as target, while keeping its original look.
 - **Effects**: blur, colour, threshold, colormap, colour to alpha and more, stacked per layer.

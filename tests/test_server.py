@@ -466,7 +466,7 @@ def test_frames_carry_the_transform_they_were_rendered_under(served):
 
 
 def test_frames_say_which_image_they_show(served):
-    """A stroke can replace a mask (or a paint layer) and its placement in one go. Until the new
+    """A stroke can replace a mask (or a pixel layer) and its placement in one go. Until the new
     picture arrives, the UI has to know the one it holds was made from the old image."""
     client, session, _ = served
     layer = session.doc.layers[0]
@@ -475,7 +475,7 @@ def test_frames_say_which_image_they_show(served):
     asset = client.post("/api/assets?name=mask.png", content=buf.getvalue()).json()
     with client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "cmd", "seq": 1, "cmd": {"op": "set_mask", "id": layer.id, "mask": {"asset": asset["id"], "invert": True}}})
-        ws.send_json({"type": "cmd", "seq": 2, "cmd": {"op": "add_paint"}})
+        ws.send_json({"type": "cmd", "seq": 2, "cmd": {"op": "add_pixels"}})
         recv_json(ws, "state")
         paint = recv_json(ws, "state")["created"]
         ws.send_json({"type": "render", "layer": layer.id, "kind": "mask", "region": REGION, "req": 1})
@@ -511,7 +511,7 @@ def test_the_pixels_in_a_selection_are_copied_over_the_socket(served):
         ws.send_json({"type": "cmd", "seq": 1, "cmd": {"op": "paste_layers", "above": layer.id}})
         state = recv_json(ws, "state")
         pasted = state["doc"]["layers"][1]
-        assert state["created"] == pasted["id"] and pasted["kind"] == "image" and pasted["paint"]
+        assert state["created"] == pasted["id"] and pasted["kind"] == "pixels"
         assert state["undo"]["undoLabel"] == "Paste"
         ws.send_json({"type": "copy", "layers": [layer.id], "selection": {"shape": "rect", "box": [9, 9, 10, 10]}})
         assert "nothing to copy" in recv_json(ws, "error")["message"]

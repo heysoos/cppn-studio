@@ -270,7 +270,7 @@ def test_text_layers_save_and_load():
     doc = Document(canvas=CANVAS, layers=[text_layer(text="a\nb", box=[120.0, 80.0], leading=70.0, caps=True, stroke_width=2.0)])
     again = doc_from_json(doc_to_json(doc))
     assert again == doc
-    assert json.loads(doc_to_json(doc))["schema"] == 8
+    assert json.loads(doc_to_json(doc))["schema"] == 9
 
 
 def test_older_documents_still_load():
@@ -362,7 +362,7 @@ def test_rasterize_turns_text_into_pixels_that_look_the_same(session):
     before = render_layer(session.doc.layers[-1], session.doc.canvas, canvas_region(session.doc.canvas), session.ctx)
     session.apply({"op": "rasterize_layer", "id": made}, gesture="r")
     after = session.doc.layers[-1]
-    assert isinstance(after, ImageLayer) and after.paint and after.id == made
+    assert isinstance(after, ImageLayer) and after.kind == "pixels" and after.id == made
     assert session.ctx.assets.size(after.asset) == (200, 100)
     out = render_layer(after, session.doc.canvas, canvas_region(session.doc.canvas), session.ctx)
     assert (out[..., 3] - before[..., 3]).abs().max() < 0.01

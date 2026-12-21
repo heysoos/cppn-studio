@@ -88,7 +88,7 @@ describe("strokes the engine will never draw", () => {
 
 describe("a stroke on a layer the engine has not drawn yet", () => {
   const waiting = (layer: string, kind: "mask" | "layer") => new PendingStrokes(layer, kind, 1, 1);
-  it("is drawn on clear pixels: a new paint layer shows its first stroke from the first dab", () => {
+  it("is drawn on clear pixels: a new pixel layer shows its first stroke from the first dab", () => {
     expect(drawsBlank("p", { layer: "p", mode: 2 }, null)).toBe(true);
     expect(drawsBlank("p", { layer: "p", mode: 3 }, null)).toBe(true);
     expect(drawsBlank("p", null, waiting("p", "layer"))).toBe(true);

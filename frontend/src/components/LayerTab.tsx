@@ -16,7 +16,7 @@ import { BrushIcon, ImageIcon, LayerIcon, MaskIcon, NoneIcon, SnapBackIcon } fro
 const SOURCE_TILES: { value: MaskTile; label: string; help: string; icon: JSX.Element }[] = [
   { value: "none", label: "None", help: "No mask: the whole layer shows.", icon: <NoneIcon /> },
   { value: "image", label: "Image", help: "An image file decides where the layer shows.", icon: <ImageIcon /> },
-  { value: "paint", label: "Paint", help: "Paint the mask with the brush: it hides, or with Reveal shows again.", icon: <BrushIcon /> },
+  { value: "pixels", label: "Pixels", help: "Paint the mask with the brush: it hides, or with Reveal shows again.", icon: <BrushIcon /> },
   { value: "layer", label: "Layer", help: "A layer's picture, kept live: a CPPN layer's mask follows its network.", icon: <LayerIcon /> },
 ];
 
@@ -51,7 +51,7 @@ export function LayerTab({ layer }: { layer: Layer }) {
     if (value === tile) return;
     if (value === "none") sendCmd({ op: "set_mask", id: layer.id, mask: null });
     else if (value === "image") void importMask();
-    else if (value === "paint") {
+    else if (value === "pixels") {
       chooseTool("brush", () => setBrush({ on: "mask", erase: true }));
     } else if (!fromLayer) fromLayerId(layer.id);
   };
@@ -163,7 +163,7 @@ export function LayerTab({ layer }: { layer: Layer }) {
             )}
             <Button
               onClick={() => applyMask(layer.id)}
-              help="Bakes the mask into the layer's pixels and removes it. It looks the same; a CPPN layer becomes an image you can paint."
+              help="Bakes the mask into the layer's pixels and removes it. It looks the same; a CPPN layer becomes a pixel layer."
             >
               <Icon name="apply" size={16} />
               Apply mask

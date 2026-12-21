@@ -21,7 +21,7 @@ from cppn_studio.net.coords import canvas_region
 W, H = 60, 40  # aspect 1.5: x from -1.5 to 1.5, y from -1 to 1
 # lies on pixel edges: x 15..39, y 10..30
 BOX = {"shape": "rect", "box": [-0.75, -0.5, 0.45, 0.5]}
-KINDS = ["cppn", "image", "paint", "text"]
+KINDS = ["cppn", "image", "pixels", "text"]
 
 
 def _png(colour=(200, 30, 30), size=(8, 8)):
@@ -47,8 +47,8 @@ def _make(s, kind) -> str:
         layer = s.apply({"op": "add_image", "asset": asset})
         s.apply({"op": "set_layer", "id": layer, "props": {"transform": {"tx": 0.1, "ty": 0.05, "rotation": 0.0, "scale": 1.2}}})
         return layer
-    if kind == "paint":
-        layer = s.apply({"op": "add_paint"})
+    if kind == "pixels":
+        layer = s.apply({"op": "add_pixels"})
         s.apply({"op": "fill", "id": layer, "on": "layer", "colour": "#20c040"})
         s.apply({"op": "paint", "id": layer, "on": "layer", "points": [[-1.2, -0.6], [1.2, 0.6]], "size": 0.4, "colour": "#ff00ff"})
         return layer
@@ -75,7 +75,7 @@ def _inside() -> torch.Tensor:
 
 def _well_inside() -> torch.Tensor:
     """The selection less a pixel at its edge, where a raster finer than the canvas (a mask, a
-    paint layer) is sampled through a mip level that reaches across the edge."""
+    pixel layer) is sampled through a mip level that reaches across the edge."""
     inside = torch.zeros(H, W, dtype=torch.bool)
     inside[11:29, 16:38] = True
     return inside
@@ -109,7 +109,7 @@ def test_copy_with_a_selection_pastes_those_pixels_as_a_new_layer_where_they_wer
     layers = [l.id for l in session.doc.layers]
     assert len(layers) == count + 1 and layers.index(pasted) == layers.index(source) + 1
     layer = _layer(session, pasted)
-    assert isinstance(layer, ImageLayer) and layer.paint and layer.mask is None and not layer.effects
+    assert isinstance(layer, ImageLayer) and layer.kind == "pixels" and layer.mask is None and not layer.effects
     got = _seen(session, pasted)
     inside = _inside()
     assert torch.allclose(_premultiplied(got)[inside], _premultiplied(before)[inside], atol=0.03)
@@ -154,7 +154,7 @@ def test_copy_from_a_mask_pastes_the_mask_as_grey(session):
 
 
 def test_copy_merged_takes_everything_that_shows(session):
-    _make(session, "paint")
+    _make(session, "pixels")
     top = _make(session, "image")
     session.apply({"op": "set_layer", "id": top, "props": {"opacity": 0.5}})
     whole = composite_region(session.doc, canvas_region(session.doc.canvas), session.ctx)
@@ -194,7 +194,7 @@ def test_pasted_pixels_can_be_filled_and_painted_inside_a_selection(session):
 
 
 def test_pasted_pixels_survive_opening_another_project(session, tmp_path):
-    source = _setup(session, "paint")
+    source = _setup(session, "pixels")
     before = _seen(session, source)
     session.copy_pixels(source, BOX)
     session.new(W, H, 72)
@@ -210,7 +210,7 @@ def test_copy_needs_a_layer(session):
 
 def test_an_image_pasted_from_another_app_goes_above_the_selected_layer(session):
     bottom = session.doc.layers[0].id
-    session.apply({"op": "add_paint"})
+    session.apply({"op": "add_pixels"})
     asset = session.import_asset(_png(), "clipboard.png")["id"]
     pasted = session.apply({"op": "add_image", "asset": asset, "above": bottom})
     assert [l.id for l in session.doc.layers].index(pasted) == 1

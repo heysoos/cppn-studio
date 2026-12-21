@@ -89,13 +89,13 @@ export function docToUv(rendered: Affine, current: Affine, region: Region): Affi
 export type Rendered = { toLocal: Affine; region: Region; asset?: string; invert?: boolean };
 
 // A brush stroke can make the engine replace an image and its placement in one go (a mask redrawn
-// the right way up, a paint layer put back on the canvas). The new document arrives before the new
+// the right way up, a pixel layer put back on the canvas). The new document arrives before the new
 // raster, and the old raster only makes sense with the old placement: it is shown as it was
 // rendered until the new one is here. While the image is the same, a raster follows its layer.
 
 /** Document point -> texture coordinate of a layer's cached raster. */
 export function layerLookup(layer: Layer, raster: Rendered): Affine {
-  const replaced = layer.kind === "image" && raster.asset !== undefined && raster.asset !== layer.asset;
+  const replaced = (layer.kind === "image" || layer.kind === "pixels") && raster.asset !== undefined && raster.asset !== layer.asset;
   return docToUv(raster.toLocal, replaced ? raster.toLocal : localAffine(layer.transform), raster.region);
 }
 

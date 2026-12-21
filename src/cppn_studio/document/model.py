@@ -298,23 +298,34 @@ class CPPNLayer:
 
 @dataclass(kw_only=True)
 class ImageLayer:
+    """A layer of pixels: an imported image (kind "image", live until rasterized or painted on) or a
+    pixel layer (kind "pixels"), made in the app to draw on: its raster grows, in its own space,
+    when an edit needs room."""
+
     id: str
     name: str
     asset: str
-    kind: str = "image"
+    kind: str = "image"  # one of IMAGE_KINDS
     visible: bool = True
     opacity: float = 1.0
     blend: str = "normal"
     transform: Transform = field(default_factory=Transform)
     mask: Mask | None = None
     target: bool = False  # part of the training target, not of the picture
-    paint: bool = False  # made in the app to draw on: its raster grows, in its own space, when an edit needs room
     # The box [x0, y0, x1, y1] in the layer's own space that the raster covers; None: the image is
     # contain-fitted in the canvas, centred (as an imported image is). Set when a raster grows.
     frame: list[float] | None = None
     clip: bool = False  # clipped to the layer below: it shows only where that layer does (a clipping mask)
     effects: list[Effect] = field(default_factory=list)  # applied in order, after the layer is drawn
     effects_on: bool = True  # the whole stack on or off, keeping each effect's own eye
+
+
+IMAGE_KINDS = ("image", "pixels")
+
+
+def is_pixels(layer) -> bool:
+    """A pixel layer: the brush, fill and Delete change its own pixels."""
+    return isinstance(layer, ImageLayer) and layer.kind == "pixels"
 
 
 FILL_STYLES = ("solid", "linear", "radial")

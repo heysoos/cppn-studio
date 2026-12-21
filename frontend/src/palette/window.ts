@@ -44,6 +44,6 @@ export function imageSources(doc: Doc, layerId: string): { asset: string; label:
   };
   const me = doc.layers.find((l) => l.id === layerId);
   if (me && me.kind === "cppn") for (const o of me.train?.objectives ?? []) if (o.source === "image") add(o.asset, "Target");
-  for (const l of doc.layers) if (l.kind === "image") add(l.asset, l.name);
+  for (const l of doc.layers) if (l.kind === "image" || l.kind === "pixels") add(l.asset, l.name);
   return out;
 }

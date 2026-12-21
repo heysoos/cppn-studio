@@ -21,11 +21,11 @@ export function maskSources(layer: Layer, layers: Layer[]): { value: string; lab
   ];
 }
 
-export type MaskTile = "none" | "image" | "paint" | "layer";
+export type MaskTile = "none" | "image" | "pixels" | "layer";
 
 /** Which Source tile is lit: the brush while it paints this mask, else what the mask is made from. */
 export function maskTile(layer: Layer, painting: boolean): MaskTile {
-  if (painting) return "paint";
+  if (painting) return "pixels";
   const mask = layer.mask;
   return !mask ? "none" : mask.layer ? "layer" : "image";
 }

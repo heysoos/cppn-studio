@@ -26,8 +26,8 @@ describe("mask source tiles", () => {
     expect(maskTile(layer("a"), false)).toBe("none");
     expect(maskTile(layer("a", imageMask), false)).toBe("image");
     expect(maskTile(layer("a", { ...imageMask, asset: "", layer: "b" }), false)).toBe("layer");
-    expect(maskTile(layer("a"), true)).toBe("paint");
-    expect(maskTile(layer("a", imageMask), true)).toBe("paint");
+    expect(maskTile(layer("a"), true)).toBe("pixels");
+    expect(maskTile(layer("a", imageMask), true)).toBe("pixels");
   });
 
   it("the Layer tile's choices are this layer, then the others", async () => {

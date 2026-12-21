@@ -56,9 +56,9 @@ def test_json_roundtrip_is_lossless():
 
 def test_schema_newer_than_supported_is_rejected():
     text = doc_to_json(_doc())
-    assert '"schema": 8' in text
+    assert '"schema": 9' in text
     with pytest.raises(ProjectVersionError):
-        doc_from_json(text.replace('"schema": 8', '"schema": 99'))
+        doc_from_json(text.replace('"schema": 9', '"schema": 99'))
 
 
 def test_defaults_are_not_shared_between_instances():

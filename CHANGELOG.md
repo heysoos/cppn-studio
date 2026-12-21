@@ -28,9 +28,13 @@ presets and recovery copies stay where they were.
   in app.log.
 - **Examples**: `examples/screenshot.cppn`, the project in the README's screenshot.
 - The Show switch (Artwork, Both, Targets) centres its icons and labels.
+- **Pixel layers**: the paint layer is now called a pixel layer (**+ Pixels** in the Layers
+  panel), and the mask sources read None, Image, Pixels and Layer. Projects and recovery copies
+  with paint layers open with them as pixel layers. For Claude, `add_pixels` adds one
+  (`add_paint` still works).
 - **Free transform** (Ctrl+T) stretches: a side handle stretches one way, a corner both (Shift
   keeps the proportions), and dragging past the opposite side flips. Layers keep a scale for each
-  axis; older projects open with their one scale on both. Painting on a stretched paint layer
+  axis; older projects open with their one scale on both. Painting on a stretched pixel layer
   keeps the brush round, and masks stay put when a stretched, turned layer is linked, unlinked or
   rasterized.
 - Turned text exports exactly as it shows.
@@ -54,7 +58,7 @@ presets and recovery copies stay where they were.
 - **Gradients**: click the Fill bar's strip for the gradient window (presets, harmonies, up to 16
   stops). Fill has its own bucket cursor.
 - **Copy and paste pixels**: with a selection, Ctrl+C copies the selected layer's pixels inside it
-  (Ctrl+Shift+C everything that shows), Ctrl+V pastes them as a new paint layer in place, Ctrl+X
+  (Ctrl+Shift+C everything that shows), Ctrl+V pastes them as a new pixel layer in place, Ctrl+X
   cuts. Works on every layer kind; live layers are hidden through their mask, not rasterized.
   Images copied in other apps paste as image layers.
 - **Text**: the font menu previews a font on hover and steps with the arrow keys, also when closed.

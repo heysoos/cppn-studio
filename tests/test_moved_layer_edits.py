@@ -38,8 +38,8 @@ def _shown(s, layer_id, size=(60, 40)) -> np.ndarray:
 
 
 def _blob(s, transform):
-    """A paint layer with a white square in the middle of its raster, then moved by `transform`."""
-    layer = s.apply({"op": "add_paint"})
+    """A pixel layer with a white square in the middle of its raster, then moved by `transform`."""
+    layer = s.apply({"op": "add_pixels"})
     s.apply({"op": "fill", "id": layer, "on": "layer", "colour": "#ffffff", "selection": {"shape": "rect", "box": [-0.3, -0.3, 0.3, 0.3]}})
     s.apply({"op": "set_layer", "id": layer, "props": {"transform": transform}})
     return layer
@@ -130,7 +130,7 @@ def test_a_stroke_on_a_stretched_layer_inside_its_raster_keeps_it(session):
     assert _close(_transform(session, layer), STRETCHED)
 
 
-def test_apply_mask_on_a_moved_paint_layer_keeps_it_where_it_is(session):
+def test_apply_mask_on_a_moved_pixel_layer_keeps_it_where_it_is(session):
     layer = _blob(session, TURNED)
     session.apply({"op": "clear", "id": layer, "on": "mask", "selection": {"shape": "rect", "box": [0.0, -1.0, 1.5, 1.0]}})
     before = _shown(session, layer)
@@ -168,7 +168,7 @@ def test_sample_image_reads_a_raster_in_its_frame(session):
 def test_a_grown_layer_keeps_its_place_when_the_canvas_changes_shape(session, mode):
     layer = _blob(session, TURNED)
     session.apply({"op": "fill", "id": layer, "on": "layer", "colour": "#ff0000", "selection": {"shape": "rect", "box": [-1.5, -1.0, -1.0, 1.0]}})
-    plain = session.apply({"op": "add_paint"})  # a raster still fitted to the canvas, for comparison
+    plain = session.apply({"op": "add_pixels"})  # a raster still fitted to the canvas, for comparison
     session.apply({"op": "fill", "id": plain, "on": "layer", "colour": "#ffffff", "selection": {"shape": "rect", "box": [-0.3, -0.3, 0.3, 0.3]}})
     session.apply({"op": "set_layer", "id": plain, "props": {"transform": TURNED}})
     session.apply({"op": "set_canvas", "props": {"width_px": 40, "height_px": 40}, "layers": mode})

@@ -21,7 +21,7 @@ def session(device, tmp_path):
 
 def _fill(s, color="#ffffff", fill="solid"):
     """A layer of pixels filled with a colour, or a black-to-white ramp from left to right."""
-    layer = s.apply({"op": "add_paint"})
+    layer = s.apply({"op": "add_pixels"})
     aspect = s.doc.canvas.width_px / s.doc.canvas.height_px
     how = {"colour": color} if fill == "solid" else {"gradient": {"kind": "linear", "from": [-aspect, 0], "to": [aspect, 0], "stops": [[0, "#000000"], [1, "#ffffff"]]}}
     s.apply({"op": "fill", "id": layer, "on": "layer", **how})
@@ -143,7 +143,7 @@ def test_a_copy_of_a_layer_that_masks_itself_masks_itself(session):
 
 def _edge(s):
     """A layer that is black on the left half and white on the right, with a hard edge."""
-    layer = s.apply({"op": "add_paint"})
+    layer = s.apply({"op": "add_pixels"})
     stops = [[0, "#000000"], [0.5, "#000000"], [0.5001, "#ffffff"], [1, "#ffffff"]]
     s.apply({"op": "fill", "id": layer, "on": "layer", "gradient": {"kind": "linear", "from": [-4 / 3, 0], "to": [4 / 3, 0], "stops": stops}})
     return layer

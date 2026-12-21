@@ -158,7 +158,7 @@ def test_a_mask_painted_with_a_round_tip_looks_as_it_did(session, name, feather)
 
 
 def test_the_eraser_removes_pixels_with_any_tip(session):
-    session.apply({"op": "add_paint"})
+    session.apply({"op": "add_pixels"})
     paint = lambda: session.doc.layers[-1]  # noqa: E731
     base = {"op": "paint", "id": paint().id, "on": "layer", "points": [[0.0, 0.0]], "size": 0.6, "colour": "#ff0000"}
     session.apply({**base, "tip": {"shape": "round", "hardness": 1}})
@@ -179,7 +179,7 @@ def test_a_tips_angle_follows_a_rotated_layer(session):
     from cppn_studio.composite.compositor import composite_region
     from cppn_studio.net.coords import canvas_region
 
-    paint = session.apply({"op": "add_paint"})
+    paint = session.apply({"op": "add_pixels"})
     session.apply({"op": "set_layer", "id": paint, "props": {"transform": {"rotation": 1.5707963}}})
     flat = {"shape": "round", "hardness": 1, "roundness": 0.2, "angle": 0}
     session.apply({"op": "paint", "id": paint, "on": "layer", "points": [[0.0, 0.0]], "size": 0.8, "tip": flat, "colour": "#ffffff"})
