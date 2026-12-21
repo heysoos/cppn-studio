@@ -151,7 +151,7 @@ export function FontPicker({ font, style, onChange, onTry }: { font: string; sty
   };
 
   return (
-    <div className="font-picker" ref={root}>
+    <div className="font-picker" ref={root} data-keeps-focus>
       <button
         type="button"
         ref={button}
