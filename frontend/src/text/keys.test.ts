@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { textKey, typeOwns } from "./keys";
+import { keyForArmedPicker, textKey, typeOwns } from "./keys";
 import { layout, type Metrics } from "./layout";
 
 const metrics: Metrics = { upm: 1000, ascender: 800, descender: -200, lineGap: 0, capHeight: 700, xHeight: 500, missing: 500, advances: {}, kern: [] };
@@ -59,5 +59,18 @@ describe("type tool pointer", () => {
     expect(typeOwns(at(true))).toBe(true);
     expect(typeOwns(at(false))).toBe(false);
     expect(typeOwns(null)).toBe(false);
+  });
+});
+
+describe("keys while typing, with a picker armed", () => {
+  it("leave the arrows to an armed picker (the font button, a select), like the blend-mode control", () => {
+    expect(keyForArmedPicker({ tag: "BUTTON", role: "combobox" }, "ArrowDown")).toBe(true);
+    expect(keyForArmedPicker({ tag: "SELECT" }, "ArrowUp")).toBe(true);
+  });
+  it("send every other key, and arrows from other controls, to the text", () => {
+    expect(keyForArmedPicker({ tag: "BUTTON", role: "combobox" }, "a")).toBe(false);
+    expect(keyForArmedPicker({ tag: "BUTTON", role: "combobox" }, "ArrowLeft")).toBe(false);
+    expect(keyForArmedPicker({ tag: "BUTTON" }, "ArrowDown")).toBe(false);
+    expect(keyForArmedPicker(null, "ArrowDown")).toBe(false);
   });
 });

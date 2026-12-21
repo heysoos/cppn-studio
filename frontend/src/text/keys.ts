@@ -51,3 +51,13 @@ export function typeOwns(target: unknown): boolean {
   const el = target as { closest?: (q: string) => unknown } | null;
   return !!el && typeof el.closest === "function" && !!el.closest(".text-overlay");
 }
+
+type Focused = { tag: string; role?: string } | null;
+
+/** A key pressed while typing that belongs to the focused control instead: the up and down arrows
+ * of an armed picker (the font button, a select such as the blend mode), which step it while it is
+ * closed. Every other key still goes to the text. */
+export function keyForArmedPicker(focused: Focused, key: string): boolean {
+  if (!focused || (key !== "ArrowUp" && key !== "ArrowDown")) return false;
+  return focused.tag === "SELECT" || focused.role === "combobox";
+}
