@@ -208,7 +208,7 @@ any time.
 | T | text: click for point text, drag a box for paragraph text |
 | H or Space | pan |
 | Wheel; Ctrl+0 or middle click | zoom; fit |
-| Ctrl+T | transform box: drag a side handle to stretch one way, a corner to stretch both (Shift keeps the proportions, Alt works about the centre; dragging past the opposite side flips), the inside to move, outside it to turn (Shift: 15° steps). Enter or Esc leaves. |
+| Ctrl+T | transform box: drag a side handle to stretch one way, a corner to stretch both (Shift keeps the proportions, Alt works about the centre; dragging past the opposite side flips), the inside to move, outside it to turn (Shift: 15° steps). Enter applies, Esc cancels. Picking another tool or layer, saving, opening, exporting or resizing the canvas first asks "Apply the transformation?": Apply, Don't Apply (puts the layers back) or Cancel (stays in the box); Enter applies, Esc cancels. |
 | Ctrl+Z, Ctrl+Y | undo, redo |
 | Ctrl+C, Ctrl+V | copy the selection's pixels (or, with none, the selected layers), paste them above the selected layer; Ctrl+Shift+C copies merged; an image from another app pastes as a layer |
 | Ctrl+S, Ctrl+E | save, export |
