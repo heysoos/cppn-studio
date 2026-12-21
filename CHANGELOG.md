@@ -1,5 +1,13 @@
 # Changes
 
+## 0.3.2 (not released yet)
+
+### MCP
+
+- **The MCP server is light while idle**: about 20 MB instead of 150–500 MB and no GPU memory. It
+  starts the engine on the first tool call and stops it after 10 minutes without one
+  (`--idle-stop`); the next call reopens the document as it was, without its undo history.
+
 ## 0.3.1 (not released yet)
 
 ### Speed
@@ -19,12 +27,6 @@
   not drawn at all in an export.
 - The rough first picture of a slow layer is as sharp as this computer can draw in time: the engine
   learns its speed as it goes.
-
-### MCP
-
-- **The MCP server is light while idle**: about 20 MB instead of 150–500 MB and no GPU memory. It
-  starts the engine on the first tool call and stops it after 10 minutes without one
-  (`--idle-stop`); the next call reopens the document as it was, without its undo history.
 
 ## 0.3.0
 
