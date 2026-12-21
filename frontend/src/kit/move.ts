@@ -25,7 +25,7 @@ export function isHandleTarget(target: { closest(sel: string): unknown } | null)
 const placed = new Map<string, { x: number; y: number }>();
 
 /** A window you move by its title bar. Spread `handle` on the bar and `style` on the window;
- * a double-click on the bar puts it back in the middle. */
+ * a double-click on the bar centres it. */
 export function useMovable(name: string) {
   const [off, setOff] = useState(() => placed.get(name) ?? { x: 0, y: 0 });
   const box = useRef<HTMLElement | null>(null);

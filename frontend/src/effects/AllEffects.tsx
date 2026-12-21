@@ -217,16 +217,16 @@ function AllEffects({ onClose }: { onClose: () => void }) {
         </div>
         <div className="allfx-foot">
           <span>
-            <b>Click</b> or <b>Enter</b> adds
+            <b>Click</b>, <b>Enter</b>: add
           </span>
           <span>
-            <b>Shift</b>-click adds and keeps this open
+            <b>Shift</b>-click: add, stay open
           </span>
           <span>
-            <b>↑ ↓ ← →</b> move
+            <b>↑ ↓ ← →</b>: move
           </span>
           <span>
-            <b>Esc</b> closes
+            <b>Esc</b>: close
           </span>
         </div>
       </div>

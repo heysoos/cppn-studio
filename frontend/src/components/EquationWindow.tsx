@@ -11,7 +11,7 @@ let mounted = 0;
 type Focused = { matches?: (selector: string) => boolean } | null;
 
 /** Whether Esc closes the window: not while a confirm is asked over it, nor from a field that
- * Esc puts back (a number being typed); a formula field gives it up. */
+ * Esc cancels (a number being typed); a formula field gives it up. */
 export function escClosesEditor(target: Focused, confirmOpen: boolean): boolean {
   if (confirmOpen) return false;
   return !(target?.matches?.("input, textarea, select") && !target.matches("input.input-text"));

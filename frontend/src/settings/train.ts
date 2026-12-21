@@ -23,7 +23,7 @@ export const TRAIN = {
   }),
   lr_decay: amount({
     label: "Decay",
-    help: "The learning rate is multiplied by this every so many steps, so training settles. 1 keeps it the same.",
+    help: "The learning rate is multiplied by this every so many steps, so training settles. 1: no decay.",
     min: 0.1,
     max: 1,
     default: 1,

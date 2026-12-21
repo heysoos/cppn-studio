@@ -2320,7 +2320,7 @@ input[type="range"]::-moz-range-thumb {
   background: none;
 }
 
-/* a pop-up window's title bar moves it; a double-click puts it back in the middle */
+/* a pop-up window's title bar moves it; a double-click centres it */
 [data-handle] {
   cursor: grab;
   user-select: none;

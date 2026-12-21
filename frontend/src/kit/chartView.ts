@@ -1,6 +1,6 @@
 /**
  * The part of a run a step chart shows. `null` is the whole run. A view is a span of steps and
- * where it ends; `end: null` keeps it at the latest step, so it follows a run that is going on.
+ * where it ends; `end: null` holds it at the latest step, so it follows a run that is going on.
  */
 export type ChartView = { span: number; end: number | null } | null;
 

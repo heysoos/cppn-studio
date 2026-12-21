@@ -24,7 +24,7 @@ const THUMB = 40;
 
 /** The layer's small picture. `view` names where it is shown, so two views of one layer are both drawn. */
 /** `painting`: the brush paints this picture (outlined). `onPick`: a click on it picks it to paint. */
-/** The fx marker's help and handlers: click turns the layer's effects on or off, right-click resets them to on. */
+/** The fx marker's help and handlers: click turns the layer's effects on or off, right-click switches them all on. */
 export function fxMarkerProps(layer: Pick<Layer, "id" | "effects_on">, sendCmd: (cmd: Command) => void): ButtonHTMLAttributes<HTMLButtonElement> {
   const set = (on: boolean) => sendCmd({ op: "set_layer", id: layer.id, props: { effects_on: on } });
   return {

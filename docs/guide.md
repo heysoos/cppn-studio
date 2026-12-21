@@ -48,7 +48,7 @@ bar, the tools, dialogs) the same text shows as a tooltip.
 - **Tips**: hard round, soft round, airbrush, flat, calligraphy, chalk and spatter, as small pictures of a stroke. Right-click the tiles for the hard round tip.
 - **Size**, **Hardness** (how much of the tip is solid before it fades), **Opacity** (the most a stroke covers, however often it crosses itself) and **Flow** (how much each dab adds: the airbrush's low flow builds up where you go over it again).
 - **Tip** unfolds **Spacing** (the gap between dabs), **Angle** and **Roundness** (a flat or slanted tip) and **Scatter** (dabs land off the line).
-- On pixels the brush paints the front of the two colours at the foot of the tool bar (the same pair the fill, gradients and new text use): click a swatch for the colour window (hue, saturation, value, hex and a Recent row), X or the arrow swaps them, D or the small pair puts them back to white over black. On a mask the swatches show white (Reveal) and black (Hide) instead. The **Recent** row (in the colour, gradient and layer palette windows) holds the colours you have painted with: click one to use it. The eraser removes pixels. Alt-click (brush or fill) picks the front colour from the canvas; Shift-click draws a straight line from the last dab. On a CPPN, image or fill layer the brush and fill paint on a new paint layer above it (the bar says so).
+- On pixels the brush paints the front of the two colours at the foot of the tool bar (the same pair the fill, gradients and new text use): click a swatch for the colour window (a saturation/value square, a hue strip, hex, the Recent row, and H/S/V sliders folded under **HSV**; Enter: apply · Esc: cancel), X or the arrow swaps them, D or the small pair sets the default colours (white over black). On a mask the swatches show white (Reveal) and black (Hide) instead. The **Recent** row (in the colour, gradient and layer palette windows) holds the colours you have painted with: click one to use it. The eraser removes pixels. Alt-click (brush or fill) picks the front colour from the canvas; Shift-click draws a straight line from the last dab. On a CPPN, image or fill layer the brush and fill paint on a new paint layer above it (the bar says so).
 - On a mask the bar is shorter: **Hide** or **Reveal** (X swaps), four tips, Size, Hardness, Opacity, and how the mask is shown (**Overlay**, **Result**, **Mask only**). The eraser hides.
 - While you draw, the canvas shows the stroke dab for dab as the engine paints it.
 - The **marquee** (M) selects a **Rectangle** or an **Ellipse**: Shift makes it square, Alt draws it from the centre. With a selection, Shift-drag adds to it, Alt-drag takes away, and a drag inside it moves it (as do the arrow keys, Shift for 10 px); the bar has the same New / Add / Subtract. Ctrl+A selects all, Ctrl+Shift+I inverts, Ctrl+Shift+D brings the last selection back. The brush, the eraser and fill stay inside it. A click, Ctrl+D or Esc deselects.
@@ -69,7 +69,7 @@ The tab keeps the network diagram on top and shows one section at a time, picked
   inputs into every layer: crisp interference that grows finer with depth (**Frequency** sets how
   fast).
 - **Fourier features** (under Inputs, tanh only) show example waves. **Waves** picks how they are drawn: **Classic** (the original: mostly broad, a few very fine), or one set of waves with cos and sin of each, as in Tancik et al.: **Gauss** (every direction, around the scale), **Even** (spread evenly up to it), **Grid** (along each input: plaids) or **Octaves** (every direction, as many at each octave: natural texture). Outside Classic, **Feature scale** counts cycles across the canvas, and **First layer rate** (Train) sets how fast the waves themselves learn.
-- **Outputs** is the colour model, as tiles (RGB, HSV, OKLab, **Palette**), plus an **Alpha** switch that adds transparency to any of them. HSV's hue wraps all the way round the wheel. OKLab gives even-looking, vivid colours; what falls outside what a screen shows is brought in without turning its hue. **Palette** reads one output through a strip of colours; click the strip for the palette window: presets, a harmony wheel, cosine waves, colours picked from a picture, and the stops themselves. **Loop** wraps the value so the last colour blends back to the first; **Mix** blends in RGB or OKLab. The window edits live and is one undo step; Close puts it back. Projects with an RGBA output open as RGB with Alpha on, and look the same.
+- **Outputs** is the colour model, as tiles (RGB, HSV, OKLab, **Palette**), plus an **Alpha** switch that adds transparency to any of them. HSV's hue wraps all the way round the wheel. OKLab gives even-looking, vivid colours; what falls outside what a screen shows is brought in without turning its hue. **Palette** reads one output through a strip of colours; click the strip for the palette window: presets, a harmony wheel, cosine waves, colours picked from a picture, and the stops themselves. **Loop** wraps the value so the last colour blends back to the first; **Mix** blends in RGB or OKLab. The window edits live and is one undo step; Cancel (Esc) restores the palette. Projects with an RGBA output open as RGB with Alpha on, and look the same.
 - **Latent**: a circle with one spoke per value (below 0 inside the
   dashed ring): drag across the spokes to set the values the stroke crosses; right-click a dot resets
   it. After a layer trains, the values it trained with show faintly, and the hooked arrow snaps back
@@ -173,10 +173,10 @@ any time.
   opacity too). **Colormap** maps brightness, one channel or opacity onto viridis, magma, inferno,
   plasma, cividis or turbo (Reverse flips it, Amount fades it in).
 - **Colour to alpha**: the dropper beside the colour picks from the canvas: hold the mouse down and
-  move, and the colour follows live, read from the picture before this effect; release keeps it (one
+  move, and the colour follows live, read from the picture before this effect; release applies it (one
   undo step), Esc cancels. The strip under it shows the colours around the chosen one, as transparent
   as the effect leaves them, over the opacity curve; drag its two marks to set **Range** and
-  **Falloff**, right-click resets them.
+  **Falloff**; right-click resets both.
 
 ## Text
 
@@ -202,10 +202,10 @@ any time.
 | V | move |
 | R | rotate (Shift for 15° steps) |
 | S | scale |
-| B | brush: `[` `]` size, Shift+`[` `]` hardness, 0-9 opacity (0 is 100%), X swaps the colours (on a mask, hide and reveal), D resets them |
+| B | brush: `[` `]` size, Shift+`[` `]` hardness, 0-9 opacity (0 is 100%), X swaps the colours (on a mask, hide and reveal), D: default colours |
 | E | eraser: the same keys; removes pixels, on a mask hides |
 | M | marquee: Shift square, Alt from the centre; with a selection Shift-drag adds, Alt-drag subtracts, drag inside or the arrows move it; Ctrl+A all, Ctrl+Shift+I invert, Ctrl+D or Esc deselects, Ctrl+Shift+D reselects; Delete empties the selection, Ctrl+X cuts it |
-| G | fill: click fills, drag lays a gradient (Shift: 15° steps); X swaps the colours, D resets them; Alt-click picks a colour |
+| G | fill: click fills, drag lays a gradient (Shift: 15° steps); X swaps the colours, D: default colours; Alt-click picks a colour |
 | T | text: click for point text, drag a box for paragraph text |
 | H or Space | pan |
 | Wheel; Ctrl+0 or middle click | zoom; fit |
