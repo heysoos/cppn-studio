@@ -116,7 +116,7 @@ def test_settings_changed_mid_run_apply_on_the_next_slice(session):
     while session.state()["undo"]["canUndo"]:
         labels.append(session.state()["undo"]["undoLabel"])
         session.undo()
-    assert labels == ["New seed", "Train layer", "Train layer", "Training settings"]
+    assert labels == ["New seed", "Train layer", "Training settings", "Train layer"]  # in the order they began
 
 
 def test_a_network_setting_that_keeps_the_weights_does_not_end_the_run(session):
@@ -214,7 +214,8 @@ def test_training_over_the_socket_reports_progress_and_stays_responsive(session)
             ws.send_json({"type": "train", "action": "pause", "layer": layer})
             paused = until("train_status", lambda m: m["status"] == "paused")
             ws.send_json({"type": "train", "action": "stop", "layer": layer})
-            assert until("state", lambda m: m["undo"]["undoLabel"] == "Train layer")["doc"]["layers"][0]["trained_steps"] == paused["step"]
+            stopped = until("state", lambda m: m["doc"]["layers"][0]["trained_steps"] == paused["step"])
+            assert stopped["undo"]["undoLabel"] != "Train layer"  # the opacity edit made during the run sits above it
 
 
 def _count_input_builds(monkeypatch):
@@ -681,3 +682,31 @@ def test_smoothed_previews_show_the_average_while_training(session):
     session.train_run(30, until_step=6)  # the next slice takes up the raw weights and steps on
     assert trainer.step == 6
     session.train_stop()
+
+
+def test_undo_during_a_run_takes_back_a_stroke_made_in_it_before_the_run(session):
+    """A run sits in the history where it began: Ctrl+Z during it undoes the stroke made while it
+    ran (the step the undo button names), then the run."""
+    layer = session.doc.layers[0]
+    seeded = {k: v.clone() for k, v in session.ctx.nets.get(layer).state_dict().items()}
+    unmasked = session.doc.layers[0].mask
+    session.train_start(layer.id)
+    session.train_run(0.02)
+    session.apply({"op": "paint", "id": layer.id, "on": "mask", "points": [[-0.6, 0.1], [0.4, 0.3]], "size": 0.5, "erase": True})
+    masked = session.doc.layers[0].mask
+    assert masked != unmasked
+    session.train_run(0.02)
+    assert session.state()["undo"]["undoLabel"] == "Paint mask"
+    session.undo()
+    steps = session.doc.layers[0].trained_steps
+    assert (session.trainer is None or session.trainer.status == "stopped") and steps > 0
+    assert session.doc.layers[0].mask == unmasked  # the stroke is gone, the run's steps kept
+    assert session.state()["undo"]["undoLabel"] == "Train layer"
+    session.undo()
+    assert session.doc.layers[0].trained_steps == 0
+    net = session.ctx.nets.get(session.doc.layers[0]).state_dict()
+    assert all(torch.allclose(net[k].cpu(), seeded[k].cpu()) for k in seeded)
+    session.redo()
+    assert session.doc.layers[0].trained_steps == steps and session.doc.layers[0].mask == unmasked
+    session.redo()
+    assert session.doc.layers[0].trained_steps == steps and session.doc.layers[0].mask == masked

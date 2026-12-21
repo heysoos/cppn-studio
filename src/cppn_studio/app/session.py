@@ -203,6 +203,15 @@ def _chain_json(net: CPPNNet) -> list[dict]:
     return layers
 
 
+def _add_steps(doc_json: str, layer_id: str, steps: int) -> str:
+    """A document as JSON with the layer's trained steps counted on by `steps` (a run moved below it)."""
+    doc = doc_from_json(doc_json)
+    for layer in doc.layers:
+        if layer.id == layer_id and isinstance(layer, CPPNLayer):
+            layer.trained_steps += steps
+    return doc_to_json(doc)
+
+
 def _same_state(have: dict, other: dict) -> bool:
     return have.keys() == other.keys() and all(have[k].shape == other[k].shape and torch.allclose(have[k], other[k].to(have[k].device), atol=1e-6) for k in have)
 
@@ -909,7 +918,8 @@ class Session(TextOps):
 
     def _open_segment(self) -> None:
         layer = self._layer_by_id(self.trainer.layer_id)
-        self._segment = {"weights": self._clone_state(layer), "step": self.trainer.step, "training": self.ctx.nets.training(layer)}
+        below = self._undo[-1] if self._undo else None  # the history step the run comes after
+        self._segment = {"weights": self._clone_state(layer), "step": self.trainer.step, "training": self.ctx.nets.training(layer), "below": below}
 
     def _close_segment(self) -> None:
         """Make the steps since start/resume one undo step."""
@@ -928,7 +938,18 @@ class Session(TextOps):
         entry.before_marks = {layer.id: self.ctx.nets.marks(layer.id)}
         self.ctx.nets.set_mark(layer, "trained")
         entry.after_marks = {layer.id: self.ctx.nets.marks(layer.id)}
-        self._undo.append(entry)
+        # the run goes in the history where it began: edits made while it ran (a stroke, a setting)
+        # stay above it, so Ctrl+Z takes them back first. Not when one of them changed the network.
+        below = segment["below"]
+        start = next((n + 1 for n in range(len(self._undo) - 1, -1, -1) if self._undo[n] is below), 0) if below is not None else 0
+        later = self._undo[start:]
+        if later and not any(layer.id in e.before_weights or layer.id in e.after_weights or layer.id in e.before_training or layer.id in e.before_marks for e in later):
+            entry.before, entry.after = later[0].before, _add_steps(later[0].before, layer.id, steps)
+            for e in later:
+                e.before, e.after = _add_steps(e.before, layer.id, steps), _add_steps(e.after, layer.id, steps)
+            self._undo.insert(start, entry)
+        else:
+            self._undo.append(entry)
         del self._undo[:-UNDO_DEPTH]
         self._redo.clear()
         self._bump(layer.id)
