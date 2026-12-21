@@ -153,7 +153,7 @@ export function WeightsDrawer() {
   };
   return (
     <section className="weights-drawer" style={{ height }} data-training={training || undefined} aria-label="Weights">
-      <div className="weights-resize" role="separator" aria-orientation="horizontal" {...helpAttrs("Weights height", "Drag to make the weights taller or shorter.", "Double-click puts it back")} onPointerDown={resize} onDoubleClick={() => (localStorage.removeItem(HEIGHT_KEY), setHeight(280))} />
+      <div className="weights-resize" role="separator" aria-orientation="horizontal" {...helpAttrs("Weights height", "Drag to make the weights taller or shorter.", "Double-click: default height")} onPointerDown={resize} onDoubleClick={() => (localStorage.removeItem(HEIGHT_KEY), setHeight(280))} />
       {layer?.kind === "cppn" ? (
         <DrawerBody key={layer.id} layer={layer} onClose={() => setOpen(false)} />
       ) : (

@@ -43,7 +43,7 @@ const COLOUR: Record<CurveChannel, string> = {
 const HELP = {
   curve: "Input across, output up. The orange dots are Exposure and Contrast.",
   node: "A curve point. Its two handles shape the bend.",
-  tan: "Direction: the slope through the point. Length: how far the curve keeps it; longer is rounder.",
+  tan: "Direction: the slope through the point. Length: how far the curve holds that direction; longer is rounder.",
   exposure: "Exposure in stops. Same as the Exposure slider.",
   contrast: "Contrast: the slope around mid grey. Same as the Contrast slider.",
 };
@@ -393,7 +393,7 @@ function curveCaption(
 
 const LV_H = 38;
 const LV_HELP = "Levels: the input range below black and above white is clipped, the grey bends the middle; then the output range.";
-const LV_KEYS = "Drag a triangle · right-click one resets it · right-click the row resets them all";
+const LV_KEYS = "Drag a triangle · right-click one resets it · right-click the row resets all";
 
 /** Levels under the curve: on the top bar the input black, grey and white, on the bottom bar the
  * output black and white. Lined up with the curve's box, so the black triangle sits under the input

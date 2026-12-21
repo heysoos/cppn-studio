@@ -1,6 +1,6 @@
 // The two colours at the foot of the tool bar, as in Photoshop: the front one (brush, fill, a
 // gradient's start, new text) over the back one (a gradient's end). Click a swatch to open the colour window,
-// the arrow or X swaps them, the small pair or D puts them back to white over black. Painting a
+// the arrow or X swaps them, the small pair or D sets the default colours (white over black). Painting a
 // mask they show its greys instead: the front is what a stroke does (white reveals, black hides).
 import { useUi } from "../actions";
 import { colourOnMask } from "../input/shortcuts";
@@ -25,7 +25,7 @@ export function ColourSwatches() {
         style={{ background: value }}
         aria-label={name}
         onClick={() => useUi.getState().open(which === "colour" ? "paint-fg" : "paint-bg")}
-        {...helpAttrs(name, help, "Click opens the colour window · right-click resets · X swaps · D resets both")}
+        {...helpAttrs(name, help, "Click opens the colour window · right-click resets · X: swap · D: default colours")}
         onContextMenu={(e) => {
           e.preventDefault();
           setBrush({ [which]: DEFAULT_BRUSH[which] });

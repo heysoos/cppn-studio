@@ -22,6 +22,10 @@ const REPLACED: [RegExp, string][] = [
   [/"Add (a CPPN|image|a paint|a fill) layer/, "+ Noun: + CPPN layer, + Image, + Paint layer"],
   [/Pan the view|Fit canvas in window/, "Hand, Fit to window"],
   [/Change the canvas|Save as a preset|Use the current picture instead|Show the target|Same as the grid/, "a one or two word label"],
+  // captions and help are professional and terse (docs/ui-style.md, rules 17 and 28)
+  [/puts (it|things|them) back/i, "Esc: cancel, or name the value it resets to"],
+  [/keeps it\b/i, "Enter: apply"],
+  [/resets them\b|D resets/, "D: default colours, or name what is reset"],
 ];
 
 describe("the UI's words", () => {

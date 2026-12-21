@@ -52,7 +52,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 
 /**
  * What a key does to the brush while the brush or eraser is the tool, or null if nothing:
- * `[` `]` size, Shift with them hardness, 0-9 opacity, X swaps the colours (on a mask, hide and reveal), D resets them.
+ * `[` `]` size, Shift with them hardness, 0-9 opacity, X swaps the colours (on a mask, hide and reveal), D sets the default colours.
  */
 export function brushKey(brush: Brush, key: string, shift: boolean, onMask: boolean, _tool: "brush" | "eraser"): Partial<Brush> | null {
   const down = key === "{" || (shift && key === "[");
@@ -64,8 +64,8 @@ export function brushKey(brush: Brush, key: string, shift: boolean, onMask: bool
 }
 
 /**
- * The two colours' keys, whichever tool is chosen: X swaps them, D puts them back to white over
- * black. On a mask the pair is Reveal (white) and Hide (black): X flips them, D reveals.
+ * The two colours' keys, whichever tool is chosen: X swaps them, D sets the default colours
+ * (white over black). On a mask the pair is Reveal (white) and Hide (black): X flips them, D reveals.
  */
 export function colourKey(brush: Brush, key: string, onMask: boolean): Partial<Brush> | null {
   if (key === "x") return onMask ? { erase: !brush.erase } : { colour: brush.background, background: brush.colour };
