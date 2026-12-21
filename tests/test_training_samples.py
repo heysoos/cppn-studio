@@ -132,3 +132,27 @@ def test_the_trainer_gives_a_steps_points_in_document_coordinates(session):
     got = Trainer(layer.id, session.ctx).samples(session.doc, layer, 200)
     assert got["sampling"] == "scatter" and got["count"] == 500
     assert tuple(got["points"].shape) == (200, 2) and float(got["points"][:, 0].max()) < -0.3  # on the left third
+
+
+def test_scatter_beside_a_goal_that_cannot_be_scattered_shows_both(session):
+    # the points are for the goals that scatter; a Structure goal trains on the grid fitted to its
+    # target, and the picture must show that box too, and say which goal is which
+    layer = session.doc.layers[0].id
+    o = session.doc.layers[0].train.objectives[0]
+    keep = {"id": "keep", "kind": "image", "source": "original", "channels": "rgb"}
+    structure = {"id": "edges", "kind": "image", "asset": o.asset, "fit": "stretch", "channels": "rgb", "outside": "clear", "metric": "ssim"}
+    session.apply({"op": "set_train", "id": layer, "props": {"sampling": "scatter", "points": 200, "objectives": [keep, structure]}})
+    session.train_start(layer)
+    session.train_run(60.0, until_step=2)
+    assert session.trainer.spots is not None  # while it trains: the points its last step drew
+    for got in (session.training_samples(layer), (session.train_stop(), session.training_samples(layer))[1]):
+        assert got["sampling"] == "scatter" and len(got["points"]) == 200
+        assert got["scattered"] == ["keep"] and got["fitted"] == ["edges"]
+        x0, y0, x1, y1 = got["fitted_box"]
+        assert x0 < 0.05 and 0.3 < x1 < 0.45 and y0 < 0.05 and y1 > 0.95  # the left third
+
+
+def test_scatter_alone_has_no_fitted_box(session):
+    _train(session, sampling="scatter", points=50)
+    got = session.training_samples(session.doc.layers[0].id)
+    assert got["fitted"] == [] and got["fitted_box"] is None

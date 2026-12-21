@@ -87,7 +87,16 @@ def feathered_alpha(alpha: torch.Tensor, feather: float, edge: float) -> torch.T
 
 
 def _resize(img: torch.Tensor, height: int, width: int) -> torch.Tensor:
-    return F.interpolate(img, size=(height, width), mode="bilinear", antialias=True, align_corners=False).clamp(0, 1)
+    """(1, C, H, W) resampled. With transparency (C = 4) the colours are weighted by it, so what
+    lies under the clear parts does not tint the edges."""
+    size = dict(size=(height, width), mode="bilinear", antialias=True, align_corners=False)
+    if img.shape[1] != 4:
+        return F.interpolate(img, **size).clamp(0, 1)
+    alpha = img[:, 3:4]
+    out = F.interpolate(torch.cat([img[:, :3] * alpha, alpha], dim=1), **size)
+    a = out[:, 3:4].clamp(0, 1)
+    colours = torch.where(a > 1e-6, out[:, :3] / a.clamp_min(1e-6), torch.zeros_like(out[:, :3]))
+    return torch.cat([colours, a], dim=1).clamp(0, 1)
 
 
 def _mean(values: torch.Tensor, weight: torch.Tensor | None) -> torch.Tensor:

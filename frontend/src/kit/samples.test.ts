@@ -52,6 +52,15 @@ describe("samplingHint", () => {
   });
 });
 
+describe("scattered points beside goals that cannot be scattered", () => {
+  it("names which goal the points are for and which trains on the fitted box", () => {
+    const s: Samples = { sampling: "scatter", grid: [64, 43], box: [0, 0, 1, 1], count: 4096, points: Array(600).fill([0.5, 0.5]), scattered: ["keep"], fitted: ["edges"], fitted_box: [0.1, 0.1, 0.5, 0.9] };
+    expect(samplingHint(s, 1, false, { keep: "Original", edges: "Targets" })).toBe(
+      "4,096 points a step for Original, drawn afresh each step, denser where the target has detail. 600 of one step shown. Targets compares whole pictures: it trains on the box.",
+    );
+  });
+});
+
 describe("the last samples of each layer", () => {
   it("are remembered, so coming back to the picture shows them at once", async () => {
     const { recallSamples, rememberSamples } = await import("./samples");

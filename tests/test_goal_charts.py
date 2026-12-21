@@ -169,3 +169,30 @@ def test_the_chart_is_served(session):
         assert client.get(f"/api/layers/{layer}/chart/nope").status_code == 404
     finally:
         app.state.worker.stop()
+
+
+def _square(ground):
+    """An opaque grey square in the middle, see-through around it with `ground` as its hidden colour."""
+    arr = np.zeros((40, 60, 4), np.uint8)
+    arr[..., :3] = ground
+    arr[10:30, 20:40] = (128, 128, 128, 255)
+    return _png(arr)
+
+
+def test_structure_charts_see_through_target_pixels_as_the_layer_not_their_hidden_colour(session):
+    # the loss reads see-through target pixels as the layer's own picture: the chart must agree,
+    # whatever colour the file keeps under them
+    layer = session.doc.layers[0].id
+    session.apply({"op": "set_net", "id": layer, "props": {"alpha": False}})
+    dark, light = (session.import_asset(_square(g), f"square{g}.png")["id"] for g in (0, 255))
+    charts = [_goal(session, kind="image", asset=a, fit="stretch", channels="rgb", metric="ssim") for a in (dark, light)]
+    assert np.allclose(charts[0]["target"], charts[1]["target"], atol=1e-6)
+
+
+def test_a_see_through_target_resized_keeps_no_trace_of_its_hidden_colour(session):
+    # straight alpha resampled as it is would tint the square's soft edge with what lies under the clear part
+    dark, light = (session.import_asset(_square(g), f"edge{g}.png")["id"] for g in (0, 255))
+    a, b = (L.fit_target(session.ctx.assets, x, 97, 61, "stretch", "cpu") for x in (dark, light))
+    assert torch.allclose(a[..., 3], b[..., 3])
+    seen = a[..., 3] > 0.01
+    assert seen.any() and torch.allclose(a[..., :3][seen], b[..., :3][seen], atol=1e-4)

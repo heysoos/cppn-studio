@@ -127,6 +127,14 @@ presets and recovery copies stay where they were.
 - **Scattered points land on text targets.** Scattered sampling on a text target spread over the
   whole canvas (the text could not be drawn at the needed size); Structure under Scattered trains
   on the grid fitted to the target, not the whole canvas.
+- **Sampling** names the goals the scattered points serve, and draws the box that goals which
+  compare whole pictures (Structure, Style, Spectrum) train on.
+- The **Structure** chart counts a target's see-through pixels as the layer, as the loss does, so
+  text edges no longer read as edges against black.
+- See-through targets are resized without a fringe of their hidden colour; soft target edges
+  train a little differently.
+- Compare tiles that failed to load once (during an undo past the target, say) come back when
+  the target does.
 - Settings that did nothing are gone from the file format: `freeze_fraction`, `scope`,
   `snapshot_every`, and the unbuilt text goal (`prompt`, `z_batch`, `novelty`). Older projects
   that carry them still open; those values are dropped.

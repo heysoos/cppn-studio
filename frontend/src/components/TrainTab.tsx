@@ -584,7 +584,8 @@ function compareOptions(src: string) {
   const filter = { mse: undefined, luma: "grayscale(1)", ssim: "url(#kit-structure)" } as const;
   return OBJECTIVE.metric.options.map((op) => ({
     ...op,
-    icon: <img className="kit-icon-img" src={src} alt="" style={{ filter: filter[op.value] }} onError={(e) => (e.currentTarget.style.visibility = "hidden")} />,
+    // keyed by its address: a picture that failed once (asked mid-undo, say) is hidden only until the next one
+    icon: <img key={src} className="kit-icon-img" src={src} alt="" style={{ filter: filter[op.value] }} onError={(e) => (e.currentTarget.style.visibility = "hidden")} />,
   }));
 }
 
@@ -1432,6 +1433,9 @@ function SamplingView({ layer, spec, src, boxes, hot, draw }: { layer: CPPNLayer
             </mask>
           )}
           {s.sampling === "area" && <rect className="kit-samples-box" x={x0 * w} y={y0 * H} width={(x1 - x0) * w} height={(y1 - y0) * H} />}
+          {s.sampling === "scatter" && s.fitted_box && (
+            <rect className="kit-samples-box" x={s.fitted_box[0] * w} y={s.fitted_box[1] * H} width={(s.fitted_box[2] - s.fitted_box[0]) * w} height={(s.fitted_box[3] - s.fitted_box[1]) * H} />
+          )}
           {!patchy && <g className={masked ? "kit-samples-dots kit-samples-hidden" : "kit-samples-dots"}>{drawn}</g>}
           {boxes?.map(([bx0, by0, bx1, by1], i) => (
             <rect key={i} className="patch-box" data-hot={hot === i || undefined} x={bx0 * w} y={by0 * H} width={Math.max(1, (bx1 - bx0) * w)} height={Math.max(1, (by1 - by0) * H)} />
@@ -1447,7 +1451,7 @@ function SamplingView({ layer, spec, src, boxes, hot, draw }: { layer: CPPNLayer
           )}
         </svg>
       </div>
-      {patchy ? <p className="caption">{spec.whole_canvas === false ? "Every step looks only at the patches drawn here." : `Every step looks at the whole canvas at ${g.w} × ${g.h} pixels, and at the patches drawn here.`}</p> : samples && <p className="caption">{samplingHint(samples, every, masked)}</p>}
+      {patchy ? <p className="caption">{spec.whole_canvas === false ? "Every step looks only at the patches drawn here." : `Every step looks at the whole canvas at ${g.w} × ${g.h} pixels, and at the patches drawn here.`}</p> : samples && <p className="caption">{samplingHint(samples, every, masked, Object.fromEntries(spec.objectives.map((o) => [o.id, goalName(o)])))}</p>}
     </div>
   );
 }

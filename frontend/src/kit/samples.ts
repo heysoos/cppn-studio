@@ -1,11 +1,16 @@
 /** Where a training step looks, as the engine works it out (`/api/layers/{id}/samples`): the box
- * its grid covers and Scatter's points, as fractions of the canvas from its top-left. */
+ * its grid covers and Scatter's points, as fractions of the canvas from its top-left. With Scatter,
+ * the goals the points are for, and those that compare whole pictures and train on the grid fitted
+ * to their targets instead, with that grid's box. */
 export type Samples = {
   sampling: "grid" | "area" | "scatter";
   grid: [number, number];
   box: [number, number, number, number];
   count: number;
   points: [number, number][];
+  scattered?: string[];
+  fitted?: string[];
+  fitted_box?: [number, number, number, number] | null;
 };
 
 /** A fixed shuffle in [-1, 1], so the jittered dots hold still while nothing changes. */
@@ -34,12 +39,16 @@ export function gridDots(box: Samples["box"], width: number, height: number, noi
 }
 
 /** The line under the picture: how many pixels or points a step compares. */
-export function samplingHint(s: Samples, every: number, masked: boolean): string {
+export function samplingHint(s: Samples, every: number, masked: boolean, names: Record<string, string> = {}): string {
   const n = (v: number) => v.toLocaleString("en-US");
   const where = masked ? ", only where the mask shows" : "";
   if (s.sampling === "scatter") {
     const shown = s.points.length < s.count ? ` ${n(s.points.length)} of one step shown.` : "";
-    return `${n(s.count)} points a step, drawn afresh each step, denser where the target has detail${where}.${shown}`;
+    const named = (ids: string[] = []) => ids.map((id) => names[id] ?? "a goal").join(", ");
+    const mixed = !!s.fitted?.length;
+    const forWhom = mixed && s.scattered?.length ? ` for ${named(s.scattered)}` : "";
+    const boxed = mixed ? ` ${named(s.fitted)} ${s.fitted!.length > 1 ? "compare" : "compares"} whole pictures: ${s.fitted!.length > 1 ? "they train" : "it trains"} on the box.` : "";
+    return `${n(s.count)} points a step${forWhom}, drawn afresh each step, denser where the target has detail${where}.${shown}${boxed}`;
   }
   const [w, h] = s.grid;
   const dots = every > 1 ? `a dot for every ${every} × ${every}` : "one dot each";

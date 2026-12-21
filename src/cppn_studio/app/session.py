@@ -56,7 +56,7 @@ from ..factory import new_cppn_layer, new_image_layer
 from ..net.cppn import CPPNNet, NetRegistry, build_network, load_matching, load_overlap, reroll_signature, seeded_z, shape_signature
 from ..net import weights as wview
 from ..train.sampling import to_document
-from ..train.trainer import Trainer, through, trained_effects
+from ..train.trainer import Trainer, fitted_goals, pointwise, through, trained_effects
 from ..net.presets import PRESETS
 from . import events
 from .presets import PresetStore
@@ -845,19 +845,28 @@ class Session(TextOps):
             # while the layer trains: the points its last step really drew, which change every step
             _, region, spots = trainer.spots
             g = canvas_region(canvas, *_training_grid(layer.train.resolution, aspect))
-            got = {"sampling": "scatter", "region": region, "count": layer.train.points or g.width * g.height, "points": to_document(region, spots[: max(1, int(most))])}
+            pictures = [o for o in layer.train.objectives if o.enabled and o.weight > 0 and o.kind == "image"]
+            fit = fitted_goals(layer, pictures)
+            focus = trainer._focus[1][0] if fit and trainer._focus is not None else None  # the grid the others train on now
+            got = {"sampling": "scatter", "region": region, "count": layer.train.points or g.width * g.height, "points": to_document(region, spots[: max(1, int(most))]),
+                   "scattered": [o.id for o in pictures if pointwise(o)], "fitted": [o.id for o in fit], "fitted_region": focus}
         else:
             try:
                 got = Trainer(layer.id, self.ctx).samples(self.doc, layer, max(1, min(int(most), layer.train.points or 10**9)))
             except ValueError as e:  # a target that is gone
                 raise CommandError(str(e)) from e
+        def fractions(r):
+            return [round((r.x0 + aspect) / (2 * aspect), 4), round((r.y0 + 1) / 2, 4), round((r.x1 + aspect) / (2 * aspect), 4), round((r.y1 + 1) / 2, 4)]
+
         r = got["region"]
-        box = [round((r.x0 + aspect) / (2 * aspect), 4), round((r.y0 + 1) / 2, 4), round((r.x1 + aspect) / (2 * aspect), 4), round((r.y1 + 1) / 2, 4)]
+        box = fractions(r)
+        fitted = got.get("fitted_region")
         points = []
         if got["sampling"] == "scatter":
             xy = got["points"].cpu()
             points = [[round(float((x + aspect) / (2 * aspect)), 4), round(float((y + 1) / 2), 4)] for x, y in xy.tolist()]
-        return {"sampling": got["sampling"], "grid": [r.width, r.height], "box": box, "count": got["count"], "points": points}
+        return {"sampling": got["sampling"], "grid": [r.width, r.height], "box": box, "count": got["count"], "points": points,
+                "scattered": got.get("scattered", []), "fitted": got.get("fitted", []), "fitted_box": fractions(fitted) if fitted is not None else None}
 
     def training_patches(self, layer_id: str) -> dict:
         """The patches a layer's training looks at, for showing: how many, their size in pixels,

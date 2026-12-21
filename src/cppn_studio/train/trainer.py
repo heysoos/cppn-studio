@@ -689,7 +689,10 @@ class Trainer:
             bright = (lambda t: L.luma(t[..., :3])) if len(colours) == 3 else (lambda t: t[..., colours].mean(-1))
             series = []
             if colours and o.metric == "ssim":  # Structure: how strong the edges are, not the tones
-                series.append({"of": "edges", "target": histogram(edge_strength(bright(target)), inside), "layer": histogram(edge_strength(bright(made)), inside)})
+                # as the loss sees the target: where it is see-through, the layer's own picture (losses.structure_loss)
+                alpha = target[..., 3:4]
+                seen = torch.cat([alpha * target[..., :3] + (1 - alpha) * made[..., :3], target[..., 3:]], dim=-1)
+                series.append({"of": "edges", "target": histogram(edge_strength(bright(seen)), inside), "layer": histogram(edge_strength(bright(made)), inside)})
             elif o.metric == "luma" and len(colours) > 1:  # Brightness: the colours' brightness is what is compared
                 series.append({"of": "brightness", "target": histogram(bright(target), inside), "layer": histogram(bright(made), inside)})
             else:  # each colour compared on its own: each its own histogram
@@ -706,6 +709,8 @@ class Trainer:
         over the canvas), "area" (that grid fitted to what the picture goals cover) or "scatter"
         (`n` of the points a step draws). Returns the sampling, the region its grid covers, how
         many pixels or points a step compares, and the points in document coordinates, (N, 2).
+        With scattered points: which goals they are for ("scattered"), and which train on the grid
+        fitted to their targets instead ("fitted", ids) and that grid's region ("fitted_region").
         Uses this trainer's own slice and targets, so call it on a trainer that is not running."""
         spec, canvas, device = layer.train, doc.canvas, self.ctx.device
         aspect = canvas.width_px / canvas.height_px
@@ -721,7 +726,13 @@ class Trainer:
                 self._look(doc, layer, whole, None, keys)
                 cloud = self._gather(doc, layer, spec, scattered, whole, keys)
                 points = S.to_document(cloud["region"], S.draw(cloud["density"], max(1, int(n))))
-                return {"sampling": "scatter", "region": cloud["region"], "count": spec.points or width * height, "points": points}
+                fit = fitted_goals(layer, pictures)
+                fitted_region = None
+                if fit:
+                    self._look(doc, layer, whole, None, keys)
+                    fitted_region, _ = self._fitted(doc, layer, spec, fit, whole, keys, width, height)
+                return {"sampling": "scatter", "region": cloud["region"], "count": spec.points or width * height, "points": points,
+                        "scattered": [o.id for o in scattered], "fitted": [o.id for o in fit], "fitted_region": fitted_region}
             region, sampling = whole, "grid"
             fit = fitted_goals(layer, pictures)
             if fit:
