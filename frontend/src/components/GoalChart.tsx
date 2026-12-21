@@ -43,6 +43,10 @@ const HELP: Record<GoalChartData["type"], string> = {
     "How far each layer's weights have moved since the anchor was set. Strength holds them back.",
 };
 
+/** The last chart each goal had, so coming back to the section draws it at once (then asks again). */
+const lastCharts = new Map<string, GoalChartData | null>();
+export const rememberChart = (layerId: string, goalId: string, data: GoalChartData | null) => void lastCharts.set(`${layerId}/${goalId}`, data);
+
 /** The chart's numbers from the engine, asked again whenever the goal, its target or the layer changes, and every second or so while the layer trains. */
 function useGoalChart(layerId: string, o: Objective): GoalChartData | null {
   const key = useApp((s) =>
@@ -58,17 +62,21 @@ function useGoalChart(layerId: string, o: Objective): GoalChartData | null {
   const training = useApp(
     (s) => s.training?.layer === layerId && s.training.status === "running",
   );
-  const [data, setData] = useState<GoalChartData | null>(null);
+  const [data, setData] = useState<GoalChartData | null>(() => lastCharts.get(`${layerId}/${o.id}`) ?? null);
   useEffect(() => {
     let live = true;
+    const got = (d: GoalChartData | null) => {
+      rememberChart(layerId, o.id, d);
+      setData(d);
+    };
     let busy = false;
     const ask = () => {
       if (busy) return; // the engine is still answering the last one
       busy = true;
       fetch(`/api/layers/${layerId}/chart/${o.id}`)
         .then((r) => (r.ok ? r.json() : null))
-        .then((got) => live && setData(got))
-        .catch(() => live && setData(null))
+        .then((d) => live && got(d))
+        .catch(() => live && got(null))
         .finally(() => (busy = false));
     };
     const t = setTimeout(ask, 150);
