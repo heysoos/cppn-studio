@@ -312,6 +312,11 @@
   flex: 1;
 }
 
+/* a fixed width: the style list of another family never moves the font button */
+.type-font-row .font-style .select {
+  width: 118px;
+}
+
 .type-font-row .font-pick {
   width: 100%;
   max-width: none;
