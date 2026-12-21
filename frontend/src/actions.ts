@@ -76,7 +76,7 @@ export function duplicateSelected(): void {
  * when the brush is on the mask). `merged` (Ctrl+Shift+C): everything that shows, inside the
  * selection or the whole canvas. Without a selection: the selected layers whole, with their weights,
  * original, training settings and mask. */
-/** The selection the last copy of pixels came from: a paste puts them back there, and selects them. */
+/** The selection the last copy of pixels came from: a paste lands them there and selects them. */
 let copiedFrom: Selection | null = null;
 
 export function copySelected(merged = false): void {
