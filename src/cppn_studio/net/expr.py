@@ -1,6 +1,6 @@
-"""Input expressions: the small formula language of the website's CPPN, evaluated on tensors.
+"""Input expressions: a small formula language for a network's inputs, evaluated on tensors.
 
-Same grammar and the same *total* semantics as the TypeScript original (frontend/src/expr):
+Same grammar and the same *total* semantics as the TypeScript version (frontend/src/expr):
 no operation can produce NaN or infinity from finite inputs, so a typo can never black out a
 layer. The UI paints thumbnails with the TypeScript evaluator; tests/fixtures/expr.json holds
 values from it that this module must reproduce.
@@ -20,7 +20,7 @@ from functools import lru_cache
 
 import torch
 
-VARS = ("x", "y", "r", "a", "t", "px", "py")  # t, px, py exist so website expressions paste in; they are 0 here
+VARS = ("x", "y", "r", "a", "t", "px", "py")  # t, px, py are accepted but always 0 here
 CONSTS = {"pi": math.pi, "e": math.e}
 CHANNEL_LIMIT = 1e4
 MAX_INPUTS = 8

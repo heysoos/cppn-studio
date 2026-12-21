@@ -1,6 +1,6 @@
 """Composite the document's layers over a region, in PyTorch.
 
-Used for export and (later) for training through the composite. The WebGL compositor in the UI
+Used for export and for training through the composite. The WebGL compositor in the UI
 must produce the same result. For each visible layer, bottom first, with backdrop (Cb, ab):
 
     Cm = (1 - ab) * Cs + ab * B(Cb, Cs)

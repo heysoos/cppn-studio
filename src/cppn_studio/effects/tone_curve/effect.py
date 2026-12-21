@@ -1,5 +1,5 @@
 """Tone curve: exposure, contrast, levels and a point curve for all colours, each of red, green
-and blue, and transparency; the layer's old curves and exposure and contrast settings."""
+and blue, and transparency."""
 
 from __future__ import annotations
 

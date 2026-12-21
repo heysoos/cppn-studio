@@ -1274,7 +1274,7 @@ def step_floor(doc: Document, layer: CPPNLayer, resolution: int) -> int:
 
 def fits_resolution(doc: Document, layer: CPPNLayer, spare: int) -> int | None:
     """The highest training resolution below the layer's own, in steps of 16, whose steps fit in
-    `spare` bytes; None when not even the lowest training allows does."""
+    `spare` bytes; None when not even the lowest training resolution fits."""
     from ..document.serialize import TRAIN_RESOLUTION
     for r in range((layer.train.resolution - 1) // 16 * 16, TRAIN_RESOLUTION[0] - 1, -16):
         if step_floor(doc, layer, r) <= spare:

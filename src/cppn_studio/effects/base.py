@@ -7,7 +7,7 @@ An effect that only moves the picture (each output pixel is the input read somew
 gives warp(xs, ys, p) -> (xs', ys'): where output positions (col, row, any shape) read from, in
 apply's pixels, with apply = sample_at(rgba, *warp(*pixel_centres(rgba), p)). Training then asks
 the network at the moved places instead of moving its pixels (registry.warp_points). Mirror,
-Twirl, Ripple, Polar and Repeat have one; future warps should too.
+Twirl, Ripple, Polar and Repeat have one; any new warp should too.
 """
 
 from __future__ import annotations

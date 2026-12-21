@@ -259,7 +259,7 @@ def _gradient_stops(stops) -> list[tuple[float, str]]:
 
 def apply_net_props(layer: CPPNLayer, props: dict, z=None) -> None:
     """Set network settings (and optionally the latent) on a layer, as the set_net command does."""
-    if props.get("output") == "rgba":  # the old way to ask for transparency
+    if props.get("output") == "rgba":  # older files: transparency as an output
         props = {**props, "output": "rgb", "alpha": True}
     elif props.get("output") in ("palette", "gradient"):  # what the UI calls the one-output mode
         props = {**props, "output": "mono"}
