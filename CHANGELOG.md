@@ -45,6 +45,18 @@ presets and recovery copies stay where they were.
   panel), and the mask sources read None, Image, Pixels and Layer. Projects and recovery copies
   with paint layers open with them as pixel layers. For Claude, `add_pixels` adds one
   (`add_paint` still works).
+- **Layer menu** (right-click a layer): icons on every item, grouped as mask, clip, rasterize or
+  convert text, then **Delete layer** in red. Add mask (Paint, Show or Hide, Apply, Delete mask
+  once it has one), Clip and Release. Esc closes it. Deleting a layer selects the one below.
+- **The selection is undoable and saved.** Each marquee change is an undo step with its own name,
+  and the selection is kept in the project. For Claude, `set_selection` sets or clears it.
+- **Undo says which way**: Show layer / Hide layer, Make target / Remove target, Clip / Release
+  clip, Effects on / off; a change to several layers is named in the plural.
+- **Blend bar**: help on blend and opacity, and right-click resets them.
+- **Messages**: a note closes by itself or on a click; an error keeps its Dismiss button.
+- **Weights drawer** opens and closes without moving the canvas. Presets scroll with the rail, and
+  applying one to a trained layer asks "Apply preset <name>?". The total and goal losses show their
+  last values when no run is going.
 - **Free transform** (Ctrl+T) stretches: a side handle stretches one way, a corner both (Shift
   keeps the proportions), and dragging past the opposite side flips. Layers keep a scale for each
   axis; older projects open with their one scale on both. Painting on a stretched pixel layer
@@ -98,6 +110,9 @@ presets and recovery copies stay where they were.
 
 ### Training
 
+- New layers sample on **Target** (the grid fitted to the image goals); older projects keep
+  Canvas. **Sampling** sits right below Goals, and its picture no longer flashes the whole-canvas
+  grid when you come back to it.
 - **Learning** shows a histogram of the gradient's sizes, averaged over recent steps: before
   clipping above the line, after it below, with the share of clipped steps. The button is now
   **Change learning rates**; the share by layer stays in the weights drawer.
@@ -159,9 +174,6 @@ Projects from 0.2.1 open and look the same.
 
 ### Training
 
-- New layers sample on **Target** (the grid fitted to the image goals); older projects keep
-  Canvas. **Sampling** sits right below Goals, and its picture no longer flashes the whole-canvas
-  grid when you come back to it.
 - Changing a trained network's shape (a layer, wider layers, more inputs or latent) keeps the
   trained weights: new neurons start silent, a layer added at the end passes its input through.
   Only a new seed or starting setting rerolls, and that asks **Cancel** or **Reroll**.
