@@ -267,14 +267,15 @@ def test_a_painted_mask_is_scaled_down_quickly():
 
     def best(fn):
         times = []
-        for _ in range(3):
+        for _ in range(5):
             start = time.perf_counter()
             fn()
             times.append(time.perf_counter() - start)
         return min(times)
 
     yardstick = best(lambda: mask.astype(np.float32))  # one pass over the raster, timed on this machine
-    assert best(lambda: _halve(mask)) < 10 * yardstick
+    # a slow (per-pixel Python) halving is hundreds of times the yardstick; shared CI runners measured 12x
+    assert best(lambda: _halve(mask)) < 30 * yardstick
 
 
 def test_content_box_is_the_part_of_the_image_that_is_not_transparent(tmp_path):
