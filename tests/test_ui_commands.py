@@ -53,7 +53,7 @@ EXAMPLES = {
     "set_rate": lambda i: {"op": "set_rate", "id": i["a"], "column": 1, "scale": 0.5},
     "reset_rates": lambda i: {"op": "reset_rates", "id": i["a"]},
     "set_z": lambda i: {"op": "set_z", "id": i["a"], "z": [0.1, 0.2, 0.3, 0.4]},
-    "add_paint": lambda i: {"op": "add_paint", "above": i["a"]},
+    "add_pixels": lambda i: {"op": "add_pixels", "above": i["a"]},
     "add_text": lambda i: {"op": "add_text", "props": {"text": "Hi"}, "transform": {"tx": 0.1}, "above": i["a"]},
     "set_text": lambda i: {"op": "set_text", "id": i["t"], "props": {"text": "Hello"}},
     "paint": lambda i: {"op": "paint", "id": i["p"], "on": "layer", "colour": "#ff8800", **STROKE},
@@ -90,7 +90,7 @@ def _build(device, tmp_path):
     b = s.apply({"op": "add_cppn", "seed": 2})
     masked = s.apply({"op": "add_cppn", "seed": 5})
     s.apply({"op": "set_mask", "id": masked, "mask": {"layer": a, "channel": "luma"}})
-    p = s.apply({"op": "add_paint"})
+    p = s.apply({"op": "add_pixels"})
     s.apply({"op": "fill", "id": p, "on": "layer", "colour": "#0000ff"})  # something for clear to empty
     s.apply({"op": "set_rate", "id": a, "column": 1, "scale": 2.0})  # and for reset_rates to put back
     t = s.apply({"op": "add_text", "props": {"text": "Hi"}})

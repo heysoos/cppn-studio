@@ -5,13 +5,13 @@ import { brushOnPick, brushTarget, hasPixels, strokeWhere } from "./kinds";
 const base = { id: "a", name: "a", visible: true, opacity: 1, blend: "normal", mask: null } as unknown as Layer;
 const cppn = { ...base, kind: "cppn" } as Layer;
 const imported = { ...base, kind: "image", asset: "x" } as Layer;
-const pixels = { ...base, kind: "image", asset: "x", paint: true } as Layer;
+const pixels = { ...base, kind: "pixels", asset: "x" } as Layer;
 
 describe("layer kinds", () => {
-  it("only a layer of pixels has pixels to paint; CPPN layers and imported images are live", () => {
+  it("only a pixel layer has pixels to paint; CPPN layers and imported images are live", () => {
     expect([cppn, imported, pixels].map(hasPixels)).toEqual([false, false, true]);
   });
-  it("the brush paints pixels only on a layer of pixels; asking for pixels on a live layer is locked", () => {
+  it("the brush paints pixels only on a pixel layer; asking for pixels on a live layer is locked", () => {
     expect(brushTarget(pixels, "layer")).toBe("layer");
     expect(brushTarget(pixels, "mask")).toBe("mask");
     expect(brushTarget(cppn, "mask")).toBe("mask");

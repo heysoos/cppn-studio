@@ -65,8 +65,8 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         s = Session("cpu", Path(tmp) / "work", Path(tmp) / "home", seed=1)
         s.apply({"op": "set_canvas", "props": {"width_px": WIDTH, "height_px": HEIGHT}})
-        layer = s.apply({"op": "add_paint"})
-        print(f"paint command on a {WIDTH}x{HEIGHT} canvas (paint layer and mask)")
+        layer = s.apply({"op": "add_pixels"})
+        print(f"paint command on a {WIDTH}x{HEIGHT} canvas (pixel layer and mask)")
         for name in TIPS:
             p = tips.PRESETS[name]
             for size in (20, 150):

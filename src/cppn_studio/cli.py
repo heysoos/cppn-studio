@@ -64,7 +64,7 @@ def _cmd_info(args) -> None:
     for order, layer in enumerate(doc.layers):
         detail = f"widths {layer.net.widths}" if isinstance(layer, CPPNLayer) else layer.fill if layer.kind == "fill" else f"text {layer.text[:40]!r}" if layer.kind == "text" else f"image {layer.asset}"
         hidden = "" if layer.visible else "  [hidden]"
-        print(f"  {order:2d}  {layer.name:<20} {layer.kind:<5} {layer.blend:<11} {layer.opacity:4.0%}  {detail}{hidden}")
+        print(f"  {order:2d}  {layer.name:<20} {layer.kind:<6} {layer.blend:<11} {layer.opacity:4.0%}  {detail}{hidden}")
 
 
 def _export_size(args, canvas) -> tuple[int, int, float]:

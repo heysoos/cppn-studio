@@ -37,7 +37,7 @@ def test_a_cppn_layer_becomes_pixels_that_look_the_same(session):
     before = _image(session)
     session.apply({"op": "rasterize_layer", "id": layer.id})
     after = session.doc.layers[0]
-    assert isinstance(after, ImageLayer) and after.paint
+    assert isinstance(after, ImageLayer) and after.kind == "pixels"
     assert (after.id, after.name, after.blend, after.opacity) == (layer.id, "Waves", "screen", 0.7)
     assert [(e.kind, e.params) for e in after.effects] == [("tone_curve", {"curves": {"all": {"exposure": 0.3}}})]  # still live
     assert after.transform == Transform()
@@ -51,7 +51,7 @@ def test_a_moved_fill_layer_keeps_where_it_was(session):
     session.apply({"op": "set_layer", "id": fill.id, "props": {"transform": {"tx": 0.4, "rotation": 0.5, "scale": 0.6}}})
     before = _image(session)
     session.apply({"op": "rasterize_layer", "id": fill.id})
-    assert session.doc.layers[-1].kind == "image" and session.doc.layers[-1].transform == Transform()
+    assert session.doc.layers[-1].kind == "pixels" and session.doc.layers[-1].transform == Transform()
     assert torch.allclose(_image(session), before, atol=0.03)
 
 
@@ -92,7 +92,7 @@ def test_a_target_stays_a_target(session):
 
 
 def test_a_layer_of_pixels_has_nothing_to_rasterize(session):
-    session.apply({"op": "add_paint"})
+    session.apply({"op": "add_pixels"})
     with pytest.raises(CommandError):
         session.apply({"op": "rasterize_layer", "id": session.doc.layers[-1].id})
     with pytest.raises(CommandError):

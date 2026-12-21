@@ -138,7 +138,7 @@ def test_fill_layers_in_an_old_project_open_as_layers_of_pixels_that_look_the_sa
     other = Session(session.device, tmp_path / "work2", tmp_path / "home2", seed=1)
     other.open(path)
     layer = other.doc.layers[-1]
-    assert isinstance(layer, ImageLayer) and layer.paint
+    assert isinstance(layer, ImageLayer) and layer.kind == "pixels"
     assert (layer.id, layer.name, layer.opacity, layer.blend) == (fill.id, "Sky", 0.6, "multiply")
     assert torch.allclose(_image(other), before, atol=0.03)
     assert not other._undo  # opening is not an edit

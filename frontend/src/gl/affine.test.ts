@@ -75,7 +75,7 @@ describe("pictures made from an image that has since been replaced", () => {
     expect(moved[5]).not.toBeCloseTo(asRendered[5], 6);
   });
 
-  it("shows a paint layer where it was rendered until its redrawn picture arrives", () => {
+  it("shows a pixel layer where it was rendered until its redrawn picture arrives", () => {
     const image = { ...cppn("p", { transform: { ...T0, tx: 0.5 } }), kind: "image" as const, asset: "old" } as unknown as Layer;
     const shown = { toLocal: localAffine(image.transform), region, asset: "old" };
     const redrawn = { ...image, asset: "new", transform: T0 } as Layer; // put back on the canvas by the stroke

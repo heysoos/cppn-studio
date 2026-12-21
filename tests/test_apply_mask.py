@@ -35,13 +35,13 @@ def test_a_cppn_layer_is_rasterized_with_its_mask_in_its_alpha(session):
     before = _image(session)
     session.apply({"op": "apply_mask", "id": layer_id})
     after = session.doc.layers[0]
-    assert isinstance(after, ImageLayer) and after.paint and after.mask is None
+    assert isinstance(after, ImageLayer) and after.kind == "pixels" and after.mask is None
     assert torch.allclose(_image(session), before, atol=0.03)
     assert float(_image(session)[..., 3].min()) < 0.5  # the hole is really in the pixels
 
 
-def test_a_paint_layer_keeps_its_pixels_and_loses_the_mask(session):
-    session.apply({"op": "add_paint"})
+def test_a_pixel_layer_keeps_its_pixels_and_loses_the_mask(session):
+    session.apply({"op": "add_pixels"})
     layer = session.doc.layers[-1]
     session.apply({"op": "paint", "id": layer.id, "on": "layer", "points": [[-0.5, 0.0], [0.5, 0.2]], "size": 0.8, "colour": "#ff8800"})
     _mask_stroke(session, layer.id)
@@ -49,12 +49,12 @@ def test_a_paint_layer_keeps_its_pixels_and_loses_the_mask(session):
     before = _image(session)
     session.apply({"op": "apply_mask", "id": layer.id})
     after = session.doc.layers[-1]
-    assert after.mask is None and after.paint and after.asset != asset_before
+    assert after.mask is None and after.kind == "pixels" and after.asset != asset_before
     assert torch.allclose(_image(session), before, atol=0.03)
 
 
 def test_a_mask_from_a_layer_is_frozen_as_it_looks(session):
-    session.apply({"op": "add_paint"})
+    session.apply({"op": "add_pixels"})
     src = session.doc.layers[-1]
     session.apply({"op": "paint", "id": src.id, "on": "layer", "points": [[-0.5, 0.0], [0.5, 0.2]], "size": 0.6, "colour": "#ffffff"})
     cppn = session.doc.layers[0]

@@ -85,7 +85,7 @@ export class PendingStrokes {
 
 /**
  * Whether a layer that has no picture from the engine yet is drawn as clear pixels anyway: a stroke
- * on its pixels, being drawn or waiting, has to show from its first dab (a new paint layer has no
+ * on its pixels, being drawn or waiting, has to show from its first dab (a new pixel layer has no
  * picture until the engine has made the layer and drawn it). Mask strokes need the layer's own picture.
  */
 export function drawsBlank(layer: string, live: { layer: string; mode: number } | null, pending: { layer: string; kind: "mask" | "layer" } | null): boolean {

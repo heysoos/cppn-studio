@@ -137,7 +137,7 @@ def test_set_rate_refuses_bad_commands(session, cmd):
 
 
 def test_only_cppn_layers(session):
-    paint = session.apply({"op": "add_paint"})
+    paint = session.apply({"op": "add_pixels"})
     with pytest.raises(CommandError):
         session.apply({"op": "set_rate", "id": paint, "column": 1, "scale": 2.0})
     with pytest.raises(CommandError):

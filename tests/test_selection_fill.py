@@ -16,8 +16,8 @@ def session(device, tmp_path):
     return s
 
 
-def _paint_layer(s):
-    return s.apply({"op": "add_paint"})
+def _pixel_layer(s):
+    return s.apply({"op": "add_pixels"})
 
 
 def _pixels(s, layer_id):
@@ -51,14 +51,14 @@ def test_shapes_add_subtract_and_invert():
 
 
 def test_bad_selections_are_refused(session):
-    layer = _paint_layer(session)
+    layer = _pixel_layer(session)
     for bad in [{"shape": "star", "box": [0, 0, 1, 1]}, {"shape": "rect", "box": [0, 0, 1]}, {"shape": "rect", "box": [0, 0, "x", 1]}]:
         with pytest.raises(CommandError):
             session.apply({"op": "clear", "id": layer, "on": "layer", "selection": bad})
 
 
 def test_fill_paints_a_whole_layer_or_only_the_selection(session):
-    layer = _paint_layer(session)
+    layer = _pixel_layer(session)
     session.apply({"op": "fill", "id": layer, "on": "layer", "colour": "#ff0000"})
     px = _pixels(session, layer)
     assert (px[..., 0] == 255).all() and (px[..., 3] == 255).all()
@@ -69,7 +69,7 @@ def test_fill_paints_a_whole_layer_or_only_the_selection(session):
 
 
 def test_a_linear_gradient_runs_from_its_start_to_its_end(session):
-    layer = _paint_layer(session)
+    layer = _pixel_layer(session)
     gradient = {"kind": "linear", "from": [-1, 0], "to": [1, 0], "stops": [[0, "#000000"], [1, "#ffffff"]]}
     session.apply({"op": "fill", "id": layer, "on": "layer", "gradient": gradient})
     row = _pixels(session, layer)[10, :, 0].astype(int)
@@ -77,7 +77,7 @@ def test_a_linear_gradient_runs_from_its_start_to_its_end(session):
 
 
 def test_a_gradient_passes_through_every_stop_in_position_order(session):
-    layer = _paint_layer(session)
+    layer = _pixel_layer(session)
     # given out of order: the engine sorts them, so the picture is the same as the UI's preview
     stops = [[1, "#0000ff"], [0, "#ff0000"], [0.5, "#00ff00"]]
     session.apply({"op": "fill", "id": layer, "on": "layer", "gradient": {"kind": "linear", "from": [-1, 0], "to": [1, 0], "stops": stops}})
@@ -89,7 +89,7 @@ def test_a_gradient_passes_through_every_stop_in_position_order(session):
 
 
 def test_a_radial_gradient_takes_stops_too(session):
-    layer = _paint_layer(session)
+    layer = _pixel_layer(session)
     stops = [[0, "#ffffff"], [0.5, "#808080"], [1, "#000000"]]
     session.apply({"op": "fill", "id": layer, "on": "layer", "gradient": {"kind": "radial", "from": [0, 0], "to": [1, 0], "stops": stops}})
     px = _pixels(session, layer)
@@ -98,13 +98,13 @@ def test_a_radial_gradient_takes_stops_too(session):
 
 @pytest.mark.parametrize("stops", [[[0, "#000000"]], [[0, "#000000"]] * 17, [[0, "#000000"], [2, "#ffffff"]], [[0, "nope"], [1, "#ffffff"]]])
 def test_a_gradient_with_bad_stops_is_refused(session, stops):
-    layer = _paint_layer(session)
+    layer = _pixel_layer(session)
     with pytest.raises(CommandError):
         session.apply({"op": "fill", "id": layer, "on": "layer", "gradient": {"kind": "linear", "from": [-1, 0], "to": [1, 0], "stops": stops}})
 
 
 def test_delete_clears_the_selection_from_pixels(session):
-    layer = _paint_layer(session)
+    layer = _pixel_layer(session)
     session.apply({"op": "fill", "id": layer, "on": "layer", "colour": "#ffffff"})
     session.apply({"op": "clear", "id": layer, "on": "layer", "selection": LEFT})
     px = _pixels(session, layer)
@@ -126,7 +126,7 @@ def test_a_live_layer_has_no_pixels_to_fill_or_clear(session):
 
 
 def test_the_brush_stays_inside_the_selection(session):
-    layer = _paint_layer(session)
+    layer = _pixel_layer(session)
     session.apply({"op": "paint", "id": layer, "on": "layer", "points": [[-0.8, 0.0], [0.8, 0.0]], "size": 0.3, "colour": "#ffffff", "selection": LEFT})
     alpha = _pixels(session, layer)[..., 3]
     h, w = alpha.shape
@@ -134,7 +134,7 @@ def test_the_brush_stays_inside_the_selection(session):
 
 
 def test_each_is_one_undo_step(session):
-    layer = _paint_layer(session)
+    layer = _pixel_layer(session)
     session.apply({"op": "fill", "id": layer, "on": "layer", "colour": "#ffffff"})
     session.undo()
     assert _pixels(session, layer)[..., 3].max() == 0
@@ -165,7 +165,7 @@ def test_a_matrix_is_six_numbers_that_can_be_undone(bad):
 
 def test_delete_reaches_only_the_selection_however_small(session):
     # Delete samples only around the selection: the result is the same as sampling everywhere
-    layer = _paint_layer(session)
+    layer = _pixel_layer(session)
     session.apply({"op": "fill", "id": layer, "on": "layer", "colour": "#ffffff"})
     sel = {"shape": "ellipse", "box": [-0.3, -0.2, 0.25, 0.4], "more": [{"shape": "rect", "box": [0.1, -0.5, 0.5, 0.0], "op": "add"}, {"shape": "rect", "box": [-0.1, -0.1, 0.0, 0.0], "op": "subtract"}]}
     before = _pixels(session, layer).copy()
@@ -218,7 +218,7 @@ def test_coverage_on_a_moved_turned_raster_samples_only_around_the_selection(mon
 def test_delete_on_a_moved_layer_keeps_it_where_it_is_and_its_pixels_off_the_canvas(session):
     # Delete used to redraw a moved layer onto the canvas grid first: its Position went back to 0
     # and whatever hung off the canvas was lost
-    layer = _paint_layer(session)
+    layer = _pixel_layer(session)
     session.apply({"op": "fill", "id": layer, "on": "layer", "colour": "#ffffff"})
     moved = {"tx": 1.0, "ty": 0.0, "rotation": 0.0, "scale_x": 1.0, "scale_y": 1.0}  # half off the right edge
     session.apply({"op": "set_layer", "id": layer, "props": {"transform": moved}})

@@ -1,4 +1,4 @@
-"""Painting with a brush: on a layer's mask, on an image or paint layer, and layers that mask the one below."""
+"""Painting with a brush: on a layer's mask, on an image or pixel layer, and layers that mask the one below."""
 
 import io
 
@@ -92,10 +92,10 @@ def test_an_imported_mask_keeps_its_look_when_painted_on(session):
     assert session.doc.layers[0].mask.invert is False
 
 
-def test_a_paint_layer_takes_colour_and_can_be_erased(session):
-    paint = session.apply({"op": "add_paint"})
+def test_a_pixel_layer_takes_colour_and_can_be_erased(session):
+    paint = session.apply({"op": "add_pixels"})
     layer = session.doc.layers[-1]
-    assert layer.kind == "image" and layer.name.startswith("Paint") and float(_alpha(session).min()) == 1
+    assert layer.kind == "pixels" and layer.name.startswith("Pixels") and float(_alpha(session).min()) == 1
     only = lambda: composite_region(type(session.doc)(session.doc.canvas, [session.doc.layers[-1]]), canvas_region(session.doc.canvas, W, H), session.ctx)  # noqa: E731
     assert float(only()[..., 3].max()) == 0
     session.apply({"op": "paint", "id": paint, "on": "layer", "points": [[-0.5, 0.0], [0.5, 0.0]], "size": 0.4, "feather": 0, "opacity": 1, "erase": False, "colour": "#ff0000"})
@@ -107,7 +107,7 @@ def test_a_paint_layer_takes_colour_and_can_be_erased(session):
 
 
 def test_painting_lands_under_the_cursor_on_a_moved_and_scaled_layer(session):
-    paint = session.apply({"op": "add_paint"})
+    paint = session.apply({"op": "add_pixels"})
     session.apply({"op": "set_layer", "id": paint, "props": {"transform": {"tx": 0.6, "ty": -0.3, "scale": 0.5}}})
     session.apply({"op": "paint", "id": paint, "on": "layer", "points": [[0.6, -0.3]], "size": 0.2, "feather": 0, "opacity": 1, "erase": False, "colour": "#ffffff"})
     region = canvas_region(session.doc.canvas, W, H)
@@ -119,7 +119,7 @@ def test_painting_lands_under_the_cursor_on_a_moved_and_scaled_layer(session):
 
 def test_a_layer_clipped_to_the_one_below_shows_only_where_that_layer_does(session):
     cppn = session.doc.layers[0].id
-    paint = session.apply({"op": "add_paint"})
+    paint = session.apply({"op": "add_pixels"})
     session.apply({"op": "paint", "id": paint, "on": "layer", "points": [[-0.6, 0.0], [0.6, 0.0]], "size": 0.5, "feather": 0, "opacity": 1, "erase": False, "colour": "#ffffff"})
     session.apply({"op": "move_layer", "id": paint, "index": 0})  # the painted shape underneath, the pattern above it
     plain = composite_region(type(session.doc)(session.doc.canvas, [session.doc.layers[1]]), canvas_region(session.doc.canvas, W, H), session.ctx)
@@ -169,7 +169,7 @@ def test_a_layers_mask_can_be_fetched_as_a_small_picture(session):
 
 
 def test_changing_the_canvas_shape_redraws_images_and_masks(session):
-    paint = session.apply({"op": "add_paint"})
+    paint = session.apply({"op": "add_pixels"})
     _stroke(session, session.doc.layers[0].id, [[0.0, 0.0]])
     before = session.state()
     session.apply({"op": "set_canvas", "props": {"width_px": 200, "height_px": 300}})  # an image is fitted to the canvas, so its picture changed
@@ -235,7 +235,7 @@ def test_painting_a_linked_mask_keeps_it_linked_and_lands_under_the_cursor(sessi
 
 
 def _arranged(session):
-    """A document with every kind of placement: a moved pattern with a linked mask, a moved photo, a paint layer."""
+    """A document with every kind of placement: a moved pattern with a linked mask, a moved photo, a pixel layer."""
     cppn = session.doc.layers[0].id
     session.apply({"op": "set_layer", "id": cppn, "props": {"transform": {"tx": -0.3, "ty": 0.2, "scale": 0.7, "rotation": 0.3}}})
     _stroke(session, cppn, [[-0.9, -0.5], [0.2, 0.4]], size=0.4)
@@ -247,7 +247,7 @@ def _arranged(session):
     session.apply({"op": "set_layer", "id": photo, "props": {"opacity": 0.7, "transform": {"tx": 0.6, "ty": -0.4, "scale": 0.5}}})
     _stroke(session, photo, [[0.6, -0.4]], size=0.3)
     session.apply({"op": "set_mask_props", "id": photo, "props": {"linked": False}})  # a mask pinned to the canvas, on the photo
-    paint = session.apply({"op": "add_paint"})
+    paint = session.apply({"op": "add_pixels"})
     session.apply({"op": "paint", "id": paint, "on": "layer", "points": [[-1.0, 0.7], [1.0, 0.6]], "size": 0.2, "feather": 0.5, "opacity": 1, "erase": False, "colour": "#20c0ff"})
 
 
@@ -277,8 +277,8 @@ def test_a_new_canvas_shape_scales_the_arrangement_to_fit(session):
     assert float((_native(session, 0.25)[125:325] - before).abs().mean()) < 0.01
 
 
-def test_a_paint_layer_can_be_painted_anywhere_after_the_canvas_changed(session):
-    paint = session.apply({"op": "add_paint"})
+def test_a_pixel_layer_can_be_painted_anywhere_after_the_canvas_changed(session):
+    paint = session.apply({"op": "add_pixels"})
     stroke = {"op": "paint", "id": paint, "on": "layer", "size": 0.3, "feather": 0, "opacity": 1, "erase": False, "colour": "#ffffff"}
     session.apply({**stroke, "points": [[0.0, 0.0]]})
     session.apply({"op": "set_canvas", "props": {"width_px": 200, "height_px": 300}})  # the layer's raster is now a band across the middle

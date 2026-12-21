@@ -19,7 +19,10 @@ const REPLACED: [RegExp, string][] = [
   [/New paint layer above/, "+ Layer"],
   [/Clip to the layer below|Release from the layer below/, "Clip / Release"],
   [/"(Move|Rotate|Scale) layer/, "Move, Rotate, Scale"],
-  [/"Add (a CPPN|image|a paint|a fill) layer/, "+ Noun: + CPPN layer, + Image, + Paint layer"],
+  [/"Add (a CPPN|image|a paint|a pixel|a fill) layer/, "+ Noun: + CPPN layer, + Image, + Pixels"],
+  // a layer of pixels made to paint on is a pixel layer (0.3; it was a paint layer)
+  [/label: "Paint"/, "Pixels: the mask source tile"],
+  [/[Pp]aint layer|\+ Paint\b|"add_paint"|\.paint\b|paint: true/, "pixel layer, + Pixels, add_pixels, kind \"pixels\""],
   [/Pan the view|Fit canvas in window/, "Hand, Fit to window"],
   [/Change the canvas|Save as a preset|Use the current picture instead|Show the target|Same as the grid/, "a one or two word label"],
   // captions and help are professional and terse (docs/ui-style.md, rules 17 and 28)

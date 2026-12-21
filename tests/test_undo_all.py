@@ -2,7 +2,7 @@
 (document, weights, pixels, restore points, training state) and redo puts back exactly the result.
 
 One example per command (some have several variants), each run on a small scene with a CPPN
-layer with effects, a second CPPN with a mask, an image, a paint layer and a text layer.
+layer with effects, a second CPPN with a mask, an image, a pixel layer and a text layer.
 A command without an example fails `test_every_command_has_an_example`."""
 
 import io
@@ -42,7 +42,7 @@ def _scene(device, tmp_path):
     ids["b"] = s.apply({"op": "add_cppn", "seed": 7, "id": "b"})
     s.apply({"op": "set_net", "id": "b", "props": {"widths": [6, 6], "z_dim": 3}})
     ids["img"] = s.apply({"op": "add_image", "asset": ids["img_asset"], "id": "img"})
-    ids["pt"] = s.apply({"op": "add_paint", "id": "pt"})
+    ids["pt"] = s.apply({"op": "add_pixels", "id": "pt"})
     ids["tx"] = s.apply({"op": "add_text", "props": {"text": "Hi", "size": 20}, "id": "tx"})
     ids["fx1"] = s.apply({"op": "add_effect", "id": ids["a"], "kind": "blur", "params": {"radius": 0.02}})
     ids["fx2"] = s.apply({"op": "add_effect", "id": ids["a"], "kind": "invert"})
@@ -133,9 +133,9 @@ EXAMPLES = [
     ("set_mask", "remove", None, lambda s, i: {"op": "set_mask", "id": i["b"], "mask": None}),
     ("set_mask_props", "invert", None, lambda s, i: {"op": "set_mask_props", "id": i["b"], "props": {"invert": True}}),
     ("set_mask_props", "move", None, lambda s, i: {"op": "set_mask_props", "id": i["b"], "props": {"transform": {"tx": 0.3}}}),
-    ("add_paint", "on top", None, lambda s, i: {"op": "add_paint"}),
-    ("add_paint", "above a layer", None, lambda s, i: {"op": "add_paint", "above": i["a"], "id": "pt2"}),
-    ("paint", "on a paint layer", None, lambda s, i: {"op": "paint", "id": i["pt"], "on": "layer", "points": [[-0.5, 0.0], [0.5, 0.1]], "size": 0.3, "colour": "#3366ff"}),
+    ("add_pixels", "on top", None, lambda s, i: {"op": "add_pixels"}),
+    ("add_pixels", "above a layer", None, lambda s, i: {"op": "add_pixels", "above": i["a"], "id": "pt2"}),
+    ("paint", "on a pixel layer", None, lambda s, i: {"op": "paint", "id": i["pt"], "on": "layer", "points": [[-0.5, 0.0], [0.5, 0.1]], "size": 0.3, "colour": "#3366ff"}),
     ("paint", "with a tip", None, lambda s, i: {"op": "paint", "id": i["pt"], "on": "layer", "points": [[-0.3, -0.2], [0.4, 0.2]], "size": 0.2, "colour": "#00ff00", "tip": {"shape": "chalk", "hardness": 0.6, "spacing": 0.1}, "flow": 0.8, "seed": 3}),
     ("paint", "on a mask", None, lambda s, i: {"op": "paint", "id": i["b"], "on": "mask", "points": [[0.0, 0.0], [0.3, 0.2]], "size": 0.4, "erase": True}),
     ("paint", "on a mask that is not there yet", None, lambda s, i: {"op": "paint", "id": i["a"], "on": "mask", "points": [[0.0, 0.0], [0.3, 0.2]], "size": 0.4, "erase": True}),
@@ -155,7 +155,7 @@ EXAMPLES = [
     ("rasterize_layer", "a CPPN", None, lambda s, i: {"op": "rasterize_layer", "id": i["b"]}),
     ("rasterize_layer", "an image", None, lambda s, i: {"op": "rasterize_layer", "id": i["img"]}),
     ("apply_mask", "a CPPN", None, lambda s, i: {"op": "apply_mask", "id": i["b"]}),
-    ("apply_mask", "a paint layer", _masked_paint, lambda s, i: {"op": "apply_mask", "id": i["pt"]}),
+    ("apply_mask", "a pixel layer", _masked_paint, lambda s, i: {"op": "apply_mask", "id": i["pt"]}),
     ("apply_effects", "a CPPN", None, lambda s, i: {"op": "apply_effects", "id": i["a"]}),
     ("remove_layer", "a CPPN", None, lambda s, i: {"op": "remove_layer", "id": i["a"]}),
     ("remove_layer", "text", None, lambda s, i: {"op": "remove_layer", "id": i["tx"]}),

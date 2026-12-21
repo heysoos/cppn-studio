@@ -49,9 +49,9 @@ describe("store reconciliation", () => {
 
   it("selects a layer the engine made even when its reply arrives behind a newer edit", () => {
     useApp.getState().select("a");
-    useApp.getState().sendCmd({ op: "add_paint", above: "a", id: "p1" } as any);
+    useApp.getState().sendCmd({ op: "add_pixels", above: "a", id: "p1" } as any);
     useApp.getState().sendCmd({ op: "paint", layer: "p1" } as any); // the stroke follows at once
-    const made = doc(cppn("a"), { ...cppn("p1"), kind: "paint" } as any, cppn("b"));
+    const made = doc(cppn("a"), { ...cppn("p1"), kind: "pixels" } as any, cppn("b"));
     useApp.getState().receive({ ...stateMsg(made), ack: 1, created: "p1" } as any); // stale: seq 2 is out
     expect(useApp.getState().selectedIds).toEqual(["a"]);
     useApp.getState().receive({ ...stateMsg(made), ack: 2 } as any);

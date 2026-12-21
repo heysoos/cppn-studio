@@ -27,7 +27,7 @@ export function EquationWindow({ inputs, side, onClose }: { inputs: ReactNode; s
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
-  // Another CPPN layer mounts a new window at once; a paint layer or another tab leaves none: close then.
+  // Another CPPN layer mounts a new window at once; a pixel layer or another tab leaves none: close then.
   useEffect(() => {
     mounted++;
     return () => {

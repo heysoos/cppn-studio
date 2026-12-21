@@ -12,7 +12,7 @@ import torch
 from cppn_studio.app.session import Session
 from cppn_studio.composite.compositor import composite_region
 from cppn_studio.document.model import Canvas, Document, Transform
-from cppn_studio.document.serialize import doc_from_json, doc_to_json, validate
+from cppn_studio.document.serialize import SCHEMA_VERSION, doc_from_json, doc_to_json, validate
 from cppn_studio.export.export import export_document
 from cppn_studio.export.options import ExportOptions
 from cppn_studio.net.coords import Region, canvas_region, compose, composes_exactly, from_layer_space, inverse, invertible, to_layer_space
@@ -48,7 +48,7 @@ def _blob(s):
 
 
 def _paint(s):
-    lid = s.apply({"op": "add_paint"})
+    lid = s.apply({"op": "add_pixels"})
     s.apply({"op": "paint", "id": lid, "on": "layer", "points": [[0.3, -0.4], [0.7, -0.4]], "size": 0.25, "feather": 0, "opacity": 1, "erase": False, "colour": "#ffffff"})
     return lid
 
@@ -61,7 +61,7 @@ def _cppn(s):
     return s.doc.layers[0].id
 
 
-KINDS = {"cppn": _cppn, "image": _blob, "paint": _paint, "text": _text}
+KINDS = {"cppn": _cppn, "image": _blob, "pixels": _paint, "text": _text}
 PLACEMENTS = {
     "move": {"tx": 0.2, "ty": 0.1},
     "rotate": {"rotation": 0.5},
@@ -106,7 +106,7 @@ def test_an_old_document_with_one_scale_opens_unchanged():
     doc = doc_from_json(json.dumps({"schema": 7, "canvas": {"width_px": 30, "height_px": 20}, "layers": []}))
     assert doc.layers == []
     text = doc_to_json(doc)
-    assert '"schema": 8' in text
+    assert f'"schema": {SCHEMA_VERSION}' in text
 
 
 def test_a_stretch_saves_and_loads_and_a_zero_scale_is_refused():
@@ -147,7 +147,7 @@ def test_compose_and_inverse_are_exact_when_they_can_be():
 # ------------------------------------------------------------------ every kind, every placement
 
 
-@pytest.mark.parametrize("kind", ["image", "paint", "text"])
+@pytest.mark.parametrize("kind", ["image", "pixels", "text"])
 @pytest.mark.parametrize("how", list(PLACEMENTS))
 def test_content_lands_where_the_transform_puts_it(session, kind, how):
     lid = KINDS[kind](session)
@@ -225,14 +225,14 @@ def test_export_matches_the_preview_and_undo_redo_restores_it(session, kind, how
 
 
 def _dot_alpha(s, lid, at):
-    """Paint a white dot at document point `at` on a paint layer and return its alpha alone."""
+    """Paint a white dot at document point `at` on a pixel layer and return its alpha alone."""
     s.apply({"op": "paint", "id": lid, "on": "layer", "points": [list(at)], "size": 0.3, "feather": 0, "opacity": 1, "erase": False, "colour": "#ffffff"})
     return _alone(s, lid, 180, 120)
 
 
 @pytest.mark.parametrize("how", ["stretch_x", "stretch_turn", "flip_x"])
-def test_a_stroke_on_a_stretched_paint_layer_is_round_white_and_under_the_cursor(session, how):
-    lid = s_lid = session.apply({"op": "add_paint"})
+def test_a_stroke_on_a_stretched_pixel_layer_is_round_white_and_under_the_cursor(session, how):
+    lid = s_lid = session.apply({"op": "add_pixels"})
     session.apply({"op": "set_layer", "id": s_lid, "props": {"transform": PLACEMENTS[how]}})
     out = _dot_alpha(session, lid, (0.2, 0.1))
     a = out[..., 3]

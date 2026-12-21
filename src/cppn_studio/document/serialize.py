@@ -18,6 +18,7 @@ from .model import (
     Effect,
     FILL_STYLES,
     FillLayer,
+    IMAGE_KINDS,
     ImageInputSpec,
     ImageLayer,
     Layer,
@@ -41,7 +42,8 @@ from .model import (
 #    default to no change, and Edges keeps the layer under its lines: older effects keep the
 #    defaults they were made with (LEGACY_EFFECT_DEFAULTS).
 # 7: text layers (kind "text").
-SCHEMA_VERSION = 8  # 8: a transform's scale_x and scale_y (stretch and flip) in place of one scale
+# 8: a transform's scale_x and scale_y (stretch and flip) in place of one scale.
+SCHEMA_VERSION = 9  # 9: pixel layers are kind "pixels" (were kind "image" marked `"paint": true`)
 
 ACTIVATIONS = ("tanh", "sine", "mfn")
 FOURIER_MODES = ("classic", "gaussian", "uniform", "grid", "octaves")  # as in net/cppn.py
@@ -227,7 +229,12 @@ def _layer(d: dict, schema: int = SCHEMA_VERSION) -> Layer:
         if train is not None:
             fold_freeze_readout(train, net)
         return CPPNLayer(**{**common, "net": net, "train": train})
-    if d["kind"] == "image":
+    if d["kind"] in ("image", "paint"):
+        # before schema 9 a pixel layer (then a "paint layer") was an image layer marked `paint`
+        common.pop("paint", None)
+        if d.get("paint") or d["kind"] == "paint":
+            common["kind"] = "pixels"
+    if common["kind"] in IMAGE_KINDS:
         frame = d.get("frame")
         return ImageLayer(**{**common, "frame": [float(v) for v in frame] if isinstance(frame, (list, tuple)) and _finite(*frame) else frame})
     if d["kind"] == "fill":
@@ -671,6 +678,8 @@ def validate(doc: Document) -> None:
                 fail(f"mask channel must be one of {MASK_CHANNELS}, got {layer.mask.channel!r}")
             if not layer.mask.layer and not layer.mask.asset:
                 fail("a mask needs an image or a layer to be made from")
+        if isinstance(layer, ImageLayer) and layer.kind not in IMAGE_KINDS:
+            fail(f"an image layer's kind must be one of {IMAGE_KINDS}, got {layer.kind!r}")
         if isinstance(layer, ImageLayer) and layer.frame is not None:
             f = layer.frame
             if not isinstance(f, (list, tuple)) or len(f) != 4 or not _finite(*f) or not (f[2] > f[0] and f[3] > f[1]):

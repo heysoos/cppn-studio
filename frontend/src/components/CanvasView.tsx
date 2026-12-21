@@ -22,7 +22,7 @@ import { dragMode, fillCommand, fillStops, snapAngle, marqueeResult, paintSelect
 import { Ants, MARCH_MS } from "../render/ants";
 import { clearedOn, onClearing } from "../render/clearing";
 import { Stamper, type Box as TipBox } from "../render/tips";
-import { brushTarget, strokeWhere } from "../layers/kinds";
+import { brushTarget, isRaster, strokeWhere } from "../layers/kinds";
 import { attachPreview, holdFrame } from "../text/preview";
 import { typeOwns } from "../text/keys";
 import { TextOverlay, textBox } from "../text/TextOverlay";
@@ -44,7 +44,7 @@ const imageInfo = new Map<string, { width: number; height: number; content: [num
 /** The transform box of a layer: around what it shows. `ready` is called when a missing size arrives. */
 function boxFor(layer: Layer, aspect: number, ready: () => void): Box {
   if (layer.kind === "text") return textBox(layer, ready) ?? layerBox(layer.transform, aspect);
-  if (layer.kind !== "image") return layerBox(layer.transform, aspect);
+  if (!isRaster(layer)) return layerBox(layer.transform, aspect);
   const info = imageInfo.get(layer.asset);
   if (info === undefined) {
     imageInfo.set(layer.asset, "asking");
@@ -549,18 +549,18 @@ export function CanvasView() {
         state.beginGesture();
         return;
       }
-      // pixels asked of a live layer go on a new paint layer above it, added in the stroke's undo step
+      // pixels asked of a live layer go on a new pixel layer above it, added in the stroke's undo step
       let target = layer;
       let paintGesture: string | undefined;
       const madeAbove = lastDab?.above === layer?.id ? state.doc?.layers.find((l) => l.id === lastDab!.id) : undefined;
       if (layer && !panning && event.shiftKey && paints(state.tool) && madeAbove && strokeWhere(layer, state.brush.on, state.tool as "brush" | "eraser" | "fill") === "above") {
-        target = madeAbove; // Shift-click on the live layer again: the line goes on the paint layer the last stroke made
+        target = madeAbove; // Shift-click on the live layer again: the line goes on the pixel layer the last stroke made
       } else if (layer && !panning && marks(state.tool) && strokeWhere(layer, state.brush.on, state.tool as "brush" | "eraser" | "fill") === "above") {
-        const id = `paint-${newGestureId()}`;
+        const id = `pixels-${newGestureId()}`;
         paintGesture = newGestureId();
-        state.sendCmd({ op: "add_paint", above: layer.id, id }, paintGesture); // its reply selects it
+        state.sendCmd({ op: "add_pixels", above: layer.id, id }, paintGesture); // its reply selects it
         // the new layer is in the document at once (see applyLocal), so the stroke shows on it from the first dab
-        target = useApp.getState().doc?.layers.find((l) => l.id === id) ?? ({ ...layer, id, name: "Paint", kind: "image", paint: true, mask: null } as unknown as Layer);
+        target = useApp.getState().doc?.layers.find((l) => l.id === id) ?? ({ ...layer, id, name: "Pixels", kind: "pixels", mask: null } as unknown as Layer);
       }
       if (panning || !layer || !target) {
         drag = { kind: "pan", startX: event.clientX, startY: event.clientY, start: { ...state.viewport }, gesture: "", middle: event.button === 1, moved: false };

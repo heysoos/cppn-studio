@@ -331,11 +331,10 @@ export type TrainStatus = {
 };
 
 export type CPPNLayer = LayerBase & { kind: "cppn"; net: NetworkSpec; z: number[]; train: TrainSpec | null; trained_steps: number };
+/** "image": an imported image, live; "pixels": a pixel layer, made in the app to draw on. */
 export type ImageLayer = LayerBase & {
-  kind: "image";
+  kind: "image" | "pixels";
   asset: string;
-  /** Made in the app to draw on. */
-  paint?: boolean;
   /** The box [x0, y0, x1, y1] the raster covers in the layer's own units, once it has grown; absent: fitted to the canvas. */
   frame?: number[] | null;
 };
@@ -391,7 +390,7 @@ export type Command =
   | { op: "set_rate"; id: string; column: number; neuron?: number; input?: number; scale?: number; frozen?: boolean }
   | { op: "reset_rates"; id: string; column?: number; neuron?: number; input?: number }
   | { op: "set_z"; id: string; z: number[] }
-  | { op: "add_paint"; above?: string; id?: string }
+  | { op: "add_pixels"; above?: string; id?: string }
   | { op: "add_text"; props: Partial<TextProps>; transform?: Partial<Transform>; above?: string; id?: string }
   | { op: "set_text"; id: string; props: Partial<TextProps> }
   // with `tip`, dabs of that tip (`flow` per dab, `seed` for its random parts); without, the original line brush (`feather`)

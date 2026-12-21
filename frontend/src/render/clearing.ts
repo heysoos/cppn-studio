@@ -18,8 +18,8 @@ export function showClearing(layer: string, on: "layer" | "mask", selection: Sel
   shower?.(layer, on, selection);
 }
 
-/** What a clear changes on screen: a paint layer's own pixels, or else the layer's mask (which a
+/** What a clear changes on screen: a pixel layer's own pixels, or else the layer's mask (which a
  * layer without one gets from the engine, all white but the selection: drawn the same now). */
 export function clearedOn(layer: Layer, on: "layer" | "mask"): "layer" | "mask" {
-  return on === "layer" && layer.kind === "image" && !!layer.paint ? "layer" : "mask";
+  return on === "layer" && layer.kind === "pixels" ? "layer" : "mask";
 }

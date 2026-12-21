@@ -584,7 +584,7 @@ def test_fading_out_around_the_target_is_trained_everywhere(session):
 
 def test_a_network_reading_another_layer_through_an_image_input_trains(session):
     layer = session.doc.layers[0].id
-    paint = session.apply({"op": "add_paint"})
+    paint = session.apply({"op": "add_pixels"})
     session.apply({"op": "fill", "id": paint, "on": "layer", "colour": "#ff8000"})
     session.apply({"op": "set_net", "id": layer, "props": {"image_inputs": [{"asset": "", "layer": paint, "channels": "rgba"}]}})
     session.train_start(layer)

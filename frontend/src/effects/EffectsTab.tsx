@@ -273,7 +273,7 @@ function ApplyButton({ layer }: { layer: Layer }) {
       className="button fx-apply"
       disabled={!active}
       onClick={() => sendCmd({ op: "apply_effects", id: layer.id })}
-      {...helpAttrs("Apply", active ? "Bakes the effects into the layer's pixels, like Rasterize. It looks the same, but the effects are gone and the layer becomes an image you can paint." : "There are no switched-on effects to apply.")}
+      {...helpAttrs("Apply", active ? "Bakes the effects into the layer's pixels, like Rasterize. It looks the same, but the effects are gone and the layer becomes a pixel layer." : "There are no switched-on effects to apply.")}
     >
       <Icon name="apply" />
       Apply

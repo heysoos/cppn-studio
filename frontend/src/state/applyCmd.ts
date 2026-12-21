@@ -70,15 +70,14 @@ export function applyLocal(doc: Doc, cmd: Command): Doc {
     case "add_text":
     case "set_text":
       return applyTextCmd(doc, cmd);
-    case "add_paint": {
+    case "add_pixels": {
       // a clear layer the size of the canvas, as the engine makes it: the first stroke on it is drawn at once
       if (!cmd.id || doc.layers.some((l) => l.id === cmd.id)) return doc;
       const layer: Layer = {
         id: cmd.id,
-        name: `Paint ${doc.layers.length + 1}`,
-        kind: "image",
+        name: `Pixels ${doc.layers.length + 1}`,
+        kind: "pixels",
         asset: "",
-        paint: true,
         visible: true,
         opacity: 1,
         blend: "normal",

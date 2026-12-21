@@ -111,17 +111,17 @@ export function LockedBar({ layer, pick }: { layer: Layer; pick: ReactNode }) {
     <div className="brush-bar">
       {pick}
       <span className="brush-what">{layer.name} is live: its pixels come from its settings.</span>
-      <button type="button" className="button" onClick={() => rasterize(layer.id)} {...helpAttrs("Rasterize", "Turns this layer into pixels you can paint, looking the same. Its settings go; undo brings them back.")}>
+      <button type="button" className="button" onClick={() => rasterize(layer.id)} {...helpAttrs("Rasterize", "Turns this layer into a pixel layer, looking the same. Its settings go; undo brings them back.")}>
         Rasterize
       </button>
       <button
         type="button"
         className="button"
         onClick={() => {
-          sendCmd({ op: "add_paint", above: layer.id });
+          sendCmd({ op: "add_pixels", above: layer.id });
           setBrush({ on: "layer", erase: false });
         }}
-        {...helpAttrs("+ Layer above", "Paints on a new empty layer above this one, which stays as it is.")}
+        {...helpAttrs("+ Layer above", "Paints on a new pixel layer above this one, which stays as it is.")}
       >
         + Layer above
       </button>
@@ -132,7 +132,7 @@ export function LockedBar({ layer, pick }: { layer: Layer; pick: ReactNode }) {
 /** On a live layer the brush and fill still work: their pixels go on a new layer above it. */
 export function AboveTag({ layer }: { layer: Layer }) {
   return (
-    <span className="brush-what" {...helpAttrs("New layer above", `${layer.name} is live, so the first stroke or fill goes on a new paint layer above it, which stays selected.`)}>
+    <span className="brush-what" {...helpAttrs("New layer above", `${layer.name} is live, so the first stroke or fill goes on a new pixel layer above it, which stays selected.`)}>
       → new layer
     </span>
   );
