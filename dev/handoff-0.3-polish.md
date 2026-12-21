@@ -91,6 +91,11 @@ The owner tested for a few minutes and found the issues below at first touch. Th
     update vocabulary.test.ts, the docs and the MCP docs. The commands keep their names (`add_paint`)
     for compatibility unless the owner wants new aliases.
 
+    **Decided (owner, 2026-12-21):** Pixel layer, "+ Pixels"; mask sources None / Image / Pixels /
+    Layer; command `add_pixels` (`add_paint` stays as a hidden alias); the saved layer kind becomes
+    `"pixels"` (old `"paint"` files load and convert). `paint`, `fill`, `clear` and `on: layer|mask`
+    keep their names. Must be tested end to end: old files, MCP, UI, copy/paste, undo.
+
 ### 0.3.1: next
 
 22. **History panel.** The last action as a subtle clickable label next to undo/redo; it opens a
