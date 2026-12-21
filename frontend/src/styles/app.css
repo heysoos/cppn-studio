@@ -1413,6 +1413,10 @@ input[type="range"]::-moz-range-thumb {
   user-select: text;
 }
 
+.toast[data-kind="info"] {
+  cursor: pointer;
+}
+
 .toast[data-kind="error"] {
   border-left-color: var(--c-danger);
 }

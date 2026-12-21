@@ -19,10 +19,10 @@ import { CharacterBar } from "../text/CharacterBar";
 import { LayersPanel } from "./LayersPanel";
 import { helpAttrs } from "../kit/help";
 import { HelpBar, HoverScope } from "../kit/HoverScope";
-import { KeyText } from "../kit/keyText";
 import { LayerTab } from "./LayerTab";
 import { NetworkTab } from "./NetworkTab";
 import { TopBar } from "./TopBar";
+import { Toast } from "./Toast";
 import { TrainTab } from "./TrainTab";
 import { WeightsDrawer } from "./WeightsDrawer";
 import { AllEffectsHost } from "../effects/AllEffects";
@@ -212,27 +212,6 @@ function StatusBar() {
         </>
       )}
     </footer>
-  );
-}
-
-function Toast() {
-  const message = useApp((s) => s.message);
-  const clear = useApp((s) => s.clearMessage);
-  useEffect(() => {
-    if (!message || message.kind === "error") return;
-    const timer = window.setTimeout(clear, 5000);
-    return () => window.clearTimeout(timer);
-  }, [message, clear]);
-  if (!message) return null;
-  return (
-    <div className="toast" data-kind={message.kind} role={message.kind === "error" ? "alert" : "status"}>
-      <span>
-        <KeyText text={message.text} />
-      </span>
-      <button type="button" onClick={clear}>
-        Dismiss
-      </button>
-    </div>
   );
 }
 
