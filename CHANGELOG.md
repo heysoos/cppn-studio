@@ -48,6 +48,8 @@ presets and recovery copies stay where they were.
 - **Layer menu** (right-click a layer): icons on every item, grouped as mask, clip, rasterize or
   convert text, then **Delete layer** in red. Add mask (Paint, Show or Hide, Apply, Delete mask
   once it has one), Clip and Release. Esc closes it. Deleting a layer selects the one below.
+- **The selection is undoable and saved.** Each marquee change is an undo step with its own name,
+  and the selection is kept in the project. For Claude, `set_selection` sets or clears it.
 - **Undo says which way**: Show layer / Hide layer, Make target / Remove target, Clip / Release
   clip, Effects on / off; a change to several layers is named in the plural.
 - **Blend bar**: help on blend and opacity, and right-click resets them.
