@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from cppn_studio.app.session import CommandError, Session
-from cppn_studio.paint.selection import coverage, parse_selection
+from cppn_studio.paint.selection import bounds, coverage, parse_selection
 
 
 @pytest.fixture
@@ -143,3 +143,49 @@ def test_each_is_one_undo_step(session):
 def test_selections_take_only_booleans_and_numbers(bad):
     with pytest.raises(ValueError):
         parse_selection(bad)
+
+
+def test_a_shape_with_a_matrix_is_placed_by_it():
+    # the left half turned a quarter turn about the centre: the top half (y < 0)
+    turned = parse_selection({**LEFT, "matrix": [0, 1, -1, 0, 0, 0]})
+    cov = coverage(turned, 20, 20, 1.0, ())
+    assert cov[:10].min() == 1.0 and cov[10:].max() == 0.0
+    # moved right by half the canvas: the right half
+    moved = coverage(parse_selection({**LEFT, "matrix": [1, 0, 0, 1, 1.0, 0]}), 20, 20, 1.0, ())
+    assert moved[:, 10:].min() == 1.0 and moved[:, :10].max() == 0.0
+    assert bounds(turned) == pytest.approx((-1.0, -1.0, 1.0, 0.0))
+
+
+@pytest.mark.parametrize("bad", [[1, 0, 0, 1, 0], [0, 0, 0, 0, 0, 0], [1, 0, 0, 1, 0, float("nan")], "m"])
+def test_a_matrix_is_six_numbers_that_can_be_undone(bad):
+    with pytest.raises(ValueError):
+        parse_selection({**LEFT, "matrix": bad})
+
+
+def test_delete_reaches_only_the_selection_however_small(session):
+    # Delete samples only around the selection: the result is the same as sampling everywhere
+    layer = _paint_layer(session)
+    session.apply({"op": "fill", "id": layer, "on": "layer", "colour": "#ffffff"})
+    sel = {"shape": "ellipse", "box": [-0.3, -0.2, 0.25, 0.4], "more": [{"shape": "rect", "box": [0.1, -0.5, 0.5, 0.0], "op": "add"}, {"shape": "rect", "box": [-0.1, -0.1, 0.0, 0.0], "op": "subtract"}]}
+    before = _pixels(session, layer).copy()
+    session.apply({"op": "clear", "id": layer, "on": "layer", "selection": sel})
+    h, w = before.shape[:2]
+    expected = np.round(before[..., 3].astype(np.float32) * (1 - coverage(parse_selection(sel), w, h, 1.0, ()))).astype(np.uint8)
+    assert np.array_equal(_pixels(session, layer)[..., 3], expected)
+    inverted = {**sel, "invert": True}
+    session.undo()
+    session.apply({"op": "clear", "id": layer, "on": "layer", "selection": inverted})
+    expected = np.round(before[..., 3].astype(np.float32) * (1 - coverage(parse_selection(inverted), w, h, 1.0, ()))).astype(np.uint8)
+    assert np.array_equal(_pixels(session, layer)[..., 3], expected)
+
+
+def test_coverage_samples_the_outline_finely_and_matches_sampling_everywhere():
+    from cppn_studio.paint.selection import SUB, _covered, doc_coords
+    sel = parse_selection({"shape": "ellipse", "box": [-0.7, -0.5, 0.4, 0.6], "more": [{"shape": "rect", "box": [-0.2, -0.9, 0.9, 0.1], "op": "add"}, {"shape": "ellipse", "box": [-0.1, -0.3, 0.3, 0.2], "op": "subtract"}]})
+    w, h = 97, 61
+    xy = doc_coords(w, h, w / h, (), SUB)
+    everywhere = _covered(sel, xy[..., 0], xy[..., 1]).float().reshape(h, SUB, w, SUB).mean(dim=(1, 3)).numpy()
+    cov = coverage(sel, w, h, w / h, ())
+    assert np.abs(cov - everywhere).max() <= 1 / SUB**2 + 1e-6  # at most one sample in a rare pixel
+    assert np.abs(cov - everywhere).mean() < 1e-3
+    assert 0 < cov.mean() < 1 and ((cov > 0) & (cov < 1)).any()  # soft at the edge

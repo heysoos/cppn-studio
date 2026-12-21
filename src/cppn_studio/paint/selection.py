@@ -2,7 +2,8 @@
 
 A selection is a rectangle or an ellipse in document coordinates: {"shape": "rect" | "ellipse",
 "box": [x0, y0, x1, y1]}, optionally with "more": shapes each with "op": "add" | "subtract", taken
-in order, and "invert": true to select everything else. Its coverage of a raster's pixels is antialiased by sampling each pixel
+in order, and "invert": true to select everything else. Any shape may carry "matrix": [a, b, c, d,
+e, f], which places it (x' = a x + c y + e, y' = b x + d y + f): a shape that turned with its layer. Its coverage of a raster's pixels is antialiased by sampling each pixel
 3 x 3 times. A fill is one colour, or a gradient of colour stops laid along a line from one
 document point to another (linear) or out from the first (radial).
 """
@@ -49,7 +50,16 @@ def _shape(data) -> dict:
     if not isinstance(box, (list, tuple)) or len(box) != 4:
         raise SelectionError("a selection's box must be [x0, y0, x1, y1]")
     (x0, y0), (x1, y1) = _point(box[:2], "a selection's corner"), _point(box[2:], "a selection's corner")
-    return {"shape": data["shape"], "box": [min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)]}
+    out = {"shape": data["shape"], "box": [min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)]}
+    if data.get("matrix") is not None:
+        m = data["matrix"]
+        if not isinstance(m, (list, tuple)) or len(m) != 6:
+            raise SelectionError("a selection's matrix is six numbers [a, b, c, d, e, f]")
+        m = [*_point(m[0:2], "a selection's matrix"), *_point(m[2:4], "a selection's matrix"), *_point(m[4:6], "a selection's matrix")]
+        if abs(m[0] * m[3] - m[1] * m[2]) < 1e-12:
+            raise SelectionError("a selection's matrix must not flatten it")
+        out["matrix"] = m
+    return out
 
 
 def parse_selection(data) -> dict | None:
@@ -77,11 +87,17 @@ def parse_selection(data) -> dict | None:
 
 
 def _inside(part: dict, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+    if "matrix" in part:  # back into the shape's own space
+        a, b, c, d, e, f = part["matrix"]
+        det = a * d - b * c
+        x, y = x - e, y - f
+        x, y = (d * x - c * y) / det, (a * y - b * x) / det
     x0, y0, x1, y1 = part["box"]
     if part["shape"] == "rect":
         return (x >= x0) & (x <= x1) & (y >= y0) & (y <= y1)
     cx, cy, rx, ry = (x0 + x1) / 2, (y0 + y1) / 2, max((x1 - x0) / 2, 1e-9), max((y1 - y0) / 2, 1e-9)
-    return ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1.0
+    u, v = (x - cx) / rx, (y - cy) / ry
+    return u * u + v * v <= 1.0
 
 
 def parse_gradient(data) -> dict:
@@ -116,19 +132,70 @@ def doc_coords(width: int, height: int, aspect: float, transforms: tuple[Transfo
     return xy
 
 
+def _covered(selection: dict, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+    inside = _inside(selection, x, y)
+    for part in selection.get("more", ()):
+        inside = inside | _inside(part, x, y) if part["op"] == "add" else inside & ~_inside(part, x, y)
+    return ~inside if selection.get("invert") else inside
+
+
 def coverage(selection: dict | None, width: int, height: int, aspect: float, transforms: tuple[Transform, ...], device="cpu") -> np.ndarray:
     """(height, width) float32 in [0, 1]: how much of each pixel is selected; all ones without a selection."""
     if selection is None:
         return np.ones((height, width), np.float32)
+    if all(t == Transform() for t in transforms):
+        # a raster covering the canvas: only the pixels the selection can reach are sampled
+        window = _pixel_window(selection, width, height, aspect)
+        out = np.zeros((height, width), np.float32)
+        if window is not None:
+            px0, py0, w, h = window
+            out[py0:py0 + h, px0:px0 + w] = _sampled(selection, width, height, aspect, window, device)
+        return out
     xy = doc_coords(width, height, aspect, transforms, SUB, device)
-    x, y = xy[..., 0], xy[..., 1]
-    inside = _inside(selection, x, y)
-    for part in selection.get("more", ()):
-        inside = inside | _inside(part, x, y) if part["op"] == "add" else inside & ~_inside(part, x, y)
-    if selection.get("invert"):
-        inside = ~inside
-    cov = inside.float().reshape(height, SUB, width, SUB).mean(dim=(1, 3))
+    cov = _covered(selection, xy[..., 0], xy[..., 1]).float().reshape(height, SUB, width, SUB).mean(dim=(1, 3))
     return cov.cpu().numpy()
+
+
+def _pixel_window(selection: dict, width: int, height: int, aspect: float) -> tuple[int, int, int, int] | None:
+    """(px0, py0, w, h): the pixels of a canvas-covering raster the selection can reach (all of them when
+    it is inverted), or None when it reaches none."""
+    box = bounds(selection)
+    if box is None:
+        return 0, 0, width, height
+    hx, hy = image_extent(width, height, aspect)
+    px0 = max(0, math.floor((box[0] + hx) / (2 * hx) * width) - 1)
+    px1 = min(width, math.ceil((box[2] + hx) / (2 * hx) * width) + 1)
+    py0 = max(0, math.floor((box[1] + hy) / (2 * hy) * height) - 1)
+    py1 = min(height, math.ceil((box[3] + hy) / (2 * hy) * height) + 1)
+    return (px0, py0, px1 - px0, py1 - py0) if px1 > px0 and py1 > py0 else None
+
+
+def _sampled(selection: dict, width: int, height: int, aspect: float, window: tuple[int, int, int, int], device="cpu") -> np.ndarray:
+    """The coverage of the pixels in `window`, at the points doc_coords() samples. Each pixel's centre
+    says in or out; only pixels along the outline (where a neighbour's centre says otherwise) are
+    sampled SUB x SUB times."""
+    px0, py0, w, h = window
+    hx, hy = image_extent(width, height, aspect)
+    to_x = lambda i: (i + 0.5) / (width * SUB) * 2 * hx - hx  # noqa: E731  (i counts sub-pixels)
+    to_y = lambda i: (i + 0.5) / (height * SUB) * 2 * hy - hy  # noqa: E731
+    centre = SUB // 2
+    cols = torch.arange(px0, px0 + w, dtype=torch.float32, device=device) * SUB + centre
+    rows = torch.arange(py0, py0 + h, dtype=torch.float32, device=device) * SUB + centre
+    x, y = torch.meshgrid(to_x(cols), to_y(rows), indexing="xy")
+    held = _covered(selection, x, y)
+    band = torch.zeros_like(held)
+    for a, b in (((slice(None), slice(1, None)), (slice(None), slice(None, -1))), ((slice(1, None), slice(None)), (slice(None, -1), slice(None))), ((slice(1, None), slice(1, None)), (slice(None, -1), slice(None, -1))), ((slice(1, None), slice(None, -1)), (slice(None, -1), slice(1, None)))):
+        differs = held[a] != held[b]  # a neighbour (beside, below or diagonal) on the other side
+        band[a] |= differs
+        band[b] |= differs
+    inside = held.float()
+    r, c = torch.nonzero(band, as_tuple=True)
+    if len(r):
+        k = torch.arange(SUB, dtype=torch.float32, device=device)
+        sx = to_x((c.float() + px0)[:, None, None] * SUB + k[None, None, :]).expand(-1, SUB, SUB)
+        sy = to_y((r.float() + py0)[:, None, None] * SUB + k[None, :, None]).expand(-1, SUB, SUB)
+        inside[r, c] = _covered(selection, sx, sy).float().mean(dim=(1, 2))
+    return inside.cpu().numpy()
 
 
 def bounds(selection: dict) -> tuple[float, float, float, float] | None:
@@ -136,24 +203,20 @@ def bounds(selection: dict) -> tuple[float, float, float, float] | None:
     then reaches everywhere)."""
     if selection.get("invert"):
         return None
-    boxes = [selection["box"]] + [p["box"] for p in selection.get("more", ()) if p["op"] == "add"]
-    return min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes)
+    xs, ys = [], []
+    for part in [selection] + [p for p in selection.get("more", ()) if p["op"] == "add"]:
+        x0, y0, x1, y1 = part["box"]
+        a, b, c, d, e, f = part.get("matrix", (1, 0, 0, 1, 0, 0))
+        for x, y in ((x0, y0), (x1, y0), (x0, y1), (x1, y1)):
+            xs.append(a * x + c * y + e)
+            ys.append(b * x + d * y + f)
+    return min(xs), min(ys), max(xs), max(ys)
 
 
 def window_coverage(selection: dict, width: int, height: int, aspect: float, window: tuple[int, int, int, int], device="cpu") -> np.ndarray:
     """coverage() of a raster covering the canvas (no transforms), for only the pixels in `window`
     (px0, py0, w, h): a big canvas need not be sampled everywhere."""
-    px0, py0, w, h = window
-    hx, hy = image_extent(width, height, aspect)
-    xs = (torch.arange(w * SUB, dtype=torch.float32, device=device) + 0.5) / SUB + px0
-    ys = (torch.arange(h * SUB, dtype=torch.float32, device=device) + 0.5) / SUB + py0
-    x, y = torch.meshgrid(xs / width * 2 * hx - hx, ys / height * 2 * hy - hy, indexing="xy")
-    inside = _inside(selection, x, y)
-    for part in selection.get("more", ()):
-        inside = inside | _inside(part, x, y) if part["op"] == "add" else inside & ~_inside(part, x, y)
-    if selection.get("invert"):
-        inside = ~inside
-    return inside.float().reshape(h, SUB, w, SUB).mean(dim=(1, 3)).cpu().numpy()
+    return _sampled(selection, width, height, aspect, window, device)
 
 
 def fill_colours(fill: dict, width: int, height: int, aspect: float, transforms: tuple[Transform, ...], device="cpu") -> np.ndarray:
@@ -196,7 +259,11 @@ def fill_grey(grey: np.ndarray, colours: np.ndarray, cover: np.ndarray, opacity:
 
 def clear_rgba(rgba: np.ndarray, cover: np.ndarray) -> np.ndarray:
     out = rgba.copy()
-    out[..., 3] = np.round(out[..., 3].astype(np.float32) * (1 - cover)).astype(np.uint8)
+    rows, cols = np.flatnonzero(cover.any(axis=1)), np.flatnonzero(cover.any(axis=0))
+    if not len(rows):
+        return out
+    part = (slice(rows[0], rows[-1] + 1), slice(cols[0], cols[-1] + 1))  # only where something is cleared
+    out[part + (3,)] = np.round(out[part + (3,)].astype(np.float32) * (1 - cover[part])).astype(np.uint8)
     return out
 
 
