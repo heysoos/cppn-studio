@@ -256,18 +256,6 @@ kbd {
   cursor: default;
 }
 
-.canvas-view[data-tool="move"] {
-  cursor: move;
-}
-
-.canvas-view[data-tool="rotate"] {
-  cursor: alias;
-}
-
-.canvas-view[data-tool="scale"] {
-  cursor: nwse-resize;
-}
-
 .canvas-view[data-tool="hand"] {
   cursor: grab;
 }

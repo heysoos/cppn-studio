@@ -1,6 +1,7 @@
 // Line icons drawn in the current text colour.
 import type { ReactNode } from "react";
 import { Icon as PathIcon } from "../effects/icons";
+import { MOVE_SHAPE } from "../cursors";
 
 function Icon({ children, size = 16 }: { children: ReactNode; size?: number }) {
   return (
@@ -12,7 +13,7 @@ function Icon({ children, size = 16 }: { children: ReactNode; size?: number }) {
 
 export const MoveIcon = () => (
   <Icon>
-    <path d="M8 1.5v13M1.5 8h13M8 1.5 6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2" />
+    <path d={MOVE_SHAPE} />
   </Icon>
 );
 export const HandIcon = () => (
