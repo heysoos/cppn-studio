@@ -9,9 +9,13 @@ import { isText, newTextId, TEXT_DEFAULTS } from "./model";
 import { noteTextChange, setPreviewEditing } from "./preview";
 import { bakeScale } from "./shape";
 
-/** The character settings carried from one text layer to the next. */
+/** A text layer's character settings: everything but its text and its box. */
 export type CharSettings = Omit<TextProps, "text" | "box">;
-const CHAR_KEYS = Object.keys(TEXT_DEFAULTS).filter((k) => k !== "text" && k !== "box") as (keyof CharSettings)[];
+/** Every character setting at its default. */
+export const CHAR_DEFAULTS: CharSettings = (() => {
+  const { text: _t, box: _b, ...rest } = TEXT_DEFAULTS;
+  return rest;
+})();
 
 export type Editing = {
   id: string;
@@ -25,6 +29,8 @@ export type Editing = {
 
 type TextEditState = {
   editing: Editing | null;
+  /** Settings made in the character bar with no text layer selected: the next new text starts
+   * from them. Changes to a layer never land here: new text starts from the defaults. */
   defaults: Partial<CharSettings>;
   setSel: (sel: Selection, goalX?: number | null) => void;
   setDefaults: (patch: Partial<CharSettings>) => void;
@@ -59,8 +65,19 @@ export function setText(id: string, props: Partial<TextProps>, gesture?: string)
   const app = useApp.getState();
   app.sendCmd({ op: "set_text", id, props }, editing?.id === id ? editing.gesture : gesture);
   noteTextChange(id, useApp.getState().lastSeq);
-  const chars = Object.fromEntries(Object.entries(props).filter(([k]) => (CHAR_KEYS as string[]).includes(k)));
-  if (Object.keys(chars).length) useTextEdit.getState().setDefaults(chars);
+}
+
+/** Every character setting of a text layer back to its default (its text, box and transform stay);
+ * with no layer, the settings kept for the next text are dropped. One undo step. */
+export function resetText(id: string | null): void {
+  if (!id) {
+    useTextEdit.setState({ defaults: {} });
+    return;
+  }
+  const layer = useApp.getState().doc?.layers.find((l) => l.id === id);
+  if (!isText(layer)) return;
+  const changed = Object.fromEntries(Object.entries(CHAR_DEFAULTS).filter(([k, v]) => (layer as unknown as Record<string, unknown>)[k] !== v));
+  if (Object.keys(changed).length) setText(id, changed, newGestureId());
 }
 
 /** Start a new text layer and type into it: point text at a point, or paragraph text in a box. */
