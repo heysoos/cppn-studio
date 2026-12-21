@@ -85,6 +85,5 @@ describe("goal kind badges", () => {
     expect(goalBadge(o("spectral"))).toBe("detail");
     expect(goalBadge(o("spectral", "image", null))).toBe("falloff");
     expect(goalBadge(o("anchor", "image", null))).toBe("anchor");
-    expect(goalBadge(o("text", "image", null))).toBeNull();
   });
 });

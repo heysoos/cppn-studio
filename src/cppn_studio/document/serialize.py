@@ -53,7 +53,7 @@ OUTPUTS = ("rgb", "mono", "hsv", "oklab")
 GRADIENT_SPACES = ("rgb", "oklab")
 MASK_CHANNELS = ("alpha", "luma", "r", "g", "b")
 IMAGE_INPUT_CHANNELS = ("grey", "rgb", "rgba")
-OBJECTIVE_KINDS = ("image", "style", "spectral", "text", "anchor")
+OBJECTIVE_KINDS = ("image", "style", "spectral", "anchor")
 OBJECTIVE_SOURCES = {
     "image": ("image", "layers", "layer", "original", "vignette"),
     "style": ("image", "layers", "layer", "original"),
@@ -125,13 +125,18 @@ def _net(d: dict) -> NetworkSpec:
 # Training settings added after files were first saved, as they were before: an old file trains as
 # it did. New documents take TrainSpec's own defaults.
 LEGACY_TRAIN = {"warmup": 0, "schedule": "step", "clip_norm": 0.0, "first_lr": 1.0, "sampling": "grid"}
+# Keys older files may carry that no setting reads, dropped on load. "text" goals (a prompt) were
+# never trained and are dropped too.
+RETIRED_TRAIN = ("patch_zoom", "freeze_fraction", "scope", "snapshot_every")
+RETIRED_GOAL = ("prompt", "z_batch", "novelty")
 
 
 def train_spec(d: dict | None) -> TrainSpec | None:
     if d is None:
         return None
-    d = {**LEGACY_TRAIN, **{k: v for k, v in d.items() if k != "patch_zoom"}}  # a `patch_zoom` key in a file is ignored: no setting reads it
-    return TrainSpec(**{**d, "objectives": [Objective(**o) for o in d.get("objectives", [])]})
+    d = {**LEGACY_TRAIN, **{k: v for k, v in d.items() if k not in RETIRED_TRAIN}}
+    goals = [{k: v for k, v in o.items() if k not in RETIRED_GOAL} for o in d.get("objectives", []) if o.get("kind") != "text"]
+    return TrainSpec(**{**d, "objectives": [Objective(**o) for o in goals]})
 
 
 def fold_freeze_readout(spec: TrainSpec, net: NetworkSpec) -> None:
@@ -498,8 +503,8 @@ def _validate_train(spec: TrainSpec, fail) -> None:
         bad("the learning rate must be a number greater than 0")
     if not _finite(spec.lr_decay) or not 0 < spec.lr_decay <= 1:
         bad("the learning-rate decay must be greater than 0 and at most 1")
-    if not _whole(spec.decay_every, 1) or not _whole(spec.preview_every, 1) or not _whole(spec.snapshot_every, 1):
-        bad("decay, preview and snapshot intervals must be whole numbers of at least 1")
+    if not _whole(spec.decay_every, 1) or not _whole(spec.preview_every, 1):
+        bad("decay and preview intervals must be whole numbers of at least 1")
     if not _whole(spec.warmup, 0) or spec.warmup > 100000:
         bad("the warmup must be a whole number of steps from 0 to 100000")
     if spec.schedule not in ("step", "cosine"):
@@ -522,8 +527,6 @@ def _validate_train(spec: TrainSpec, fail) -> None:
         bad("noise amounts must be numbers of at least 0")
     if spec.trainable not in ("all", "freeze_readout"):
         bad(f"unknown trainable setting {spec.trainable!r}")
-    if not _finite(spec.freeze_fraction) or not 0 <= spec.freeze_fraction < 1:
-        bad("the frozen fraction must be at least 0 and less than 1")
     if spec.sampling not in TRAIN_SAMPLING:
         bad(f"sampling must be one of {TRAIN_SAMPLING}, got {spec.sampling!r}")
     if not _finite(spec.emphasis) or not 0 <= spec.emphasis <= 1:
@@ -539,8 +542,6 @@ def _validate_train(spec: TrainSpec, fail) -> None:
     _validate_drawn(spec.drawn_patches, bad)
     if not isinstance(spec.whole_canvas, bool):
         bad("whole_canvas must be true or false")
-    if spec.scope not in ("layer", "composite"):
-        bad(f"scope must be layer or composite, got {spec.scope!r}")
     if len(spec.objectives) > MAX_OBJECTIVES:
         bad(f"at most {MAX_OBJECTIVES} objectives")
     seen: set[str] = set()
@@ -585,10 +586,6 @@ def _validate_train(spec: TrainSpec, fail) -> None:
             bad("style scale must be from 0.1 to 4 and its colour from 0 to 1")
         if not _finite(o.band_low, o.band_high) or not 0 <= o.band_low < o.band_high <= 1 or not isinstance(o.spectrum_colour, bool):
             bad("the range of detail must run from 0 to 1, its start below its end")
-        if o.kind == "text" and (not isinstance(o.prompt, str) or not o.prompt.strip()):
-            bad("the text objective needs a prompt")
-        if o.kind == "text" and (not _whole(o.z_batch, 1) or o.z_batch > 16 or not _finite(o.novelty) or o.novelty < 0):
-            bad("text needs 1 to 16 latent samples and a novelty of at least 0")
 
 
 def _validate_effects(layer, fail) -> None:

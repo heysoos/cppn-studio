@@ -168,7 +168,7 @@ class Objective:
     """One term of a training loss. Fields that do not apply to its kind are ignored."""
 
     id: str
-    kind: str  # "image" | "style" | "spectral" | "text" | "anchor" (stay near the original weights)
+    kind: str  # "image" | "style" | "spectral" | "anchor" (stay near the original weights)
     weight: float = 1.0
     enabled: bool = True
     # What an image, style or spectral objective compares against: an "image" file (`asset`), the
@@ -204,9 +204,6 @@ class Objective:
     band_low: float = 0.0  # spectral: the coarsest and finest detail compared, as fractions of the
     band_high: float = 1.0  # frequencies a picture holds (0 coarsest, 1 the finest a pixel can show)
     spectrum_colour: bool = False  # spectral: compare red, green and blue each, not only brightness
-    prompt: str = ""
-    z_batch: int = 1  # text: latent samples per step
-    novelty: float = 0.0  # text: push those samples apart
 
 
 @dataclass(kw_only=True)
@@ -235,8 +232,6 @@ class TrainSpec:
     z_noise: float = 0.0
     coord_noise: float = 0.0  # in training pixels
     trainable: str = "all"  # "all" | "freeze_readout"
-    freeze_fraction: float = 0.0  # random fraction of hidden layers that stay fixed
-    scope: str = "layer"  # the loss sees this layer alone, or the whole "composite"
     mask_aware: bool = False
     # Where a step looks: "grid" (an even grid over the whole canvas), "area" (that grid fitted to the
     # part the targets cover), "scatter" (points drawn afresh every step, more where the targets have
@@ -257,7 +252,6 @@ class TrainSpec:
     whole_canvas: bool = True  # patches: the even grid over the whole canvas counts too
     max_steps: int = 0  # 0 = until stopped
     preview_every: int = 20
-    snapshot_every: int = 250
     through_effects: bool = True  # the loss sees the layer after its effects
     # Learning rates of parts of the network, times the rate: {"column" (1 the first layer of neurons,
     # as in the weights view; its incoming weights and biases), "neuron" (None: the whole column; its

@@ -144,7 +144,7 @@ export type Effect = { id: string; kind: string; enabled: boolean; params: Recor
 export type Objective = {
   id: string;
   /** "anchor" holds the weights near the layer's original ones. */
-  kind: "image" | "style" | "spectral" | "text" | "anchor";
+  kind: "image" | "style" | "spectral" | "anchor";
   weight: number;
   enabled: boolean;
   /** What it compares against: an image file, the layers marked as target, one layer, the layer's own original look, or a vignette. */
@@ -181,9 +181,6 @@ export type Objective = {
   band_low: number;
   band_high: number;
   spectrum_colour: boolean;
-  prompt: string;
-  z_batch: number;
-  novelty: number;
 };
 
 export type TrainSpec = {
@@ -213,8 +210,6 @@ export type TrainSpec = {
   z_noise: number;
   coord_noise: number;
   trainable: "all" | "freeze_readout";
-  freeze_fraction: number;
-  scope: "layer" | "composite";
   mask_aware: boolean;
   /** Where a step looks: an even grid over the canvas, that grid fitted to the targets' area, or points scattered toward their detail. */
   sampling: "grid" | "area" | "scatter" | "patches";
@@ -236,7 +231,6 @@ export type TrainSpec = {
   /** Learning rates by column, neuron or weight, relative to lr; frozen ones do not train. */
   rates?: Rate[];
   preview_every: number;
-  snapshot_every: number;
 };
 
 /** The engine's defaults, for showing settings before the first edit creates them. */
@@ -259,8 +253,6 @@ export const DEFAULT_TRAIN: TrainSpec = {
   z_noise: 0,
   coord_noise: 0,
   trainable: "all",
-  freeze_fraction: 0,
-  scope: "layer",
   mask_aware: false,
   sampling: "area",
   emphasis: 0.5,
@@ -273,7 +265,6 @@ export const DEFAULT_TRAIN: TrainSpec = {
   whole_canvas: true,
   max_steps: 0,
   preview_every: 20,
-  snapshot_every: 250,
 };
 
 export function newObjective(kind: Objective["kind"], asset: string | null, source: Objective["source"] = "image"): Objective {
@@ -305,9 +296,6 @@ export function newObjective(kind: Objective["kind"], asset: string | null, sour
     band_low: 0,
     band_high: 1,
     spectrum_colour: false,
-    prompt: "",
-    z_batch: 1,
-    novelty: 0,
   };
 }
 

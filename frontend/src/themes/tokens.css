@@ -28,7 +28,6 @@
   --c-cat-pixels: var(--c-series-2);
   --c-cat-texture: var(--c-series-4);
   --c-cat-weights: var(--c-series-3);
-  --c-cat-meaning: var(--c-series-5);
   /* kinds of change marked under the loss chart */
   --c-event-train: var(--c-series-1);
   --c-event-goal: var(--c-series-4);

@@ -44,9 +44,7 @@ TRAIN_SPEC_REFUSED = (
         {"resolution": 32},
         {"resolution": 2048},
         {"optimizer": "lbfgs"},
-        {"scope": "everything"},
         {"trainable": "none"},
-        {"freeze_fraction": 1.5},
         {"z_noise": -1},
         {"preview_every": 0},
         {"objectives": [{"id": "a", "kind": "dream"}]},
@@ -56,8 +54,6 @@ TRAIN_SPEC_REFUSED = (
         {"objectives": [{"id": "a", "kind": "image", "asset": "abc", "weight": -1}]},
         {"objectives": [{"id": "a", "kind": "style", "asset": "abc", "style_weights": [1, 1]}]},
         {"objectives": [{"id": "a", "kind": "spectral", "spectrum": "image"}]},  # needs a reference
-        {"objectives": [{"id": "a", "kind": "text", "prompt": ""}]},
-        {"objectives": [{"id": "a", "kind": "text", "prompt": "x", "z_batch": 0}]},
         {"objectives": [{"id": "a", "kind": "spectral", "spectrum": "slope"}, {"id": "a", "kind": "spectral", "spectrum": "slope"}]},
         {"objectives": [{"id": str(i), "kind": "spectral", "spectrum": "slope"} for i in range(17)]},
     ]  # the training settings and goals

@@ -5,12 +5,11 @@
 import { newObjective, type Objective } from "../protocol";
 import { amount, choice, flag } from "./spec";
 
-export type Category = "pixels" | "texture" | "meaning" | "weights";
+export type Category = "pixels" | "texture" | "weights";
 
 export const CATEGORIES: Record<Category, { label: string; colour: string; help: string }> = {
   pixels: { label: "Pixels", colour: "var(--c-cat-pixels)", help: "Compare two pictures place by place: colour or brightness (MSE), or local structure (SSIM). Where things are matters." },
   texture: { label: "Texture", colour: "var(--c-cat-texture)", help: "Compares statistics, not positions: style (which features occur together) and spectrum (fine and coarse detail)." },
-  meaning: { label: "Meaning", colour: "var(--c-cat-meaning)", help: "Compare what a picture shows, as an image-and-text model sees it, not how it is drawn." },
   weights: { label: "Weights", colour: "var(--c-cat-weights)", help: "Act on the network itself, not on its picture: regularisers." },
 };
 
@@ -33,10 +32,6 @@ const KINDS: Record<Kind, { category: Category; help: string; anchorHelp?: strin
   spectral: {
     category: "texture",
     help: "Matches how much fine and coarse detail there is (the power spectrum), not where it is or its colour.",
-  },
-  text: {
-    category: "meaning",
-    help: "Pulls the picture toward a description in words.",
   },
   anchor: {
     category: "weights",
@@ -184,7 +179,6 @@ export const METHODS: Record<GoalMethod, { label: string; kind: "image" | "style
 /** A goal's name: its source, and its method unless that is pixels. */
 export function goalName(o: Pick<Objective, "kind" | "source" | "spectrum">): string {
   if (o.kind === "anchor") return "Weight anchor";
-  if (o.kind === "text") return "Text";
   if (o.source === "vignette") return "Vignette";
   if (o.kind === "spectral" && o.source === "image" && o.spectrum !== "image") return "Falloff";
   const source = SOURCES[o.source as GoalSource];
@@ -198,7 +192,6 @@ export type GoalBadge = GoalSource | "style" | "detail" | "vignette" | "falloff"
  * compares by style or detail shows its method; one that compares pixels, its source. */
 export function goalBadge(o: Pick<Objective, "kind" | "source" | "spectrum">): GoalBadge | null {
   if (o.kind === "anchor") return "anchor";
-  if (o.kind === "text") return null;
   if (o.source === "vignette") return "vignette";
   if (o.kind === "spectral") return o.source === "image" && o.spectrum !== "image" ? "falloff" : "detail";
   if (o.kind === "style") return "style";

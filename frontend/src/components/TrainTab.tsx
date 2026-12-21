@@ -923,7 +923,7 @@ function GoalSettings({ objective: o, index, value, layerId, hasAlpha, onChange,
             </Block>
           )}
           {fromFile && (o.kind === "image" || o.kind === "style" || o.spectrum === "image") && <Setting spec={OBJECTIVE.fit} value={o.fit} onChange={(fit) => onChange({ fit })} />}
-          {o.kind !== "text" && <GoalChart layerId={layerId} objective={o} onChange={onChange} />}
+          <GoalChart layerId={layerId} objective={o} onChange={onChange} />
         </div>
       </div>
     </div>

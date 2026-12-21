@@ -132,7 +132,6 @@ where the layer started). Both come from `frontend/src/settings/objectives.ts`:
 | -------- | ----------------- | --------------------------------------------- | ---------------------------------- |
 | Pixels   | `--c-cat-pixels`  | two pictures place by place                   | image, target layers, vignette     |
 | Texture  | `--c-cat-texture` | statistics with positions thrown away         | style (Gram), spectrum             |
-| Meaning  | `--c-cat-meaning` | what a picture shows                          | text                               |
 | Weights  | `--c-cat-weights` | the network itself                            | weight anchor (L2-SP)              |
 
 The category colours the bar on the goal's tile and the dot by its settings. The + Goal menu

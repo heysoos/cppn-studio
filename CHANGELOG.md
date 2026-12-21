@@ -127,6 +127,9 @@ presets and recovery copies stay where they were.
 - **Scattered points land on text targets.** Scattered sampling on a text target spread over the
   whole canvas (the text could not be drawn at the needed size); Structure under Scattered trains
   on the grid fitted to the target, not the whole canvas.
+- Settings that did nothing are gone from the file format: `freeze_fraction`, `scope`,
+  `snapshot_every`, and the unbuilt text goal (`prompt`, `z_batch`, `novelty`). Older projects
+  that carry them still open; those values are dropped.
 
 ### License
 

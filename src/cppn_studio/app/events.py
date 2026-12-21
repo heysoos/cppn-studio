@@ -24,15 +24,12 @@ TRAIN_LABELS = {
     "z_noise": "Latent noise",
     "coord_noise": "Position noise",
     "trainable": "Trains",
-    "freeze_fraction": "Frozen layers",
-    "scope": "Loss sees",
     "mask_aware": "Mask aware",
     "sampling": "Look at",
     "emphasis": "Emphasis",
     "points": "Points per step",
     "max_steps": "Stop after",
     "preview_every": "Preview every",
-    "snapshot_every": "Snapshot every",
     "rates": "Layer rates",
 }
 
