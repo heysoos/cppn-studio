@@ -1,4 +1,5 @@
 // Properties every layer has: its name, where it sits, and its mask. Colour is in the Effects tab.
+import { helpAttrs } from "../kit/help";
 import { PLACED, sizeOf, withSize } from "../gl/affine";
 import { applyMask, chooseTool } from "../actions";
 import { chooseImage } from "../net/socket";
@@ -65,6 +66,7 @@ export function LayerTab({ layer }: { layer: Layer }) {
           key={`${layer.id}:${layer.name}`}
           className="text layer-name-field"
           aria-label="Layer name"
+          {...helpAttrs("Layer name", "What the layer is called in the Layers list.", "`Enter` renames · `Esc` cancels")}
           defaultValue={layer.name}
           onKeyDown={(e) => {
             if (e.key === "Enter") (e.target as HTMLInputElement).blur();
