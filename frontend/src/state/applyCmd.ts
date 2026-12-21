@@ -95,6 +95,8 @@ export function applyLocal(doc: Doc, cmd: Command): Doc {
     }
     case "set_canvas":
       return { ...doc, canvas: { ...doc.canvas, ...cmd.props } };
+    case "set_selection":
+      return { ...doc, selection: cmd.selection };
     default:
       return doc;
   }

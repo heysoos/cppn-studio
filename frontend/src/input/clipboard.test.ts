@@ -25,7 +25,7 @@ describe("the marquee and the clipboard", () => {
   let sent: any[] = [];
   beforeEach(() => {
     sent = [];
-    setSender((m) => sent.push(m));
+    setSender((m: any) => m.cmd?.op !== "set_selection" && sent.push(m)); // selection changes have tests of their own
     useApp.setState({ doc: null, lastSeq: 0, selectedId: null, selectedIds: [], message: null, selection: null });
     useApp.getState().receive(stateMsg(doc(cppn("a"), paint("p"), cppn("c"))));
     useApp.getState().setBrush({ on: "layer" });
@@ -55,7 +55,7 @@ describe("the marquee and the clipboard", () => {
     // the engine's answer agrees: nothing moves twice
     useApp.getState().receive(stateMsg(useApp.getState().doc!, { ack: useApp.getState().lastSeq }));
     expect(useApp.getState().selection!.box).toEqual([-0.25, -0.5, 0.75, 0.5]);
-    useApp.getState().receive(stateMsg(doc(cppn("a"), paint("p"), cppn("c")), { ack: useApp.getState().lastSeq })); // undone
+    useApp.getState().receive(stateMsg({ ...doc(cppn("a"), paint("p"), cppn("c")), selection: BOX }, { ack: useApp.getState().lastSeq })); // undone
     expect(useApp.getState().selection!.box).toEqual(BOX.box);
   });
 

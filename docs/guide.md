@@ -206,7 +206,7 @@ any time.
 | V | move: click selects the layer under the pointer (Shift adds it), drag moves the selected layers; double-click text to edit it |
 | B | brush: `[` `]` size, Shift+`[` `]` hardness, 0-9 opacity (0 is 100%), X swaps the colours (on a mask, hide and reveal), D: default colours (white over black) |
 | E | eraser: the same keys; removes pixels, on a mask hides |
-| M | marquee: Shift square, Alt from the centre; with a selection Shift-drag adds, Alt-drag subtracts, drag inside or the arrows move it; Ctrl+A all, Ctrl+Shift+I invert, Ctrl+D or Esc deselects, Ctrl+Shift+D reselects; Delete empties the selection, Ctrl+X cuts it |
+| M | marquee: Shift square, Alt from the centre; with a selection Shift-drag adds, Alt-drag subtracts, drag inside or the arrows move it; Ctrl+A all, Ctrl+Shift+I invert, Ctrl+D or Esc deselects, Ctrl+Shift+D reselects; Delete empties the selection, Ctrl+X cuts it; each change to the selection is an undo step |
 | G | fill: click fills, drag lays a gradient (Shift: 15° steps); X swaps the colours, D: default colours (white over black); Alt-click picks a colour |
 | T | text: click for point text, drag a box for paragraph text |
 | H or Space | pan |

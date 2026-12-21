@@ -185,9 +185,10 @@ export function cutSelected(): void {
 /** Add the copied layers, or copied pixels, above the selected one. The engine says so when nothing was copied. */
 export function pasteLayers(): void {
   const state = useApp.getState();
-  state.sendCmd({ op: "paste_layers", above: state.selectedId });
-  // pixels land where they were copied from: they are selected, as Photoshop does
-  if (copiedFrom) state.setSelection(copiedFrom);
+  const step = newGestureId();
+  state.sendCmd({ op: "paste_layers", above: state.selectedId }, step);
+  // pixels land where they were copied from: they are selected, as Photoshop does, in the paste's undo step
+  if (copiedFrom) state.setSelection(copiedFrom, "Paste", step);
 }
 
 /** Images pasted from another app: each a new image layer above the selected one, one undo step. */

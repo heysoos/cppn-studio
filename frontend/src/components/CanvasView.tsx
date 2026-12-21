@@ -18,7 +18,7 @@ import { toolCursor } from "../cursors";
 import { contentExtent, cursorFor, grabAt, handles, layerBox, stretchAt, type Box } from "../transformBox";
 import { marks, newGestureId, paints, selectedLayer, selectedLayers, useApp, type Brush, type Eyedropper } from "../state/store";
 import { strokeCommand } from "../state/brush";
-import { dragMode, fillCommand, fillStops, snapAngle, marqueeResult, paintSelection, selectionBounds, type Selection, type SelectionOp } from "../state/selection";
+import { dragMode, fillCommand, fillStops, snapAngle, marqueeLabel, marqueeOutlines, marqueeResult, paintSelection, selectionBounds, type Selection, type SelectionOp } from "../state/selection";
 import { Ants, MARCH_MS } from "../render/ants";
 import { clearedOn, onClearing } from "../render/clearing";
 import { Stamper, type Box as TipBox } from "../render/tips";
@@ -307,6 +307,7 @@ export function CanvasView() {
 
     // The selection's outline: marching ants once it is made, standing still while a marquee is dragged.
     const ants = new Ants();
+    const boxAnts = new Ants(); // the box being dragged when adding to or taking from a selection
     let antsInk = { dark: cssColour("--c-well"), light: cssColour("--c-ink") };
     let antsPhase = 0;
     let marchTimer = 0;
@@ -314,21 +315,23 @@ export function CanvasView() {
       window.clearInterval(marchTimer);
       marchTimer = 0;
     };
-    /** Draw the outline of `dragged` (a marquee being dragged) or else of the selection. */
-    const paintAnts = (dragged: Selection | null) => {
+    /** Draw the outlines of `dragged` (a marquee being dragged: what it makes, and the box itself) or else of the selection. */
+    const paintAnts = (dragged: Selection[] | null) => {
       const state = useApp.getState();
       const view = currentView();
       const ctx = antsCanvas.getContext("2d")!;
       ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
       ctx.clearRect(0, 0, view.width, view.height);
-      const shown = draft?.tool === "marquee" ? dragged : state.selection;
+      const [shown, box] = draft?.tool === "marquee" ? (dragged ?? []) : [state.selection];
       if (!shown || !state.doc) return stopMarch();
       const aspect = state.doc.canvas.width_px / state.doc.canvas.height_px;
       const toScreen = (x: number, y: number): [number, number] => [view.width / 2 + (x - view.cx) * view.zoom, view.height / 2 + (y - view.cy) * view.zoom];
       const [left, top] = toScreen(-aspect, -1);
       const [right, bottom] = toScreen(aspect, 1);
       const byte = (c: [number, number, number]) => c.map((v) => Math.round(v * 255)) as [number, number, number];
-      ants.draw(ctx, shown, { width: view.width, height: view.height, key: JSON.stringify(view) }, [left, top, right, bottom], toScreen, antsPhase, byte(antsInk.dark), byte(antsInk.light));
+      const screen = { width: view.width, height: view.height, key: JSON.stringify(view) };
+      ants.draw(ctx, shown, screen, [left, top, right, bottom], toScreen, antsPhase, byte(antsInk.dark), byte(antsInk.light));
+      if (box) boxAnts.draw(ctx, box, screen, [left, top, right, bottom], toScreen, antsPhase, byte(antsInk.dark), byte(antsInk.light));
       if (draft?.tool === "marquee") stopMarch();
       else if (!marchTimer)
         marchTimer = window.setInterval(() => {
@@ -364,7 +367,7 @@ export function CanvasView() {
       }
       const transforming = state.transforming && !!layer && !brush;
       const box = transforming ? boxFor(layer!, state.doc.canvas.width_px / state.doc.canvas.height_px, invalidate) : null;
-      const marquee = draft?.tool === "marquee" ? marqueeResult(draft.mode ?? "new", draft.base ?? null, draft.from, draft.to, state.marqueeShape, shiftHeld, altHeld) : null;
+      const marquee = draft?.tool === "marquee" ? marqueeOutlines(draft.mode ?? "new", draft.base ?? null, draft.from, draft.to, state.marqueeShape, shiftHeld, altHeld) : null;
       const line = draft?.tool === "fill" && state.fill.mode !== "colour" ? ([draft.from, draft.to] as [[number, number], [number, number]]) : null;
       const onMaskFill = draft?.tool === "fill" && state.brush.on === "mask" && layer && brushTarget(layer, "mask") === "mask";
       const [hideC, showC] = ["#000000", "#ffffff"]; // theme-ok: a mask's black and white
@@ -451,6 +454,11 @@ export function CanvasView() {
 
     wrap.style.cursor = toolCursor(useApp.getState().tool, !!useApp.getState().eyedropper);
     const unsubscribe = useApp.subscribe((state, previous) => {
+      // an undo or redo in the middle of a marquee drag ends the drag: it would build on the selection undone
+      if (draft?.tool === "marquee" && state.selection !== previous.selection) {
+        draft = null;
+        invalidate();
+      }
       if (state.tool !== previous.tool || state.brush !== previous.brush || state.maskView !== previous.maskView || state.maskOverlay !== previous.maskOverlay || state.selectedId !== previous.selectedId || state.solo !== previous.solo || state.transforming !== previous.transforming || state.eyedropper !== previous.eyedropper) {
         wrap.style.cursor = toolCursor(state.tool, !!state.eyedropper);
         invalidate();
@@ -754,7 +762,8 @@ export function CanvasView() {
         const to = draft.tool === "fill" && event.shiftKey ? snapAngle(draft.from, toDoc(event)) : toDoc(event);
         if (draft.tool === "marquee") {
           // a click with no drag deselects
-          state.setSelection(marqueeResult(draft.mode ?? "new", draft.base ?? null, draft.from, to, state.marqueeShape, event.shiftKey, event.altKey));
+          const made = marqueeResult(draft.mode ?? "new", draft.base ?? null, draft.from, to, state.marqueeShape, event.shiftKey, event.altKey);
+          state.setSelection(made, marqueeLabel(draft.mode ?? "new", made));
         } else if (drag.id && drag.on) {
           const layer = { id: drag.id };
           {

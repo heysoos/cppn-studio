@@ -254,9 +254,19 @@ def doc_from_json(text: str) -> Document:
             f"document schema {schema} is newer than this version of CPPN Studio supports ({SCHEMA_VERSION})"
         )
     try:
-        return Document(canvas=Canvas(**data["canvas"]), layers=[_layer(d, schema) for d in data["layers"]])
+        return Document(canvas=Canvas(**data["canvas"]), layers=[_layer(d, schema) for d in data["layers"]], selection=_selection(data.get("selection")))
     except (KeyError, TypeError) as e:
         raise DocumentError(f"malformed document: {e}") from e
+
+
+def _selection(data) -> dict | None:
+    """The document's selection, or none: a damaged one is dropped, not the whole document."""
+    from ..paint.selection import SelectionError, parse_selection  # paint reads the document model
+
+    try:
+        return parse_selection(data)
+    except SelectionError:
+        return None
 
 
 MAX_TEXT = 100_000  # characters in one text layer

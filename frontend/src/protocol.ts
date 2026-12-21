@@ -376,7 +376,8 @@ export type TextLayer = LayerBase & TextProps & { kind: "text"; /** Renamed by h
 export type Layer = CPPNLayer | ImageLayer | TextLayer;
 
 export type Canvas = { width_px: number; height_px: number; dpi: number; background: string | null };
-export type Doc = { canvas: Canvas; layers: Layer[] };
+/** `selection` is the marquee's: part of the document so that changing it is an undo step. */
+export type Doc = { canvas: Canvas; layers: Layer[]; selection?: Selection | null };
 export type Region = { x0: number; y0: number; x1: number; y1: number; width: number; height: number };
 
 /** [a, b, c, d, e, f]: x' = a x + c y + e, y' = b x + d y + f */
@@ -417,7 +418,8 @@ export type Command =
   | { op: "set_effect"; id: string; effect: string; props: { enabled?: boolean; params?: Effect["params"] } }
   | { op: "move_effect"; id: string; effect: string; to: number }
   | { op: "remove_effect"; id: string; effect: string }
-  | { op: "set_canvas"; props: Partial<Canvas>; layers?: "fit" | "keep" };
+  | { op: "set_canvas"; props: Partial<Canvas>; layers?: "fit" | "keep" }
+  | { op: "set_selection"; selection: Selection | null; label?: string };
 
 /** Asks the engine to add an effect's example scene above a layer (or on top). */
 export type PlaceExampleMessage = { type: "place_example"; kind: string; above?: string | null };

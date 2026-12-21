@@ -2065,6 +2065,15 @@ class Session(TextOps):
         doc.layers.insert(index, layer)
         return "Reorder layers", None, {}
 
+    def _op_set_selection(self, doc, cmd):
+        """Set the marquee's selection (None drops it). `label` names the undo step: "New selection",
+        "Add to selection", "Subtract from selection", "Deselect", "Invert selection", ..."""
+        label = cmd.get("label", "Select")
+        if not isinstance(label, str) or not label or len(label) > 40:
+            raise CommandError("label must be a short piece of text")
+        doc.selection = self._selection(cmd)
+        return label, None, {}
+
     def _op_set_canvas(self, doc, cmd):
         """Change the canvas. `layers` says what happens to what is on it when its size changes:
         "fit" (default) scales the whole arrangement to fit the new canvas, "keep" leaves every
