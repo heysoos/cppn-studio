@@ -595,9 +595,9 @@ function Held({ children }: { children: ReactNode }) {
       onPointerDownCapture={(e) => {
         if (e.button !== 0) return;
         const state = useApp.getState();
-        state.beginGesture();
+        const release = state.holdGesture();
         const end = () => {
-          state.endGesture();
+          release();
           window.removeEventListener("pointerup", end, true);
           window.removeEventListener("pointercancel", end, true);
         };

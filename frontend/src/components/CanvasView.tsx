@@ -456,11 +456,18 @@ export function CanvasView() {
     resize();
 
     wrap.style.cursor = toolCursor(useApp.getState().tool, !!useApp.getState().eyedropper);
+    // the gesture the drag under way holds (see holdGesture): released however the drag ends
+    let endHold: (() => void) | null = null;
+    const release = () => {
+      endHold?.();
+      endHold = null;
+    };
     const unsubscribe = useApp.subscribe((state, previous) => {
       // an undo or redo in the middle of a marquee drag ends the drag: it would build on the selection undone
       if (draft?.tool === "marquee" && state.selection !== previous.selection) {
         draft = null;
         drag = null; // the rest of the drag does nothing
+        release();
         invalidate();
       }
       if (state.tool !== previous.tool || state.brush !== previous.brush || state.maskView !== previous.maskView || state.maskOverlay !== previous.maskOverlay || state.selectedId !== previous.selectedId || state.solo !== previous.solo || state.transforming !== previous.transforming || state.eyedropper !== previous.eyedropper) {
@@ -485,7 +492,7 @@ export function CanvasView() {
         picking = null;
         drag = null;
         p.cancel?.();
-        state.endGesture();
+        release();
       }
       if (state.theme !== previous.theme) {
         requestAnimationFrame(() => {
@@ -575,7 +582,8 @@ export function CanvasView() {
         picking = dropper;
         drag = { kind: "pick", startX: 0, startY: 0, start: null, gesture: "" };
         dropper.pick(sampleAt(event, dropper.without), false);
-        state.beginGesture();
+        release();
+        endHold = state.holdGesture();
         return;
       }
       // pixels asked of a live layer go on a new pixel layer above it, added in the stroke's undo step
@@ -659,7 +667,8 @@ export function CanvasView() {
           drag = { kind: "move", startX: x, startY: y, start: { ...layer.transform }, gesture: newGestureId(), id: layer.id, starts };
         } else return;
       }
-      state.beginGesture();
+      release();
+      endHold = state.holdGesture();
     };
 
     const onPointerMove = (event: PointerEvent) => {
@@ -743,7 +752,7 @@ export function CanvasView() {
         p?.pick(sampleAt(event, p.without), true);
         if (p && useApp.getState().eyedropper === p) useApp.getState().setEyedropper(null);
         wrap.releasePointerCapture(event.pointerId);
-        useApp.getState().endGesture();
+        release();
         return;
       }
       if (drag.kind === "brush" && stroke) {
@@ -781,9 +790,11 @@ export function CanvasView() {
         const state = useApp.getState();
         const to = draft.tool === "fill" && event.shiftKey ? snapAngle(draft.from, toDoc(event)) : toDoc(event);
         if (draft.tool === "marquee") {
-          // a click with no drag deselects
-          const made = marqueeResult(draft.mode ?? "new", draft.base ?? null, draft.from, to, state.marqueeShape, event.shiftKey, event.altKey);
-          state.setSelection(made, marqueeLabel(draft.mode ?? "new", made));
+          // a click with no drag deselects; the draft goes first, so this selection reads as the drag's own, not an undo during it
+          const m = draft;
+          draft = null;
+          const made = marqueeResult(m.mode ?? "new", m.base ?? null, m.from, to, state.marqueeShape, event.shiftKey, event.altKey);
+          state.setSelection(made, marqueeLabel(m.mode ?? "new", made));
         } else if (drag.id && drag.on) {
           const layer = { id: drag.id };
           {
@@ -806,7 +817,7 @@ export function CanvasView() {
       if (drag.kind === "pan" && drag.middle && !drag.moved) useApp.getState().requestFit(); // a middle click, not a drag
       drag = null;
       wrap.releasePointerCapture(event.pointerId);
-      useApp.getState().endGesture();
+      release();
     };
 
     const onWheel = (event: WheelEvent) => {
@@ -921,6 +932,7 @@ export function CanvasView() {
       offNone();
       offPreview();
       offClearing();
+      release();
     };
   }, []);
 

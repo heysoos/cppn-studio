@@ -96,6 +96,8 @@ presets and recovery copies stay where they were.
 - **Brush**: the first stroke on a live layer shows from its first dab, and strokes settle about
   five times faster (the engine stamps only where each dab lands, and saves the pixels in the
   background).
+- After a marquee selection, the canvas, the Layers list and the Effects tab keep updating: undo
+  and redo of brush strokes show again, and thumbnails no longer stay blank until a restart.
 - **Speed**: the canvas renders only the layers that show (not those under an opaque layer), the
   top and selected ones first, and keeps the sharp picture while zooming until the new one is
   ready.

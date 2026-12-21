@@ -148,8 +148,9 @@ export type AppState = {
   notify: (text: string, kind?: "error" | "info") => void;
   clearMessage: () => void;
   beginExport: () => void;
-  beginGesture: () => void;
-  endGesture: () => void;
+  /** A drag or slider hold starts: the engine is asked for no pictures until it ends. Returns its
+   * end, which counts once however often it is called, so a drag dropped part-way cannot leave one held. */
+  holdGesture: () => () => void;
 };
 
 /** `pick` gets each colour as "#rrggbb", with `done` on release; `without` leaves out the effect being set, so it does not pick its own result. */
@@ -424,8 +425,15 @@ export const useApp = create<AppState>()((set, get) => ({
   notify: (text, kind = "info") => set({ message: { text, kind } }),
   clearMessage: () => set({ message: null }),
   beginExport: () => set({ exporting: { stage: "image", done: 0, total: 0 } }),
-  beginGesture: () => set((state) => ({ gestures: state.gestures + 1 })),
-  endGesture: () => set((state) => ({ gestures: Math.max(0, state.gestures - 1), settleAt: Date.now() + SETTLE_MS })),
+  holdGesture: () => {
+    set((state) => ({ gestures: state.gestures + 1 }));
+    let held = true;
+    return () => {
+      if (!held) return;
+      held = false;
+      set((state) => ({ gestures: Math.max(0, state.gestures - 1), settleAt: Date.now() + SETTLE_MS }));
+    };
+  },
 }));
 
 /** Tools a press of which the transform box can take: the rest are set aside while transforming. */

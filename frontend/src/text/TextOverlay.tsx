@@ -101,6 +101,13 @@ export function TextOverlay() {
   const input = useRef<HTMLTextAreaElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
+  // the gesture a handle drag holds (see holdGesture): released when the drag ends or the overlay goes
+  const held = useRef<(() => void) | null>(null);
+  const release = () => {
+    held.current?.();
+    held.current = null;
+  };
+  useEffect(() => release, []);
   const [draft, setDraft] = useState<[[number, number], [number, number]] | null>(null);
   const space = useRef(false);
   const composing = useRef(false);
@@ -289,7 +296,7 @@ export function TextOverlay() {
     const d = drag.current;
     drag.current = null;
     if (root.current?.hasPointerCapture(e.pointerId)) root.current.releasePointerCapture(e.pointerId);
-    if (d?.kind === "handle") useApp.getState().endGesture();
+    release();
     if (!d || d.kind !== "new") return;
     setDraft(null);
     const state = useApp.getState();
@@ -311,7 +318,8 @@ export function TextOverlay() {
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     const ed = useTextEdit.getState().editing;
     drag.current = { kind: "handle", id: target.id, handle, start: toDoc(e), from: target, ext: extentOf(target, tlay), gesture: ed?.id === target.id ? ed.gesture : newGestureId() };
-    useApp.getState().beginGesture();
+    release();
+    held.current = useApp.getState().holdGesture();
   };
   /** Double-click a box's handle: the box grows or shrinks to show every line. */
   const fit = (target: TextLayer, tlay: Layout) => {

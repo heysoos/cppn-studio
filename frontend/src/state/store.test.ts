@@ -190,13 +190,25 @@ describe("store reconciliation", () => {
   });
 
   it("delays renders until a gesture has settled", () => {
-    const { beginGesture, endGesture } = useApp.getState();
-    beginGesture();
+    const end = useApp.getState().holdGesture();
     expect(useApp.getState().gestures).toBe(1);
     const before = Date.now();
-    endGesture();
+    end();
     expect(useApp.getState().gestures).toBe(0);
     expect(useApp.getState().settleAt).toBeGreaterThanOrEqual(before + 120);
+  });
+
+  it("ends a gesture once, however often its end is called", () => {
+    // a drag dropped part-way (an undo during it) and then released ends its gesture twice:
+    // the second must not end someone else's, nor the first be missed
+    const { holdGesture } = useApp.getState();
+    const slider = holdGesture();
+    const drag = holdGesture();
+    drag();
+    drag();
+    expect(useApp.getState().gestures).toBe(1);
+    slider();
+    expect(useApp.getState().gestures).toBe(0);
   });
 
   it("tracks export progress and clears it when done", () => {
