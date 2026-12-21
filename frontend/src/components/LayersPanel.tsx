@@ -14,6 +14,7 @@ import { isSoloing, toggleSolo } from "../solo";
 import { newGestureId, paints, useApp } from "../state/store";
 import { Icon } from "../effects/icons";
 import { hasPixels, layerKind } from "../layers/kinds";
+import { dropIndex, dropSide, type Side } from "../layers/reorder";
 import { TextThumb } from "../text/CharacterBar";
 import { afterTransform, applyMask, chooseTool, rasterize } from "../actions";
 import { liveRun, trainingMark } from "../training";
@@ -80,6 +81,9 @@ export function Thumb({ layer, view = "list", painting, onPick }: { layer: Layer
 type SweepKind = "visible" | "solo" | "target";
 let sweep: { kind: SweepKind; value: boolean; gesture: string } | null = null;
 if (typeof window !== "undefined") window.addEventListener("pointerup", () => (sweep = null));
+
+/** The layer whose row is being dragged to reorder (drag events do not say until the drop). */
+let dragging: string | null = null;
 
 const SWEEP_KEYS = "Click switches · Press and drag across rows to set several";
 
@@ -195,7 +199,7 @@ function Row({ layer, index }: { layer: Layer; index: number }) {
   const maskKey = useApp((s) => s.maskKeys[layer.id]);
   const setMaskView = useApp((s) => s.setMaskView);
   const [renaming, setRenaming] = useState(false);
-  const [dropTarget, setDropTarget] = useState(false);
+  const [dropTarget, setDropTarget] = useState<Side | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const setProp = (prop: "visible" | "target") => (value: boolean, gesture: string) => sendCmd({ op: "set_layer", id: layer.id, props: { [prop]: value } }, gesture);
   // what the layer is, shown as a coloured tag and stripe; a training target (any kind) gets a red row and a Target tag beside it
@@ -224,7 +228,7 @@ function Row({ layer, index }: { layer: Layer; index: number }) {
         if (!selected) afterTransform(() => select(layer.id));
         setMenu({ x: e.clientX, y: e.clientY });
       }}
-      data-drop={dropTarget || undefined}
+      data-drop={dropTarget ?? undefined}
       draggable={!renaming}
       onPointerDown={(e) => {
         // Shift-click selects a run of layers, Ctrl-click adds or removes one; what is then changed applies to all of them
@@ -237,17 +241,29 @@ function Row({ layer, index }: { layer: Layer; index: number }) {
         if (sweep) return e.preventDefault(); // sweeping the eye or target column, not moving the layer
         e.dataTransfer.setData("text/layer", layer.id);
         e.dataTransfer.effectAllowed = "move";
+        dragging = layer.id;
       }}
+      onDragEnd={() => (dragging = null)}
       onDragOver={(e) => {
+        // a line above or below the row shows where the layer lands; files dropped here go to the window
+        if (!dragging || !e.dataTransfer.types.includes("text/layer")) return;
         e.preventDefault();
-        setDropTarget(true);
+        const box = e.currentTarget.getBoundingClientRect();
+        const side = dropSide(e.clientY, box.top, box.height);
+        const from = useApp.getState().doc?.layers.findIndex((l) => l.id === dragging) ?? -1;
+        setDropTarget(from >= 0 && dropIndex(from, index, side) !== null ? side : null);
       }}
-      onDragLeave={() => setDropTarget(false)}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropTarget(null);
+      }}
       onDrop={(e) => {
-        e.preventDefault();
-        setDropTarget(false);
         const id = e.dataTransfer.getData("text/layer");
-        if (id && id !== layer.id) sendCmd({ op: "move_layer", id, index });
+        if (!id) return;
+        e.preventDefault();
+        setDropTarget(null);
+        const from = useApp.getState().doc?.layers.findIndex((l) => l.id === id) ?? -1;
+        const to = from >= 0 ? dropIndex(from, index, dropSide(e.clientY, e.currentTarget.getBoundingClientRect().top, e.currentTarget.getBoundingClientRect().height)) : null;
+        if (to !== null) sendCmd({ op: "move_layer", id, index: to });
       }}
     >
       <SweepButton kind="visible" on={layer.visible} apply={setProp("visible")} title={layer.visible ? "Hide" : "Show"} help="Shows or hides the layer.">
