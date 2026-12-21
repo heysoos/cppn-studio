@@ -15,7 +15,7 @@ import math
 import numpy as np
 import torch
 
-from ..assets.sample import image_extent
+from ..assets.sample import raster_frame
 from ..color import parse_hex_alpha
 from ..document.model import Transform
 from ..net.coords import from_layer_space, invert_affine, place_affine
@@ -120,12 +120,12 @@ def parse_gradient(data) -> dict:
     return {"kind": data["kind"], "from": start, "to": end, "stops": parsed}
 
 
-def doc_coords(width: int, height: int, aspect: float, transforms: tuple[Transform, ...], sub: int = 1, device="cpu") -> torch.Tensor:
+def doc_coords(width: int, height: int, aspect: float, transforms: tuple[Transform, ...], sub: int = 1, device="cpu", frame=None) -> torch.Tensor:
     """(height * sub, width * sub, 2): the document point under each (sub-)pixel of a raster that
-    sits under `transforms` (outermost first, as a layer's then its mask's)."""
-    hx, hy = image_extent(width, height, aspect)
-    xs = (torch.arange(width * sub, dtype=torch.float32, device=device) + 0.5) / (width * sub) * 2 * hx - hx
-    ys = (torch.arange(height * sub, dtype=torch.float32, device=device) + 0.5) / (height * sub) * 2 * hy - hy
+    sits under `transforms` (outermost first, as a layer's then its mask's), in `frame` (see raster_frame)."""
+    fx0, fy0, fx1, fy1 = raster_frame(width, height, aspect, frame)
+    xs = fx0 + (torch.arange(width * sub, dtype=torch.float32, device=device) + 0.5) / (width * sub) * (fx1 - fx0)
+    ys = fy0 + (torch.arange(height * sub, dtype=torch.float32, device=device) + 0.5) / (height * sub) * (fy1 - fy0)
     xy = torch.stack(torch.meshgrid(xs, ys, indexing="xy"), dim=-1)
     for t in reversed(transforms):
         xy = from_layer_space(xy, t)
@@ -139,22 +139,22 @@ def _covered(selection: dict, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
     return ~inside if selection.get("invert") else inside
 
 
-def coverage(selection: dict | None, width: int, height: int, aspect: float, transforms: tuple[Transform, ...], device="cpu") -> np.ndarray:
+def coverage(selection: dict | None, width: int, height: int, aspect: float, transforms: tuple[Transform, ...], device="cpu", frame=None) -> np.ndarray:
     """(height, width) float32 in [0, 1]: how much of each pixel is selected; all ones without a selection."""
     if selection is None:
         return np.ones((height, width), np.float32)
     if not all(t == Transform() for t in transforms):
         mapped = _into_raster(selection, transforms)
         if mapped is None:  # a raster squashed flat: sample all of it
-            xy = doc_coords(width, height, aspect, transforms, SUB, device)
+            xy = doc_coords(width, height, aspect, transforms, SUB, device, frame)
             return _covered(selection, xy[..., 0], xy[..., 1]).float().reshape(height, SUB, width, SUB).mean(dim=(1, 3)).cpu().numpy()
         selection = mapped
     # the selection as it lies on the raster: only the pixels it can reach are sampled
-    window = _pixel_window(selection, width, height, aspect)
+    window = _pixel_window(selection, width, height, aspect, frame)
     out = np.zeros((height, width), np.float32)
     if window is not None:
         px0, py0, w, h = window
-        out[py0:py0 + h, px0:px0 + w] = _sampled(selection, width, height, aspect, window, device)
+        out[py0:py0 + h, px0:px0 + w] = _sampled(selection, width, height, aspect, window, device, frame)
     return out
 
 
@@ -182,28 +182,28 @@ def _into_raster(selection: dict, transforms: tuple[Transform, ...]) -> dict | N
     return out
 
 
-def _pixel_window(selection: dict, width: int, height: int, aspect: float) -> tuple[int, int, int, int] | None:
+def _pixel_window(selection: dict, width: int, height: int, aspect: float, frame=None) -> tuple[int, int, int, int] | None:
     """(px0, py0, w, h): the pixels of a canvas-covering raster the selection can reach (all of them when
     it is inverted), or None when it reaches none."""
     box = bounds(selection)
     if box is None:
         return 0, 0, width, height
-    hx, hy = image_extent(width, height, aspect)
-    px0 = max(0, math.floor((box[0] + hx) / (2 * hx) * width) - 1)
-    px1 = min(width, math.ceil((box[2] + hx) / (2 * hx) * width) + 1)
-    py0 = max(0, math.floor((box[1] + hy) / (2 * hy) * height) - 1)
-    py1 = min(height, math.ceil((box[3] + hy) / (2 * hy) * height) + 1)
+    fx0, fy0, fx1, fy1 = raster_frame(width, height, aspect, frame)
+    px0 = max(0, math.floor((box[0] - fx0) / (fx1 - fx0) * width) - 1)
+    px1 = min(width, math.ceil((box[2] - fx0) / (fx1 - fx0) * width) + 1)
+    py0 = max(0, math.floor((box[1] - fy0) / (fy1 - fy0) * height) - 1)
+    py1 = min(height, math.ceil((box[3] - fy0) / (fy1 - fy0) * height) + 1)
     return (px0, py0, px1 - px0, py1 - py0) if px1 > px0 and py1 > py0 else None
 
 
-def _sampled(selection: dict, width: int, height: int, aspect: float, window: tuple[int, int, int, int], device="cpu") -> np.ndarray:
+def _sampled(selection: dict, width: int, height: int, aspect: float, window: tuple[int, int, int, int], device="cpu", frame=None) -> np.ndarray:
     """The coverage of the pixels in `window`, at the points doc_coords() samples. Each pixel's centre
     says in or out; only pixels along the outline (where a neighbour's centre says otherwise) are
     sampled SUB x SUB times."""
     px0, py0, w, h = window
-    hx, hy = image_extent(width, height, aspect)
-    to_x = lambda i: (i + 0.5) / (width * SUB) * 2 * hx - hx  # noqa: E731  (i counts sub-pixels)
-    to_y = lambda i: (i + 0.5) / (height * SUB) * 2 * hy - hy  # noqa: E731
+    fx0, fy0, fx1, fy1 = raster_frame(width, height, aspect, frame)
+    to_x = lambda i: fx0 + (i + 0.5) / (width * SUB) * (fx1 - fx0)  # noqa: E731  (i counts sub-pixels)
+    to_y = lambda i: fy0 + (i + 0.5) / (height * SUB) * (fy1 - fy0)  # noqa: E731
     centre = SUB // 2
     cols = torch.arange(px0, px0 + w, dtype=torch.float32, device=device) * SUB + centre
     rows = torch.arange(py0, py0 + h, dtype=torch.float32, device=device) * SUB + centre
@@ -245,13 +245,13 @@ def window_coverage(selection: dict, width: int, height: int, aspect: float, win
     return _sampled(selection, width, height, aspect, window, device)
 
 
-def fill_colours(fill: dict, width: int, height: int, aspect: float, transforms: tuple[Transform, ...], device="cpu") -> np.ndarray:
+def fill_colours(fill: dict, width: int, height: int, aspect: float, transforms: tuple[Transform, ...], device="cpu", frame=None) -> np.ndarray:
     """(height, width, 4) float32 straight-alpha colour of a fill at each pixel.
     `fill` is {"colour": (r, g, b, a)} or {"gradient": parse_gradient(...)}."""
     if "gradient" not in fill:
         return np.broadcast_to(np.asarray(fill["colour"], np.float32), (height, width, 4))
     g = fill["gradient"]
-    xy = doc_coords(width, height, aspect, transforms, 1, device)
+    xy = doc_coords(width, height, aspect, transforms, 1, device, frame)
     (ax, ay), (bx, by) = g["from"], g["to"]
     dx, dy = bx - ax, by - ay
     length2 = max(dx * dx + dy * dy, 1e-12)
@@ -266,13 +266,24 @@ def fill_colours(fill: dict, width: int, height: int, aspect: float, transforms:
 
 
 def fill_rgba(rgba: np.ndarray, colours: np.ndarray, cover: np.ndarray, opacity: float) -> np.ndarray:
-    """A copy of an (H, W, 4) uint8 raster with the fill laid over it where `cover` (H, W) says."""
-    part = rgba.astype(np.float32) / 255.0
-    a = (cover * opacity)[..., None] * colours[..., 3:4]
-    rgb, alpha = part[..., :3], part[..., 3:4]
+    """A copy of an (H, W, 4) uint8 raster with the fill laid over it where `cover` (H, W) says.
+    Only the box around what the fill covers is worked on, in torch (for its threads)."""
+    out = rgba.copy()
+    rows, cols = np.flatnonzero(cover.any(axis=1)), np.flatnonzero(cover.any(axis=0))
+    if not len(rows) or opacity <= 0:
+        return out
+    part = (slice(rows[0], rows[-1] + 1), slice(cols[0], cols[-1] + 1))
+    window = torch.from_numpy(out)[part]  # (out is changed through it)
+    a = torch.from_numpy(np.ascontiguousarray(cover[part], np.float32))[..., None] * opacity
+    one = colours.strides[0] == 0 and colours.strides[1] == 0  # one colour: no need to spell it out per pixel
+    fill = torch.from_numpy(np.array(colours[0, 0], np.float32)) if one else torch.from_numpy(np.ascontiguousarray(colours[part], np.float32))
+    a = a * fill[..., 3:4]
+    now = window.float() / 255.0
+    rgb, alpha = now[..., :3], now[..., 3:4]
     new_alpha = a + alpha * (1 - a)
-    rgb = (colours[..., :3] * a + rgb * alpha * (1 - a)) / np.maximum(new_alpha, 1e-6)
-    return np.round(np.concatenate([rgb, new_alpha], axis=-1).clip(0, 1) * 255.0).astype(np.uint8)
+    rgb = (fill[..., :3] * a + rgb * alpha * (1 - a)) / new_alpha.clamp(min=1e-6)
+    window.copy_((torch.cat([rgb, new_alpha], dim=-1).clamp(0, 1) * 255.0).round().to(torch.uint8))
+    return out
 
 
 def fill_grey(grey: np.ndarray, colours: np.ndarray, cover: np.ndarray, opacity: float) -> np.ndarray:

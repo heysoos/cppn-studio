@@ -84,11 +84,14 @@ def paint_grey(grey: np.ndarray, points, radius: float, feather: float, opacity:
     return out
 
 
-def paint_rgba(rgba: np.ndarray, points, radius: float, feather: float, opacity: float, colour, erase: bool, device="cpu", tip=None, flow: float = 1.0, seed: int = 0, clip=None) -> np.ndarray:
-    """A copy of an (H, W, 4) uint8 straight-alpha raster with the stroke painted in, or erased from it."""
+def paint_rgba(rgba: np.ndarray, points, radius: float, feather: float, opacity: float, colour, erase: bool, device="cpu", tip=None, flow: float = 1.0, seed: int = 0, clip=None, hit=None) -> np.ndarray:
+    """A copy of an (H, W, 4) uint8 straight-alpha raster with the stroke painted in, or erased from it.
+    `hit`, if given, is the stroke's coverage already worked out, ((x0, y0, x1, y1), window), or False
+    for none: then `points` and `radius` are not used."""
     out = rgba.copy()
-    hit = _coverage(rgba.shape[:2], points, radius, feather, device, tip, flow, seed)
     if hit is None:
+        hit = _coverage(rgba.shape[:2], points, radius, feather, device, tip, flow, seed)
+    if not hit:
         return out
     (x0, y0, x1, y1), cov = hit
     if clip is not None:

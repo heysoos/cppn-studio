@@ -12,11 +12,19 @@ export type Extent = [number, number, number, number];
 
 /** The part of a contain-fitted image that is not transparent, in the layer's frame. `content` is
  * u0, v0, u1, v1 in 0..1 (v down), or null for the whole image. */
-export function contentExtent(imgW: number, imgH: number, aspect: number, content: [number, number, number, number] | null): Extent {
+export function contentExtent(
+  imgW: number,
+  imgH: number,
+  aspect: number,
+  content: [number, number, number, number] | null,
+  frame?: number[] | null,
+): Extent {
+  // the box the raster covers in its layer's units: its frame once it has grown, else fitted to the canvas
   const imgAspect = imgW / imgH;
   const [hx, hy] = imgAspect >= aspect ? [aspect, aspect / imgAspect] : [imgAspect, 1];
+  const [fx0, fy0, fx1, fy1] = frame && frame.length === 4 ? frame : [-hx, -hy, hx, hy];
   const [u0, v0, u1, v1] = content ?? [0, 0, 1, 1];
-  return [-hx + u0 * 2 * hx, -hy + v0 * 2 * hy, -hx + u1 * 2 * hx, -hy + v1 * 2 * hy];
+  return [fx0 + u0 * (fx1 - fx0), fy0 + v0 * (fy1 - fy0), fx0 + u1 * (fx1 - fx0), fy0 + v1 * (fy1 - fy0)];
 }
 
 export function layerBox(t: Transform, aspect: number, extent?: Extent): Box {

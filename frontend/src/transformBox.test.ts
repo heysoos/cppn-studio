@@ -46,6 +46,12 @@ describe("the transform box", () => {
     near(contentExtent(100, 50, aspect, null), [-1.5, -0.75, 1.5, 0.75]); // nothing opaque: the whole image
   });
 
+  it("frames a grown raster by the frame it covers, not by fitting it to the canvas", () => {
+    // a raster that grew: it covers [-3, -1, 1, 2] in its layer's own units
+    near(contentExtent(400, 300, aspect, [0.25, 0, 0.5, 1 / 3], [-3, -1, 1, 2]), [-2, -1, -1, 0]);
+    near(contentExtent(400, 300, aspect, null, [-3, -1, 1, 2]), [-3, -1, 1, 2]);
+  });
+
   it("has a handle in the middle of each edge that scales from the opposite edge", () => {
     const box = layerBox(T0, aspect);
     expect(grabAt(box, 0.02, -0.98, 0.05)).toEqual({ kind: "scale", handle: 4 }); // top

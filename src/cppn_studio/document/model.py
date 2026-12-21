@@ -308,7 +308,10 @@ class ImageLayer:
     transform: Transform = field(default_factory=Transform)
     mask: Mask | None = None
     target: bool = False  # part of the training target, not of the picture
-    paint: bool = False  # made in the app to draw on: its raster is redrawn to cover the canvas when a stroke needs room
+    paint: bool = False  # made in the app to draw on: its raster grows, in its own space, when an edit needs room
+    # The box [x0, y0, x1, y1] in the layer's own space that the raster covers; None: the image is
+    # contain-fitted in the canvas, centred (as an imported image is). Set when a raster grows.
+    frame: list[float] | None = None
     clip: bool = False  # clipped to the layer below: it shows only where that layer does (a clipping mask)
     effects: list[Effect] = field(default_factory=list)  # applied in order, after the layer is drawn
     effects_on: bool = True  # the whole stack on or off, keeping each effect's own eye

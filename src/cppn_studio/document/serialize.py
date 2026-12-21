@@ -228,7 +228,8 @@ def _layer(d: dict, schema: int = SCHEMA_VERSION) -> Layer:
             fold_freeze_readout(train, net)
         return CPPNLayer(**{**common, "net": net, "train": train})
     if d["kind"] == "image":
-        return ImageLayer(**common)
+        frame = d.get("frame")
+        return ImageLayer(**{**common, "frame": [float(v) for v in frame] if isinstance(frame, (list, tuple)) and _finite(*frame) else frame})
     if d["kind"] == "fill":
         return FillLayer(**{**common, "stops": [(float(pos), str(colour)) for pos, colour in d["stops"]]})
     if d["kind"] == "text":
@@ -670,6 +671,10 @@ def validate(doc: Document) -> None:
                 fail(f"mask channel must be one of {MASK_CHANNELS}, got {layer.mask.channel!r}")
             if not layer.mask.layer and not layer.mask.asset:
                 fail("a mask needs an image or a layer to be made from")
+        if isinstance(layer, ImageLayer) and layer.frame is not None:
+            f = layer.frame
+            if not isinstance(f, (list, tuple)) or len(f) != 4 or not _finite(*f) or not (f[2] > f[0] and f[3] > f[1]):
+                fail("frame must be [x0, y0, x1, y1] with x1 > x0 and y1 > y0")
         if isinstance(layer, FillLayer):
             _validate_fill(layer, fail)
         if isinstance(layer, TextLayer):

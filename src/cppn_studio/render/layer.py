@@ -233,7 +233,7 @@ def render_layer(
     aspect = canvas.width_px / canvas.height_px
 
     if isinstance(layer, ImageLayer):
-        return sample_image(ctx.assets, layer.asset, lxy, aspect, px)
+        return sample_image(ctx.assets, layer.asset, lxy, aspect, px, layer.frame)
     if isinstance(layer, FillLayer):
         return render_fill(layer, lxy, aspect)
 
@@ -267,18 +267,22 @@ def render_layer(
 
 
 def render_mask(
-    layer: Layer, canvas: Canvas, region: Region, ctx: RenderContext, apply_invert: bool = True, depth: int = 0
+    layer: Layer, canvas: Canvas, region: Region | None, ctx: RenderContext, apply_invert: bool = True, depth: int = 0, at=None
 ) -> torch.Tensor | None:
     """(H, W) in [0, 1], or None when the layer has no mask. The preview asks for the mask as stored
-    (`apply_invert=False`) and inverts it on the GPU, so the toggle never waits on a render."""
+    (`apply_invert=False`) and inverts it on the GPU, so the toggle never waits on a render.
+    `at` = (xy, px): instead of a region, the document points (H, W, 2) to read the mask at, about
+    px apart; for a mask of pixels only (not one read from a layer)."""
     mask = layer.mask
     if mask is None:
         return None
     if mask.layer:
+        if at is not None:
+            raise ValueError("a mask read from a layer is drawn over a region")
         value = _layer_mask(layer, canvas, region, ctx, depth)
         return 1.0 - value if mask.invert and apply_invert else value
-    xy = region_grid(region, ctx.device)
-    px = pixel_size(region) / mask.transform.scale
+    xy, px = at if at is not None else (region_grid(region, ctx.device), pixel_size(region))
+    px = px / mask.transform.scale
     if mask.linked:
         xy = to_layer_space(xy, layer.transform)
         px /= layer.transform.scale
