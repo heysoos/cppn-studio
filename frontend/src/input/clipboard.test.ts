@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { copySelected, cutSelected } from "../actions";
+import { copySelected, cutSelected, pasteLayers } from "../actions";
 import { setSender, useApp } from "../state/store";
 import { cppn, doc, stateMsg } from "../testDocs";
 import type { Layer } from "../protocol";
 import { MARK, onCopy, pasteSource } from "./clipboard";
+import { onClearing } from "../render/clearing";
 import { onShortcut } from "./shortcuts";
 
 const BOX = { shape: "rect" as const, box: [-0.5, -0.5, 0.5, 0.5] as [number, number, number, number] };
@@ -30,6 +31,44 @@ describe("the marquee and the clipboard", () => {
     useApp.getState().setBrush({ on: "layer" });
   });
   afterEach(() => vi.useRealTimers());
+
+  it("a paste of copied pixels selects them, where they land", () => {
+    useApp.getState().select("p");
+    useApp.getState().setSelection(BOX);
+    copySelected();
+    useApp.getState().setSelection(null);
+    pasteLayers();
+    expect(useApp.getState().selection).toEqual(BOX);
+    // a copy of whole layers pastes them without touching the selection
+    useApp.getState().select("a");
+    useApp.getState().setSelection(null);
+    copySelected();
+    pasteLayers();
+    expect(useApp.getState().selection).toBeNull();
+  });
+
+  it("the selection follows the selected layer when it is moved, and back on undo", () => {
+    useApp.getState().select("p");
+    useApp.getState().setSelection(BOX);
+    useApp.getState().sendCmd({ op: "set_layer", id: "p", props: { transform: { tx: 0.25 } } });
+    expect(useApp.getState().selection!.box).toEqual([-0.25, -0.5, 0.75, 0.5]);
+    // the engine's answer agrees: nothing moves twice
+    useApp.getState().receive(stateMsg(useApp.getState().doc!, { ack: useApp.getState().lastSeq }));
+    expect(useApp.getState().selection!.box).toEqual([-0.25, -0.5, 0.75, 0.5]);
+    useApp.getState().receive(stateMsg(doc(cppn("a"), paint("p"), cppn("c")), { ack: useApp.getState().lastSeq })); // undone
+    expect(useApp.getState().selection!.box).toEqual(BOX.box);
+  });
+
+  it("Delete shows the cleared selection on the canvas at once, after sending it", () => {
+    const shown: unknown[][] = [];
+    const off = onClearing((...args) => shown.push([...args, sent.length]));
+    useApp.getState().select("p");
+    useApp.getState().setSelection(BOX);
+    onShortcut(key("Delete", { ctrlKey: false }));
+    off();
+    expect(sent.at(-1).cmd).toMatchObject({ op: "clear", id: "p", on: "layer" });
+    expect(shown).toEqual([["p", "layer", BOX, sent.length]]);
+  });
 
   it("copies the pixels inside a selection, of the selected layer only", () => {
     useApp.getState().select("a");
