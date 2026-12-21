@@ -9,7 +9,7 @@ import { localAffine } from "../gl/affine";
 import { wantedRegion, type View } from "../render/scheduler";
 import { useApp } from "../state/store";
 import { drawText } from "./draw";
-import { fontState, loadFontList, metricsOf, readyFace, resolveFace } from "./fonts";
+import { faceFailed, fontState, loadFontList, metricsOf, readyFace, resolveFace } from "./fonts";
 import { textToRegion, unitOf } from "./geometry";
 import { layoutText } from "./layout";
 import { isText } from "./model";
@@ -28,6 +28,8 @@ const shown = new Map<string, Frame>();
 let serial = 0;
 let frameHandle = 0;
 let lastDrawn = new Map<string, string>();
+/** Layers in a face the page cannot draw: the engine's frames show them, nothing is kept back. */
+const undrawable = new Set<string>();
 
 /** The canvas registers its compositor here. */
 export function attachPreview(next: Sink): () => void {
@@ -42,6 +44,7 @@ export function attachPreview(next: Sink): () => void {
     held.clear();
     waiting.clear();
     trying.clear();
+    undrawable.clear();
     shown.clear();
   };
 }
@@ -82,7 +85,8 @@ export function setPreviewEditing(id: string | null): void {
   release();
 }
 
-const covered = (id: string) => id === editingId || waiting.has(id) || trying.has(id);
+const wanted = (id: string) => id === editingId || waiting.has(id) || trying.has(id);
+const covered = (id: string) => wanted(id) && !undrawable.has(id);
 
 /** Whether a frame from the engine is kept back (the canvas then does not show it). */
 export function holdFrame(frame: Frame): boolean {
@@ -105,7 +109,7 @@ function note(frame: Frame): false {
 
 /** Whether a frame from the engine shows the layer as it now is (and it is not being typed into). */
 function current(id: string, frame: Frame): boolean {
-  if (id === editingId || trying.has(id)) return false;
+  if (covered(id) && (id === editingId || trying.has(id))) return false;
   const state = useApp.getState();
   const seq = waiting.get(id) ?? 0;
   return state.lastAck >= seq && frame.header.key === state.renderKeys[id];
@@ -135,7 +139,7 @@ function drawAll(): void {
   if (!sink || !doc) return;
   const drawn = new Map<string, string>();
   for (const l of doc.layers) {
-    if (!isText(l) || !covered(l.id)) continue;
+    if (!isText(l) || !wanted(l.id)) continue;
     const tried = trying.get(l.id);
     const layer = tried ? { ...l, ...tried } : l;
     const key = drawOne(layer, doc.canvas);
@@ -154,6 +158,13 @@ function drawOne(layer: TextLayer, canvas: { width_px: number; height_px: number
   if (!region || !list) return null;
   const { face } = resolveFace(list, layer.font, layer.style);
   if (!face) return null;
+  if (faceFailed(face.id) !== undrawable.has(layer.id)) {
+    // the page cannot draw this face (or now can): the engine's frames take over (or give way)
+    if (faceFailed(face.id)) undrawable.add(layer.id);
+    else undrawable.delete(layer.id);
+    queueMicrotask(release);
+  }
+  if (undrawable.has(layer.id)) return null;
   const metrics = metricsOf(face.id);
   if (!metrics || !fontState().loaded.has(face.id)) {
     void readyFace(face.id).then(schedule);

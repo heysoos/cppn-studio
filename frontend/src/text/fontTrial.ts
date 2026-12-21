@@ -27,25 +27,32 @@ export class FontTrial {
     this.applied = start;
   }
 
+  /** Put a font on the text in the document, unless it is there already. */
+  private put(choice: FontChoice): void {
+    if (same(choice, this.applied)) return;
+    this.applied = choice;
+    this.apply(choice);
+  }
+
   private set(choice: FontChoice): void {
     // applied first, so the preview gives way to the new font, never for a moment to the old one
-    if (!same(choice, this.applied)) {
-      this.applied = choice;
-      this.apply(choice);
-    }
+    this.put(choice);
     this.preview(null);
   }
 
   /** Preview a family while the pointer is over it. The style comes from the standing font, so passing
-   * over a family with few styles does not change what the next one starts from. */
-  hover(family: Family): void {
+   * over a family with few styles does not change what the next one starts from. A face the page
+   * cannot draw (`drawable` false) is put on the text for the engine to draw instead. */
+  hover(family: Family, drawable = true): void {
     const choice = this.pick(family, this.base);
+    if (!drawable) return this.set(choice);
+    this.put(this.base);
     this.preview(same(choice, this.applied) ? null : choice);
   }
 
   /** The pointer left the list: the text as it stands. */
   leave(): void {
-    this.preview(null);
+    this.set(this.base);
   }
 
   /** Make a family stand and apply it (arrows, Enter, a click). */

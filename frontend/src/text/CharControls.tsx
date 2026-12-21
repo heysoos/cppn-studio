@@ -10,7 +10,7 @@ import { newGestureId, useApp } from "../state/store";
 import { Select, Slider } from "../components/controls";
 import { AlignIcon, ChevronIcon, FaceStyleIcon, SnapBackIcon, StrokePositionIcon } from "../components/icons";
 import { CHAR_ROWS, CHAR_SETTINGS } from "./charSettings";
-import { closestStyle, cssFamily, loadFontList, readyFace, regularFace, rememberFont, resolveFace, searchFamilies, useFonts, type Family } from "./fonts";
+import { closestStyle, cssFamily, faceFailed, loadFontList, readyFace, regularFace, rememberFont, resolveFace, searchFamilies, useFonts, type Family } from "./fonts";
 import { FontTrial, stepFamily, type FontChoice } from "./fontTrial";
 import { AUTO_LEADING } from "./layout";
 import { TEXT_DEFAULTS } from "./model";
@@ -63,6 +63,7 @@ export function FontPicker({ font, style, onChange, onTry }: { font: string; sty
   const onTryNow = useRef(onTry);
   onTryNow.current = onTry;
   const pointer = useRef<[number, number]>([-1, -1]);
+  const hovered = useRef<Family | null>(null);
   const run = useRef({ gesture: "", at: 0 });
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -107,7 +108,9 @@ export function FontPicker({ font, style, onChange, onTry }: { font: string; sty
   };
   const begin = () => {
     const gesture = newGestureId();
-    trial.current = new FontTrial({ font, style }, (c) => onChangeNow.current(c, gesture), pick, (c) => onTryNow.current?.(c));
+    // bound to the layer the menu opened on, so its preview is the one taken away
+    const [apply, show] = [onChangeNow.current, onTryNow.current];
+    trial.current = new FontTrial({ font, style }, (c) => apply(c, gesture), pick, (c) => show?.(c));
     const at = Math.max(0, families.findIndex((f) => f.name === family?.name));
     setHi(recent.length && family && recent.includes(family.name) ? recent.indexOf(family.name) : recentFams.length + at);
     setOpen(true);
@@ -121,13 +124,23 @@ export function FontPicker({ font, style, onChange, onTry }: { font: string; sty
   const hover = (e: React.PointerEvent, i: number) => {
     if (!moved(e) || !trial.current) return;
     setHi(i);
-    // the face and its measurements start loading now; the preview draws as soon as they are here
-    const choice = pick(items[i], trial.current.base);
+    // the face and its measurements start loading now; the preview draws as soon as they are here.
+    // A face the page cannot load is put on the text for the engine to draw.
+    const t = trial.current;
+    const fam = items[i];
+    const choice = pick(fam, t.base);
     const face = list ? resolveFace(list, choice.font, choice.style).face : null;
-    if (face) void readyFace(face.id);
-    trial.current.hover(items[i]);
+    hovered.current = fam;
+    t.hover(fam, !face || !faceFailed(face.id));
+    if (face && !faceFailed(face.id))
+      void readyFace(face.id).then(() => {
+        if (faceFailed(face.id) && hovered.current === fam && trial.current === t) t.hover(fam, false);
+      });
   };
-  const leave = () => trial.current?.leave();
+  const leave = () => {
+    hovered.current = null;
+    trial.current?.leave();
+  };
   const step = (dir: 1 | -1) => {
     const next = stepFamily(families, font, dir);
     if (!next || next.name === family?.name) return;

@@ -71,6 +71,24 @@ describe("trying fonts in the menu", () => {
   });
 });
 
+describe("a font the page cannot draw", () => {
+  it("is put on the text for the engine to draw, and taken off when the pointer leaves", () => {
+    const { seen, shown, t } = trial();
+    t.hover(families[1], false);
+    expect(seen).toEqual([{ font: "Segoe UI", style: "Bold" }]);
+    expect(shown.at(-1)).toBeNull();
+    t.leave();
+    expect(seen.at(-1)).toEqual({ font: "Arial", style: "Bold" });
+  });
+  it("gives way to a preview of the next font, and back to the standing one under it", () => {
+    const { seen, shown, t } = trial();
+    t.hover(families[1], false);
+    t.hover(families[2]);
+    expect(seen.at(-1)).toEqual({ font: "Arial", style: "Bold" });
+    expect(shown.at(-1)).toEqual({ font: "Times", style: "Regular" });
+  });
+});
+
 describe("stepping through the fonts with the arrows", () => {
   it("moves to the next and previous family, stopping at the ends", () => {
     expect(stepFamily(families, "Arial", 1)?.name).toBe("Segoe UI");
