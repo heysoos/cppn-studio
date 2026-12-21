@@ -110,3 +110,15 @@ def test_the_aim_route_takes_the_override(session):
         assert alpha[62:].max() == 0
     finally:
         app.state.worker.stop()
+
+
+@pytest.mark.parametrize("kind", ["spectral", "style"])
+def test_a_detail_or_style_goal_on_another_layer_shows_that_layer(session, kind):
+    """The Train tab shows the target picture for any goal aimed at other layers, not only Colour."""
+    layer = session.doc.layers[0].id
+    other = session.apply({"op": "add_cppn", "seed": 21, "preset": "tiny"})
+    session.apply({"op": "set_train", "id": layer, "props": {"objectives": [{"id": "g", "kind": kind, "source": "layer", "layer": other}]}})
+    aim = session.objective_aim(layer, "g", 120, outside="clear")
+    assert aim.shape == (80, 120, 4)
+    assert aim[..., 3].min() == 255  # a reference picture: nothing asked of the transparency
+    assert aim[..., :3].std() > 0  # the other layer's picture, not a flat grey

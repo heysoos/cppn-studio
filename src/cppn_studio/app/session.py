@@ -776,8 +776,11 @@ class Session(TextOps):
         layer = self._layer_by_id(layer_id)
         objectives = layer.train.objectives if isinstance(layer, CPPNLayer) else []
         o = next((o for o in objectives if o.id == objective_id), None)
-        if o is None or o.kind != "image":
+        if o is None or o.kind not in ("image", "style", "spectral") or (o.kind == "spectral" and o.spectrum == "slope"):
             raise CommandError("this layer has no such picture objective")
+        reference = o.kind != "image"  # Style or Detail: the picture compared against, nothing asked of the transparency
+        if reference:
+            o, outside = dataclasses.replace(o, kind="image", channels="rgb", outside="clear"), None
         if outside is not None:
             if outside not in ("free", "clear", "fade"):
                 raise CommandError(f"unknown outside {outside!r}")
@@ -791,6 +794,8 @@ class Session(TextOps):
             rgba = Trainer(layer.id, self.ctx).aim(self.doc, layer, o, width, height)
         except ValueError as e:  # nothing to aim at, a layer that is gone
             raise CommandError(str(e)) from e
+        if reference:
+            rgba = torch.cat([rgba[..., :3], torch.ones_like(rgba[..., 3:])], dim=-1)
         return (rgba.clamp(0, 1) * 255).round().to(torch.uint8).cpu().numpy()
 
     def objective_chart(self, layer_id: str, objective_id: str, long_side: int = 128) -> dict:
