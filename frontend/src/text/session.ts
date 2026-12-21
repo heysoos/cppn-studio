@@ -4,6 +4,7 @@
 import { create } from "zustand";
 import type { TextLayer, TextProps, Transform } from "../protocol";
 import { newGestureId, useApp } from "../state/store";
+import { chooseTool } from "../actions";
 import { caret, lengthOf, type Selection } from "./editing";
 import { isText, newTextId, TEXT_DEFAULTS } from "./model";
 import { noteTextChange, setPreviewEditing } from "./preview";
@@ -108,8 +109,7 @@ export function editText(layer: TextLayer, sel?: Selection): void {
 /** Type into a text layer from any tool: the Type tool is picked first, so the edit and its bar
  *  belong to it and stay with it (undo, redo, Esc) whatever tool was picked before. */
 export function typeInto(layer: TextLayer, sel?: Selection): void {
-  useApp.getState().setTool("text");
-  editText(layer, sel);
+  chooseTool("text", () => editText(layer, sel)); // during a free transform, asks first
 }
 
 /** Stop editing, keeping what was typed. A new layer left empty is taken away (no undo step). */
