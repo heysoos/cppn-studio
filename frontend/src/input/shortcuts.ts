@@ -43,18 +43,18 @@ export function onShortcut(event: KeyboardEvent): void {
   else if (mod && key === "o") void openProject();
   else if (mod && key === "n") void newProject();
   else if (mod && key === "e") openExport();
-  else if (mod && event.shiftKey && key === "d" && state.lastSelection) state.setSelection(state.lastSelection);
-  else if (mod && key === "d" && state.selection) state.setSelection(null);
+  else if (mod && event.shiftKey && key === "d" && state.lastSelection) state.setSelection(state.lastSelection, "Reselect");
+  else if (mod && key === "d" && state.selection) state.setSelection(null, "Deselect");
   else if (mod && key === "a") {
     const r = canvasRect(state.doc);
-    state.setSelection({ shape: "rect", box: [r.x0, r.y0, r.x1, r.y1] });
-  } else if (mod && event.shiftKey && key === "i" && state.selection) state.setSelection(invertSelection(state.selection));
+    state.setSelection({ shape: "rect", box: [r.x0, r.y0, r.x1, r.y1] }, "Select all");
+  } else if (mod && event.shiftKey && key === "i" && state.selection) state.setSelection(invertSelection(state.selection), "Invert selection");
   else if (mod && key === "d") duplicateSelected();
   else if (mod && key === "t") state.setTransforming(!state.transforming);
   else if (!mod && state.transforming && key === "Escape") state.cancelTransform();
   else if (!mod && state.transforming && key === "Enter") state.setTransforming(false);
   else if (!mod && key === "Escape" && state.eyedropper) state.setEyedropper(null);
-  else if (!mod && key === "Escape" && state.selection) state.setSelection(null);
+  else if (!mod && key === "Escape" && state.selection) state.setSelection(null, "Deselect");
   else if (!mod && key === "Escape" && state.solo.length) state.setSolo([]);
   else if (mod && key === "c") {
     copySelected(event.shiftKey);
@@ -75,7 +75,10 @@ export function onShortcut(event: KeyboardEvent): void {
   else if (!mod && ARROWS[key] && state.tool === "marquee") {
     // with the marquee, the arrows move the selection, never the layer
     const step = (event.shiftKey ? 10 : 1) / state.viewport.zoom;
-    if (state.selection) state.setSelection(moveSelection(state.selection, ARROWS[key][0] * step, ARROWS[key][1] * step));
+    const now = Date.now();
+    if (now - nudge.at > NUDGE_GROUP_MS) nudge.gesture = newGestureId();
+    nudge.at = now; // a run of nudges is one undo step, as it is for a layer
+    if (state.selection) state.setSelection(moveSelection(state.selection, ARROWS[key][0] * step, ARROWS[key][1] * step), "Move selection", nudge.gesture);
   } else if (!mod && ARROWS[key] && !(focused && keepsArrowKeys(focused))) {
     const now = Date.now();
     if (now - nudge.at > NUDGE_GROUP_MS) nudge.gesture = newGestureId();

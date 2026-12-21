@@ -158,6 +158,26 @@ def coverage(selection: dict | None, width: int, height: int, aspect: float, tra
     return out
 
 
+def coverage_in(selection: dict, width: int, height: int, aspect: float, transforms: tuple[Transform, ...], window, device="cpu", frame=None) -> np.ndarray:
+    """coverage(), only for the pixels in `window` (x0, y0, x1, y1): a stroke reads just the part it
+    touches, however large the raster."""
+    x0, y0, x1, y1 = window
+    if not all(t == Transform() for t in transforms):
+        mapped = _into_raster(selection, transforms)
+        if mapped is None:
+            return coverage(selection, width, height, aspect, transforms, device, frame)[y0:y1, x0:x1]
+        selection = mapped
+    out = np.zeros((y1 - y0, x1 - x0), np.float32)
+    reach = _pixel_window(selection, width, height, aspect, frame)
+    if reach is None:
+        return out
+    px0, py0 = max(x0, reach[0]), max(y0, reach[1])
+    px1, py1 = min(x1, reach[0] + reach[2]), min(y1, reach[1] + reach[3])
+    if px1 > px0 and py1 > py0:
+        out[py0 - y0:py1 - y0, px0 - x0:px1 - x0] = _sampled(selection, width, height, aspect, (px0, py0, px1 - px0, py1 - py0), device, frame)
+    return out
+
+
 def _compose(m: list[float], n: list[float]) -> list[float]:
     """The affine m after n."""
     a, b, c, d, e, f = m

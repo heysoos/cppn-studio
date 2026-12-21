@@ -162,3 +162,39 @@ describe("the question", () => {
     expect(confirmKey("Enter", { ...reroll, enter: false })).toBeUndefined(); // Discard changes: never by Enter
   });
 });
+
+describe("the edit keys during a free transform", () => {
+  it("Ctrl+Z takes the transform back to where it began and stays in it; nothing is undone", () => {
+    const gesture = transformB();
+    onShortcut(press("z", { ctrlKey: true }));
+    expect(socketSent.some((m) => m.type === "undo")).toBe(false);
+    expect(useApp.getState()).toMatchObject({ transforming: true, tool: "move" });
+    expect(useApp.getState().doc!.layers[1].transform).toEqual(T0);
+    expect(sent.at(-1)).toMatchObject({ gesture, cmd: { op: "set_layer", id: "b" } });
+  });
+
+  it("redo does nothing", () => {
+    transformB();
+    onShortcut(press("z", { ctrlKey: true, shiftKey: true }));
+    onShortcut(press("y", { ctrlKey: true }));
+    expect(socketSent.some((m) => m.type === "redo")).toBe(false);
+    expect(useApp.getState().doc!.layers[1].transform.tx).toBe(0.4);
+  });
+
+  it("Delete and Ctrl+D do nothing (Photoshop greys them out)", () => {
+    transformB();
+    const before = sent.length;
+    onShortcut(press("Delete"));
+    onShortcut(press("d", { ctrlKey: true }));
+    expect(sent.slice(before).some((m) => m.cmd && (m.cmd.op === "remove_layer" || m.cmd.op === "duplicate_layer"))).toBe(false);
+    expect(useApp.getState().doc!.layers.length).toBe(2);
+  });
+
+  it("typing into a text layer asks first", async () => {
+    const { typeInto } = await import("./text/session");
+    transformB();
+    typeInto({ id: "b", kind: "text", text: "" } as any);
+    expect(useUi.getState().confirm).toMatchObject({ title: "Apply the transformation?" });
+    expect(useApp.getState().tool).toBe("move");
+  });
+});

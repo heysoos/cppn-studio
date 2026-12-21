@@ -146,6 +146,30 @@ export function marqueeResult(mode: SelectionOp | "move", base: Selection | null
   return combineSelection(base, drawn, mode);
 }
 
+/** Whether two selections select the same: the engine hands back ours with its corners in order and
+ * nothing it does not need (no `invert: false`, no empty `more`). */
+export function sameSelection(a: Selection | null, b: Selection | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const part = (p: Part) => [p.shape, Math.min(p.box[0], p.box[2]), Math.min(p.box[1], p.box[3]), Math.max(p.box[0], p.box[2]), Math.max(p.box[1], p.box[3]), p.matrix ?? null];
+  const form = (s: Selection) => JSON.stringify([part(s), (s.more ?? []).map((p) => [...part(p), p.op]), !!s.invert]);
+  return form(a) === form(b);
+}
+
+/** The undo step a marquee drag makes. */
+export function marqueeLabel(mode: SelectionOp | "move", result: Selection | null): string {
+  if (mode === "new") return result ? "New selection" : "Deselect";
+  return { add: "Add to selection", subtract: "Subtract from selection", move: "Move selection" }[mode];
+}
+
+/** The outlines to show while a marquee is dragged: what the drag makes, and when adding to or taking
+ * from a selection also the box being dragged, so a subtraction can be seen before it is let go. */
+export function marqueeOutlines(mode: SelectionOp | "move", base: Selection | null, from: [number, number], to: [number, number], shape: SelectionShape, shift: boolean, alt: boolean): Selection[] {
+  const result = marqueeResult(mode, base, from, to, shape, shift, alt);
+  const drawn = mode === "add" || mode === "subtract" ? selectionFromDrag(from, to, shape, false, false) : null;
+  return [result, drawn].filter((s): s is Selection => !!s);
+}
+
 /** The Fill tool's command: a click fills with `colour`; a drag lays a gradient from `colour` to `second`. */
 export function fillCommand(id: string, on: "layer" | "mask", fill: FillSettings, colour: string, second: string, a: [number, number], b: [number, number], selection: Selection | null) {
   const base = { op: "fill" as const, id, on, opacity: fill.opacity, ...(selection ? { selection } : {}) };

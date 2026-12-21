@@ -167,6 +167,7 @@ EXAMPLES = [
     ("set_canvas", "size, fit", None, lambda s, i: {"op": "set_canvas", "props": {"width_px": 96, "height_px": 48}}),
     ("set_canvas", "size, keep", None, lambda s, i: {"op": "set_canvas", "props": {"width_px": 40, "height_px": 40}, "layers": "keep"}),
     ("set_canvas", "background", None, lambda s, i: {"op": "set_canvas", "props": {"background": "#102030"}}),
+    ("set_selection", "new", None, lambda s, i: {"op": "set_selection", "selection": {"shape": "ellipse", "box": [-0.5, -0.5, 0.5, 0.5]}, "label": "New selection"}),
 ]
 
 # Known real bugs: (op, label) -> why. Each is xfail(strict): when fixed, the test fails until removed here.

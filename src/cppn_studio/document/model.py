@@ -413,3 +413,5 @@ Layer = CPPNLayer | ImageLayer | FillLayer | TextLayer
 class Document:
     canvas: Canvas
     layers: list[Layer] = field(default_factory=list)
+    # the marquee's selection (paint/selection.py's form), kept here so that changing it is an undo step
+    selection: dict | None = None

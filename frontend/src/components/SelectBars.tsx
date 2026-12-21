@@ -15,7 +15,7 @@ function Deselect() {
   const setSelection = useApp((s) => s.setSelection);
   if (!selection) return null;
   return (
-    <button type="button" className="button" onClick={() => setSelection(null)} {...helpAttrs("Deselect", "Drops the selection: the fill covers all of the layer again.", "`Ctrl+D` · `Esc`")}>
+    <button type="button" className="button" onClick={() => setSelection(null, "Deselect")} {...helpAttrs("Deselect", "Drops the selection: the fill covers all of the layer again.", "`Ctrl+D` · `Esc`")}>
       Deselect
     </button>
   );
@@ -28,17 +28,17 @@ function SelectionButtons() {
   const all = () => {
     if (!doc) return;
     const r = canvasRect(doc);
-    setSelection({ shape: "rect", box: [r.x0, r.y0, r.x1, r.y1] });
+    setSelection({ shape: "rect", box: [r.x0, r.y0, r.x1, r.y1] }, "Select all");
   };
   return (
     <>
       <button type="button" className="button" onClick={all} {...helpAttrs("Select all", "Selects the whole canvas.", "`Ctrl+A`")}>
         All
       </button>
-      <button type="button" className="button" disabled={!selection} onClick={() => selection && setSelection(invertSelection(selection))} {...helpAttrs("Invert", "Selects everything that was not selected, and nothing that was.", "`Ctrl+Shift+I`")}>
+      <button type="button" className="button" disabled={!selection} onClick={() => selection && setSelection(invertSelection(selection), "Invert selection")} {...helpAttrs("Invert", "Selects everything that was not selected, and nothing that was.", "`Ctrl+Shift+I`")}>
         Invert
       </button>
-      <button type="button" className="button" disabled={!selection} onClick={() => setSelection(null)} {...helpAttrs("Deselect", "Drops the selection: tools work on all of the layer again.", "`Ctrl+D` · `Esc` · `Ctrl+Shift+D` brings it back")}>
+      <button type="button" className="button" disabled={!selection} onClick={() => setSelection(null, "Deselect")} {...helpAttrs("Deselect", "Drops the selection: tools work on all of the layer again.", "`Ctrl+D` · `Esc` · `Ctrl+Shift+D` brings it back")}>
         Deselect
       </button>
     </>

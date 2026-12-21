@@ -76,6 +76,7 @@ EXAMPLES = {
     "move_effect": lambda i: {"op": "move_effect", "id": i["fx_layer"], "effect": i["fx"], "to": 1},
     "remove_effect": lambda i: {"op": "remove_effect", "id": i["fx_layer"], "effect": i["fx"]},
     "set_canvas": lambda i: {"op": "set_canvas", "props": {"width_px": 60}, "layers": "keep"},
+    "set_selection": lambda i: {"op": "set_selection", "selection": {"shape": "rect", "box": [-0.5, -0.5, 0.5, 0.5]}, "label": "New selection"},
 }
 
 # commands that may change nothing in this setup, so take no undo step

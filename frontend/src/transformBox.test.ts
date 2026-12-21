@@ -73,6 +73,22 @@ describe("the transform box", () => {
     expect(cursorFor({ kind: "scale", handle: 5 }, turned)).toBe("ns-resize"); // the right edge, turned a quarter, faces down
   });
 
+  it("shows diagonal arrows on every corner of a wide box, straight ones on its edges, turned with the layer", () => {
+    // a line of text: much wider than tall, so the corners lie close to the horizontal from the centre
+    const wide = layerBox(T0, 1.5, [-1, -0.1, 1, 0.1]);
+    expect([0, 1, 2, 3].map((h) => cursorFor({ kind: "scale", handle: h }, wide))).toEqual(["nwse-resize", "nesw-resize", "nwse-resize", "nesw-resize"]);
+    expect([4, 5, 6, 7].map((h) => cursorFor({ kind: "scale", handle: h }, wide))).toEqual(["ns-resize", "ew-resize", "ns-resize", "ew-resize"]);
+    const tall = layerBox({ ...T0, scale_y: 6 }, 1.5, [-0.1, -1, 0.1, 1]);
+    expect([0, 1, 2, 3].map((h) => cursorFor({ kind: "scale", handle: h }, tall))).toEqual(["nwse-resize", "nesw-resize", "nwse-resize", "nesw-resize"]);
+    // turned 45 degrees: the corners point straight along the axes, the edges diagonally
+    const turned = layerBox({ ...T0, rotation: Math.PI / 4 }, 1.5, [-1, -0.1, 1, 0.1]);
+    expect([0, 1, 2, 3].map((h) => cursorFor({ kind: "scale", handle: h }, turned))).toEqual(["ns-resize", "ew-resize", "ns-resize", "ew-resize"]);
+    expect([4, 5].map((h) => cursorFor({ kind: "scale", handle: h }, turned))).toEqual(["nesw-resize", "nwse-resize"]);
+    // flipped: still diagonal
+    const flipped = layerBox({ ...T0, scale_x: -1 }, 1.5, [-1, -0.1, 1, 0.1]);
+    expect([0, 1].map((h) => cursorFor({ kind: "scale", handle: h }, flipped))).toEqual(["nesw-resize", "nwse-resize"]);
+  });
+
   it("is left by choosing a tool", () => {
     useApp.getState().setTransforming(true);
     expect(useApp.getState().transforming).toBe(true);

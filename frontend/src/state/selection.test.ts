@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { snapAngle, combineSelection, dragMode, followLayer, marqueeResult, fillCommand, invertSelection, moveSelection, selectionAfterDoc, selectionBounds, selectionFromDrag, selectionHas, type FillSettings } from "./selection";
+import { snapAngle, combineSelection, dragMode, followLayer, marqueeResult, marqueeOutlines, marqueeLabel, sameSelection, fillCommand, invertSelection, moveSelection, selectionAfterDoc, selectionBounds, selectionFromDrag, selectionHas, type FillSettings } from "./selection";
 
 describe("marquee", () => {
   it("spans the drag, any way round", () => {
@@ -51,6 +51,31 @@ describe("selections built from several shapes", () => {
     expect(marqueeResult("add", left, [0, 0], [0.5, 0.5], "rect", true, false)!.more).toEqual([{ shape: "rect", box: [0, 0, 0.5, 0.5], op: "add" }]);
     expect(marqueeResult("add", left, [0, 0], [0, 0], "rect", false, false)).toEqual(left);
     expect(marqueeResult("new", left, [0, 0], [0, 0], "rect", false, false)).toBeNull();
+  });
+  it("the engine's copy of a selection is the same selection: corners in order, no empty extras", () => {
+    const ours = { box: [0, 0.5, -1, -1] as [number, number, number, number], shape: "rect" as const, invert: false, more: [] };
+    expect(sameSelection(ours, { shape: "rect", box: [-1, -1, 0, 0.5] })).toBe(true);
+    expect(sameSelection(ours, { shape: "rect", box: [-1, -1, 0, 0.5], invert: true })).toBe(false);
+    expect(sameSelection(null, null)).toBe(true);
+    expect(sameSelection(left, null)).toBe(false);
+  });
+  it("names each drag's undo step", () => {
+    expect(marqueeLabel("new", left)).toBe("New selection");
+    expect(marqueeLabel("new", null)).toBe("Deselect");
+    expect(marqueeLabel("add", left)).toBe("Add to selection");
+    expect(marqueeLabel("subtract", null)).toBe("Subtract from selection");
+    expect(marqueeLabel("move", left)).toBe("Move selection");
+  });
+  it("while dragging, adding and subtracting show the box being dragged as well as what it makes", () => {
+    const box = { shape: "rect", box: [0, 0, 0.5, 0.5] };
+    const sub = marqueeOutlines("subtract", left, [0, 0], [0.5, 0.5], "rect", false, true);
+    expect(sub).toEqual([marqueeResult("subtract", left, [0, 0], [0.5, 0.5], "rect", false, true), box]);
+    const add = marqueeOutlines("add", left, [0, 0], [0.5, 0.5], "rect", true, false);
+    expect(add).toEqual([marqueeResult("add", left, [0, 0], [0.5, 0.5], "rect", true, false), box]);
+    // a new one and a move are their own box; a click with no drag shows only what was there
+    expect(marqueeOutlines("new", left, [0, 0], [0.5, 0.5], "rect", false, false)).toEqual([box]);
+    expect(marqueeOutlines("move", left, [-0.5, 0], [0, 0], "rect", false, false)).toHaveLength(1);
+    expect(marqueeOutlines("subtract", left, [0, 0], [0, 0], "rect", false, true)).toEqual([left]);
   });
 });
 

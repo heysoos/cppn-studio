@@ -43,7 +43,8 @@ export function handles(box: Box): [number, number][] {
   return [...box.corners, ...edges];
 }
 
-function inside(box: Box, x: number, y: number): boolean {
+/** Whether a document point is inside a box (any turn or flip). */
+export function inside(box: Box, x: number, y: number): boolean {
   // the same side of all four edges
   let sign = 0;
   for (let i = 0; i < 4; i++) {
@@ -110,8 +111,17 @@ const RESIZE = ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"];
 export function cursorFor(grab: Grab, box: Box): string {
   if (grab.kind === "move") return "move";
   if (grab.kind === "rotate") return "var(--cursor-rotate)";
-  const [hx, hy] = handles(box)[grab.handle];
-  const angle = Math.atan2(hy - box.centre[1], hx - box.centre[0]); // y is down, as on screen
+  // a side's direction is from the centre to its middle; a corner's halves those of its two sides,
+  // so it is diagonal to the layer however wide the box is
+  const all = handles(box);
+  const unit = ([x, y]: [number, number]): [number, number] => {
+    const [dx, dy] = [x - box.centre[0], y - box.centre[1]];
+    const n = Math.hypot(dx, dy) || 1;
+    return [dx / n, dy / n];
+  };
+  const h = grab.handle;
+  const [a, b] = h >= 4 ? [unit(all[h]), [0, 0]] : [unit(all[4 + h]), unit(all[4 + ((h + 3) % 4)])];
+  const angle = Math.atan2(a[1] + b[1], a[0] + b[0]); // y is down, as on screen
   const step = Math.round(angle / (Math.PI / 4));
   return RESIZE[((step % 4) + 4) % 4];
 }

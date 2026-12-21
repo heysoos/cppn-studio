@@ -61,7 +61,7 @@ from ..net.presets import PRESETS
 from . import events
 from .presets import PresetStore
 from ..project.file import load_project, save_project
-from ..net.coords import canvas_region, compose, compose_affine, composes_exactly, invert_affine, inverse, invertible, pixel_size, place_affine, region_grid, subregion, to_layer_space
+from ..net.coords import Region, canvas_region, compose, compose_affine, composes_exactly, invert_affine, inverse, invertible, pixel_size, place_affine, region_grid, subregion, to_layer_space
 from ..paint import brush, selection as marquee, tips
 from ..render.layer import MAX_MASK_DEPTH, RenderContext, build_inputs, render_layer, render_mask, to_rgba
 from ..text.ops import TextOps, text_key
@@ -252,6 +252,14 @@ def _similar(*transforms: Transform) -> bool:
     a, b, c, d = m[:4]
     size = abs(a * d - b * c)
     return abs(a * a + b * b - c * c - d * d) <= 1e-9 * max(size, 1e-300) * 2 and abs(a * c + b * d) <= 1e-9 * max(size, 1e-300)
+
+
+def _placed(transforms) -> list[float]:
+    """The affine that places a raster under a chain of placements (outermost first) on the canvas."""
+    m = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+    for t in transforms:
+        m = compose_affine(m, place_affine(t))
+    return m
 
 
 def _merge(obj, props: dict) -> None:
@@ -1510,48 +1518,30 @@ class Session(TextOps):
                 rgba = self._own_pixels(layer)
             colour = parse_hex(cmd.get("colour") or "#ffffff")
             h, w = rgba.shape[:2]
-            clip = marquee.coverage(chosen, w, h, aspect, (layer.transform,), self.device, layer.frame) if chosen else None
+            clip = self._stroke_clip(chosen, (h, w), aspect, (layer.transform,), layer.frame)
             if not layer.transform.uniform:
                 # stretched or flipped: a round dab on the canvas is an ellipse on the raster, so the
                 # stroke is drawn on the canvas and read back through the layer's placement
-                hit = self._stroke_through(layer, (h, w), aspect, points, size, feather, tip, flow, seed)
+                hit = self._stroke_through(place_affine(layer.transform), layer.frame, (h, w), aspect, points, size, feather, tip, flow, seed)
                 layer.asset = assets.add_array(brush.paint_rgba(rgba, [], 0.0, feather, opacity, colour, erase, self.device, clip=clip, hit=hit or False))
                 return ("Erase" if erase else "Paint"), None, {}
             pixels, radius = to_pixels(points, layer.asset, layer.transform, frame=layer.frame)
             layer.asset = assets.add_array(brush.paint_rgba(rgba, pixels, radius, feather, opacity, colour, erase, self.device, tip, flow, seed, clip))
             return ("Erase" if erase else "Paint"), None, {}
 
+        spread = size / 2 * (1.0 + 2.0 * (tip.scatter if tip else 0.0)) + 1e-3
+        lo, hi = points.min(dim=0).values, points.max(dim=0).values
+        grey, transforms = self._mask_pixels(doc, layer, (float(lo[0]) - spread, float(lo[1]) - spread, float(hi[0]) + spread, float(hi[1]) + spread))
         mask = layer.mask
-        own = lambda m: (layer.transform, m.transform) if m.linked else (m.transform,)  # noqa: E731
-        usable = mask is not None and not mask.layer and not mask.invert and not assets.has_alpha(mask.asset)
-        if usable:
-            pixels, radius = to_pixels(points, mask.asset, *own(mask))
-            w, h = assets.size(mask.asset)
-            world = compose(layer.transform, mask.transform) if mask.linked else mask.transform
-            on_canvas = abs(world.tx) + abs(world.ty) + abs(world.rotation) + abs(world.scale_x - 1.0) + abs(world.scale_y - 1.0) < 1e-6
-            reaches = all(radius <= x <= w - radius and radius <= y <= h - radius for x, y in pixels)
-            # a mask that moved away with its layer may not reach where the brush is; one under a
-            # stretch would take the round brush as an ellipse
-            usable = (on_canvas or reaches) and _similar(*own(mask))
-        if not usable:
-            # No mask yet (everything shows), one that cannot be painted as it is, or one that does
-            # not reach the stroke: redraw it, as it looks now, on a raster covering the canvas.
-            width, height = brush.blank_size(aspect)
-            if mask is None:
-                grey, linked, fill = np.full((height, width), 255, np.uint8), True, 1.0  # a new mask moves with its layer
-            else:
-                with torch.no_grad():
-                    shown = render_mask(layer, doc.canvas, canvas_region(doc.canvas, width, height), self.ctx)
-                grey, linked, fill = (shown.clamp(0, 1) * 255.0).round().to(torch.uint8).cpu().numpy(), mask.linked, mask.fill
-            layer.mask = mask = self._canvas_mask(doc, layer, grey, linked, fill)
-            grey = assets.image(mask.asset)[..., 0]
-            pixels, radius = to_pixels(points, mask.asset, *own(mask))
+        clip = self._stroke_clip(chosen, grey.shape, aspect, transforms)
+        value = 0.0 if erase else 1.0
+        if _similar(*transforms):
+            pixels, radius = to_pixels(points, mask.asset, *transforms)
+            mask.asset = assets.add_array(brush.paint_grey(grey, pixels, radius, feather, opacity, value, self.device, tip, flow, seed, clip))
         else:
-            grey = assets.image(mask.asset)[..., 0]
-            if grey.dtype != np.uint8:
-                grey = (grey.astype(np.float32) / np.iinfo(grey.dtype).max * 255.0).round().astype(np.uint8)
-        clip = marquee.coverage(chosen, grey.shape[1], grey.shape[0], aspect, own(mask), self.device) if chosen else None
-        mask.asset = assets.add_array(brush.paint_grey(grey, pixels, radius, feather, opacity, 0.0 if erase else 1.0, self.device, tip, flow, seed, clip))
+            # a round dab on the canvas is an ellipse on a stretched mask's raster: drawn on the canvas, read back
+            hit = self._stroke_through(_placed(transforms), None, grey.shape, aspect, points, size, feather, tip, flow, seed)
+            mask.asset = assets.add_array(brush.paint_grey(grey, [], 0.0, feather, opacity, value, self.device, clip=clip, hit=hit or False))
         return "Paint mask", None, {}
 
     def _canvas_mask(self, doc, layer, grey: np.ndarray, linked: bool, fill: float) -> Mask:
@@ -1660,13 +1650,13 @@ class Session(TextOps):
         layer.asset = self.ctx.assets.add_array(grown)
         return grown
 
-    def _stroke_through(self, layer, shape, aspect, points, size, feather, tip, flow, seed):
-        """A stroke's window on a layer's raster and its coverage there, for a layer under any
-        placement: drawn on a grid lined up with the canvas, as fine as the raster's pixels there,
-        then read at each raster pixel's place on the canvas. None when it misses the raster."""
+    def _stroke_through(self, place, frame, shape, aspect, points, size, feather, tip, flow, seed):
+        """A stroke's window on a raster in `frame` placed on the canvas by the affine `place`, and its
+        coverage there, under any placement: drawn on a grid lined up with the canvas, as fine as the
+        raster's pixels there, then read at each raster pixel's place on the canvas. None when it
+        misses the raster."""
         h, w = shape
-        fx0, fy0, fx1, fy1 = raster_frame(w, h, aspect, layer.frame)
-        place = place_affine(layer.transform)
+        fx0, fy0, fx1, fy1 = raster_frame(w, h, aspect, frame)
         a, b, c, d, e, f = place
         sx, sy = (fx1 - fx0) / w, (fy1 - fy0) / h
         pitch = max(min(math.hypot(a, b) * sx, math.hypot(c, d) * sy), 1e-6)
@@ -1701,28 +1691,77 @@ class Session(TextOps):
         got = torch.nn.functional.grid_sample(drawn, grid, mode="bilinear", padding_mode="zeros", align_corners=False)[0, 0]
         return (rx0, ry0, rx1, ry1), got.clamp(0, 1).cpu().numpy()
 
-    def _mask_pixels(self, doc, layer) -> tuple[np.ndarray, tuple]:
-        """The layer's mask as a grey raster covering the canvas (made, or redrawn as it looks, when
-        it is missing, read from a layer, inverted or moved), and the transforms it sits under."""
+    def _mask_pixels(self, doc, layer, box=None) -> tuple[np.ndarray, tuple]:
+        """The layer's mask as a grey raster that reaches the document box `box` (the canvas when
+        None) as far as it lies on the canvas, and the transforms it sits under. A painted mask
+        grows in its own space and keeps all it had, also off the canvas; one that is missing, read
+        from a layer, inverted or with alpha is made, or redrawn as it looks, covering the canvas."""
         assets, aspect = self.ctx.assets, doc.canvas.width_px / doc.canvas.height_px
-        mask = layer.mask
         own = lambda m: (layer.transform, m.transform) if m.linked else (m.transform,)  # noqa: E731
-        if mask is not None and not mask.layer and not mask.invert and not assets.has_alpha(mask.asset):
-            world = compose(layer.transform, mask.transform) if mask.linked else mask.transform
-            if world == Transform() and assets.size(mask.asset) == brush.blank_size(aspect):
-                grey = assets.image(mask.asset)[..., 0]
-                if grey.dtype != np.uint8:
-                    grey = (grey.astype(np.float32) / np.iinfo(grey.dtype).max * 255.0).round().astype(np.uint8)
-                return grey, own(mask)
+        grown = self._mask_reach(doc, layer, box or (-aspect, -1.0, aspect, 1.0))
+        if grown is not None:
+            return grown, own(layer.mask)
+        mask = layer.mask
         width, height = brush.blank_size(aspect)
         if mask is None:
-            grey, linked, fill = np.full((height, width), 255, np.uint8), True, 1.0
+            grey, linked, fill = np.full((height, width), 255, np.uint8), True, 1.0  # a new mask moves with its layer
         else:
             with torch.no_grad():
                 shown = render_mask(layer, doc.canvas, canvas_region(doc.canvas, width, height), self.ctx)
             grey, linked, fill = (shown.clamp(0, 1) * 255.0).round().to(torch.uint8).cpu().numpy(), mask.linked, mask.fill
         layer.mask = self._canvas_mask(doc, layer, grey, linked, fill)
         return assets.image(layer.mask.asset)[..., 0], own(layer.mask)
+
+    def _mask_reach(self, doc, layer, box) -> np.ndarray | None:
+        """A painted mask's raster (uint8 grey), first grown in its own space with what lies past its
+        edge (its fill) to reach the document box `box` as far as it lies on the canvas. Nothing
+        moves: the mask's placement takes up the new size. None when the mask is not a plain painted
+        raster (missing, read from a layer, inverted, with alpha) or cannot be grown in place."""
+        assets, aspect = self.ctx.assets, doc.canvas.width_px / doc.canvas.height_px
+        mask = layer.mask
+        if mask is None or mask.layer or mask.invert or assets.has_alpha(mask.asset):
+            return None
+        grey = assets.image(mask.asset)[..., 0]
+        if grey.dtype != np.uint8:
+            grey = (grey.astype(np.float32) / np.iinfo(grey.dtype).max * 255.0).round().astype(np.uint8)
+        placed = _placed((layer.transform, mask.transform) if mask.linked else (mask.transform,))
+        if abs(placed[0] * placed[3] - placed[1] * placed[2]) < 1e-12:
+            return None
+        bx0, by0, bx1, by1 = max(box[0], -aspect), max(box[1], -1.0), min(box[2], aspect), min(box[3], 1.0)
+        if bx1 <= bx0 or by1 <= by0:
+            return grey
+        a, b, c, d, e, f = invert_affine(placed)
+        corners = ((bx0, by0), (bx1, by0), (bx0, by1), (bx1, by1))
+        xs, ys = [a * x + c * y + e for x, y in corners], [b * x + d * y + f for x, y in corners]
+        h, w = grey.shape
+        fx0, fy0, fx1, fy1 = raster_frame(w, h, aspect)
+
+        def sides(w: int, h: int) -> tuple[int, int, int, int]:
+            sx, sy = (fx1 - fx0) / w, (fy1 - fy0) / h
+            out = lambda gap, step: -(-max(0, math.ceil(gap / step - 1e-6)) // GROW_STEP) * GROW_STEP  # noqa: E731  (as _reach)
+            return out(fx0 - min(xs), sx), out(fy0 - min(ys), sy), out(max(xs) - fx1, sx), out(max(ys) - fy1, sy)
+
+        left, top, right, bottom = sides(w, h)
+        if not (left or top or right or bottom):
+            return grey
+        if (w + left + right) * (h + top + bottom) > MAX_GROWN_PIXELS:
+            k = math.sqrt(MAX_GROWN_PIXELS / ((w + left + right) * (h + top + bottom)))
+            small = torch.nn.functional.interpolate(torch.from_numpy(grey).float()[None, None], size=(max(1, int(h * k)), max(1, int(w * k))), mode="area")
+            grey = small[0, 0].round().clamp(0, 255).to(torch.uint8).numpy()
+            h, w = grey.shape
+            left, top, right, bottom = sides(w, h)
+        s = (fx1 - fx0) / w
+        grown = np.full((h + top + bottom, w + left + right), round(min(1.0, max(0.0, mask.fill)) * 255.0), np.uint8)
+        grown[top:top + h, left:left + w] = grey
+        # the grown raster, fitted in the canvas by itself, placed so its old pixels stay where they were
+        hx, hy = image_extent(grown.shape[1], grown.shape[0], aspect)
+        k = s / (2 * hx / grown.shape[1])
+        adjust = Transform(tx=k * hx + fx0 - left * s, ty=k * hy + fy0 - top * s, scale_x=k, scale_y=k)
+        if not composes_exactly(mask.transform, adjust):
+            return None
+        mask.transform = compose(mask.transform, adjust)
+        mask.asset = assets.add_array(grown)
+        return grown
 
     def _op_fill(self, doc, cmd):
         """Fill a layer's pixels, or its mask, with a colour or a gradient: all of it, or a selection."""
@@ -1734,10 +1773,10 @@ class Session(TextOps):
             raise CommandError(f"a fill: {e}") from None
         aspect = doc.canvas.width_px / doc.canvas.height_px
         if on == "mask":
-            grey, transforms = self._mask_pixels(doc, layer)
+            grey, transforms = self._mask_pixels(doc, layer, marquee.bounds(chosen) if chosen else None)
             h, w = grey.shape
             colours = marquee.fill_colours(fill, w, h, aspect, transforms, self.device)
-            cover = marquee.coverage(chosen, w, h, aspect, transforms, self.device)
+            cover = self._canvas_cover(chosen, w, h, aspect, transforms)
             layer.mask.asset = self.ctx.assets.add_array(marquee.fill_grey(grey, colours, cover, opacity))
             return "Fill mask", None, {}
         if not is_pixels(layer):
@@ -1758,8 +1797,8 @@ class Session(TextOps):
         aspect = doc.canvas.width_px / doc.canvas.height_px
         live = not is_pixels(layer)
         if on == "mask" or live:  # a live layer has no pixels to remove: it is hidden there by its mask
-            grey, transforms = self._mask_pixels(doc, layer)
-            cover = marquee.coverage(chosen, grey.shape[1], grey.shape[0], aspect, transforms, self.device)
+            grey, transforms = self._mask_pixels(doc, layer, marquee.bounds(chosen))
+            cover = self._canvas_cover(chosen, grey.shape[1], grey.shape[0], aspect, transforms)
             layer.mask.asset = self.ctx.assets.add_array(marquee.clear_grey(grey, cover))
             return "Clear mask", None, {}
         # on the layer's own raster, where it is: a clear never needs more pixels (as a fill may), so a
@@ -1772,12 +1811,30 @@ class Session(TextOps):
         """How much of each pixel of a layer's raster a fill or a clear takes: the selection (all, without
         one) as far as it is on the canvas. Pixels of a moved layer that hang off the canvas are never
         touched, as in Photoshop, where the canvas is everything there is to select."""
+        return self._canvas_cover(chosen, w, h, aspect, (layer.transform,), layer.frame)
+
+    def _canvas_cover(self, chosen, w: int, h: int, aspect: float, transforms, frame=None) -> np.ndarray:
+        """How much of each pixel of a raster under `transforms` lies in the selection (all, without
+        one) and on the canvas."""
         canvas = {"shape": "rect", "box": [-aspect, -1.0, aspect, 1.0]}
-        place = ((layer.transform,), self.device, layer.frame)
-        cover = marquee.coverage(canvas, w, h, aspect, *place)
+        cover = marquee.coverage(canvas, w, h, aspect, transforms, self.device, frame)
         if chosen is not None:
-            cover = cover * marquee.coverage(chosen, w, h, aspect, *place)
+            cover = cover * marquee.coverage(chosen, w, h, aspect, transforms, self.device, frame)
         return cover
+
+    def _stroke_clip(self, chosen, shape, aspect: float, transforms, frame=None):
+        """What a brush stroke may take of a raster under `transforms`, as a function of the stroke's
+        window: the canvas (a brush stops at its edge, as in Photoshop) and the selection, if any."""
+        h, w = shape
+        canvas = {"shape": "rect", "box": [-aspect, -1.0, aspect, 1.0]}
+
+        def clip(window):
+            cover = marquee.coverage_in(canvas, w, h, aspect, transforms, window, self.device, frame)
+            if chosen is not None:
+                cover = cover * marquee.coverage_in(chosen, w, h, aspect, transforms, window, self.device, frame)
+            return cover
+
+        return clip
 
     @staticmethod
     def _own_id(doc, layer, cmd) -> None:
@@ -1817,8 +1874,8 @@ class Session(TextOps):
 
     def _op_apply_mask(self, doc, cmd):
         """Freeze the layer's mask into its pixels' alpha and remove it; the picture does not change.
-        A layer of pixels keeps its pixels where they are (moved, turned, off the canvas and all),
-        unless its mask is read from a layer; any other live layer is rasterized first, as
+        A layer of pixels or an image keeps its pixels where they are (moved, turned, off the canvas
+        and all), its mask read at each of them; any other live layer is rasterized first, as
         Rasterize does. Effects stay live."""
         layer = _find(doc, cmd["id"])
         if layer.mask is None:
@@ -1826,14 +1883,18 @@ class Session(TextOps):
         canvas = doc.canvas
         aspect = canvas.width_px / canvas.height_px
         with torch.no_grad():
-            if isinstance(layer, ImageLayer) and not layer.mask.layer:
+            if isinstance(layer, ImageLayer):
                 # the mask read at each of the raster's own pixels, wherever the layer sits
                 w, h = self.ctx.assets.size(layer.asset)
                 rgba = self.ctx.assets.image(layer.asset)
                 rgba = rgba.astype(np.float32) / (np.iinfo(rgba.dtype).max if rgba.dtype != np.float32 else 1.0)
                 fx0, fy0, fx1, fy1 = raster_frame(w, h, aspect, layer.frame)
                 at = marquee.doc_coords(w, h, aspect, (layer.transform,), 1, self.device, layer.frame)
-                mask = render_mask(layer, canvas, None, self.ctx, at=(at, (fy1 - fy0) / h * layer.transform.scale))
+                pitch = (fy1 - fy0) / h * layer.transform.scale
+                if layer.mask.layer:
+                    mask = self._layer_mask_at(layer, canvas, at, pitch)
+                else:
+                    mask = render_mask(layer, canvas, None, self.ctx, at=(at, pitch))
                 rgba[..., 3] *= mask.cpu().numpy()
                 layer.kind = "pixels"
                 layer.asset = self.ctx.assets.add_array((rgba.clip(0, 1) * 255).round().astype(np.uint8))
@@ -1846,6 +1907,18 @@ class Session(TextOps):
         pixels.mask = None
         doc.layers[doc.layers.index(layer)] = pixels
         return "Apply mask", None, {}
+
+    def _layer_mask_at(self, layer, canvas, at: torch.Tensor, pitch: float) -> torch.Tensor:
+        """A mask read from a layer, at the document points `at` (H, W, 2) about `pitch` apart: drawn
+        over the box around them (no finer than the points, at most 4096 across), then read there."""
+        x, y = at[..., 0], at[..., 1]
+        x0, x1, y0, y1 = float(x.min()), float(x.max()), float(y.min()), float(y.max())
+        x0, x1, y0, y1 = x0 - pitch, x1 + pitch, y0 - pitch, y1 + pitch
+        step = max(pitch, max(x1 - x0, y1 - y0) / 4096)
+        width, height = max(2, math.ceil((x1 - x0) / step)), max(2, math.ceil((y1 - y0) / step))
+        drawn = render_mask(layer, canvas, Region(x0, y0, x1, y1, width, height), self.ctx)
+        grid = torch.stack([(x - x0) / (x1 - x0) * 2 - 1, (y - y0) / (y1 - y0) * 2 - 1], dim=-1)[None].to(drawn.device)
+        return torch.nn.functional.grid_sample(drawn[None, None].float(), grid, mode="bilinear", padding_mode="border", align_corners=False)[0, 0]
 
     def _op_apply_effects(self, doc, cmd):
         """Bake the layer's effects into pixels covering the canvas, as Rasterize
@@ -2013,6 +2086,15 @@ class Session(TextOps):
         doc.layers.remove(layer)
         doc.layers.insert(index, layer)
         return "Reorder layers", None, {}
+
+    def _op_set_selection(self, doc, cmd):
+        """Set the marquee's selection (None drops it). `label` names the undo step: "New selection",
+        "Add to selection", "Subtract from selection", "Deselect", "Invert selection", ..."""
+        label = cmd.get("label", "Select")
+        if not isinstance(label, str) or not label or len(label) > 40:
+            raise CommandError("label must be a short piece of text")
+        doc.selection = self._selection(cmd)
+        return label, None, {}
 
     def _op_set_canvas(self, doc, cmd):
         """Change the canvas. `layers` says what happens to what is on it when its size changes:

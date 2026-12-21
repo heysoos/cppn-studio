@@ -146,6 +146,7 @@ export function RowMenu({ layer, index, at, onClose }: { layer: Layer; index: nu
   const setBrush = useApp((s) => s.setBrush);
   const maskView = useApp((s) => s.maskView);
   const setMaskView = useApp((s) => s.setMaskView);
+  const transforming = useApp((s) => s.transforming); // delete is greyed out during a free transform
   useEffect(() => {
     const close = () => onClose();
     const key = (e: KeyboardEvent) => {
@@ -216,7 +217,7 @@ export function RowMenu({ layer, index, at, onClose }: { layer: Layer; index: nu
       {!hasPixels(layer) && item(<PixelsIcon />, "Rasterize", () => rasterize(layer.id))}
       {isText(layer) && item(<TypeIcon />, convertLabel(layer), () => convertText(layer))}
       <li role="separator" className="menu-sep" />
-      {item(<TrashIcon />, "Delete layer", () => sendCmd({ op: "remove_layer", id: layer.id }), { danger: true, keys: "Delete" })}
+      {item(<TrashIcon />, "Delete layer", () => sendCmd({ op: "remove_layer", id: layer.id }), { danger: true, keys: "Delete", disabled: transforming })}
     </ul>
   );
 }
@@ -433,6 +434,7 @@ export function LayersPanel() {
   const blendModes = useApp((s) => s.blendModes);
   const targetView = useApp((s) => s.targetView);
   const setTargetView = useApp((s) => s.setTargetView);
+  const transforming = useApp((s) => s.transforming);
   const gesture = useRef("");
   if (!doc) return null;
   const selected = doc.layers.find((l) => l.id === selectedId) ?? null;
@@ -472,10 +474,10 @@ export function LayersPanel() {
           >
             <BrushIcon />
           </IconButton>
-          <IconButton title="Duplicate" help="Duplicates the selected layer." keys="`Ctrl+D`" disabled={!selected} onClick={() => selected && sendCmd({ op: "duplicate_layer", id: selected.id })}>
+          <IconButton title="Duplicate" help="Duplicates the selected layer." keys="`Ctrl+D`" disabled={!selected || transforming} onClick={() => selected && sendCmd({ op: "duplicate_layer", id: selected.id })}>
             <CopyIcon />
           </IconButton>
-          <IconButton title="Delete" help="Deletes the selected layer." keys="`Delete`" disabled={!selected} onClick={() => selected && sendCmd({ op: "remove_layer", id: selected.id })}>
+          <IconButton title="Delete" help="Deletes the selected layer." keys="`Delete`" disabled={!selected || transforming} onClick={() => selected && sendCmd({ op: "remove_layer", id: selected.id })}>
             <TrashIcon />
           </IconButton>
         </div>

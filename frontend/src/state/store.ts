@@ -9,7 +9,7 @@ import { applyLocal } from "./applyCmd";
 import { viewAfterResize } from "../render/scheduler";
 import { brushOnPick } from "../layers/kinds";
 import { DEFAULT_BRUSH, type Brush } from "./brush";
-import { DEFAULT_FILL, selectionAfterDoc, type FillSettings, type Selection, type SelectionOp, type SelectionShape } from "./selection";
+import { DEFAULT_FILL, sameSelection, selectionAfterDoc, type FillSettings, type Selection, type SelectionOp, type SelectionShape } from "./selection";
 
 /** The properties panel's tabs: all four for a CPPN layer, Layer and Effects for the others. */
 export type PanelTab = "network" | "train" | "layer" | "effects";
@@ -105,7 +105,8 @@ export type AppState = {
   setBrush: (patch: Partial<Brush>) => void;
   /** The marquee's selection, in document coordinates: painting, filling and clearing stay inside it. */
   selection: Selection | null;
-  setSelection: (selection: Selection | null) => void;
+  /** Change the selection, as an undo step named `label` (one step for all of a `gesture`). */
+  setSelection: (selection: Selection | null, label?: string, gesture?: string) => void;
   marqueeShape: SelectionShape;
   setMarqueeShape: (shape: SelectionShape) => void;
   /** What a marquee drag does to the selection there is; Shift and Alt pick add or subtract for one drag. */
@@ -182,6 +183,8 @@ function applyState(state: AppState, msg: StateMessage): Partial<AppState> {
   const replaced = !state.doc || state.project.path !== msg.project.path || canvasChanged(state.doc, msg.doc);
   return {
     doc: msg.doc,
+    // the selection is the document's: an undo or redo brings back the one it had
+    selection: sameSelection(state.selection, msg.doc.selection ?? null) ? state.selection : (msg.doc.selection ?? null),
     renderKeys: msg.renderKeys,
     maskKeys: msg.maskKeys,
     anchors: msg.anchors ?? {},
@@ -340,11 +343,15 @@ export const useApp = create<AppState>()((set, get) => ({
     if (!first.doc) return;
     // a setting changed on one of several selected layers is changed on all of them, as one undo step
     const cmds = fanOut(cmd, first.selectedIds, first.doc.layers);
+    // a selection goes with its layer's pixels when the layer is moved, scaled or turned, in the same undo step
+    const after = cmds.reduce(applyLocal, first.doc);
+    const followed = cmd.op === "set_selection" ? first.selection : selectionAfterDoc(first.selection, first.doc, after, first.selectedId);
+    if (followed !== first.selection) cmds.push({ op: "set_selection", selection: followed, label: "Move selection" });
     const shared = gesture ?? (cmds.length > 1 ? newGestureId() : undefined);
     for (const each of cmds) {
       const state = get();
       const seq = state.lastSeq + 1;
-      set({ doc: applyLocal(state.doc!, each), lastSeq: seq, ...(each.op === "remove_layer" ? selectionAfterDelete(state, each.id) : {}) });
+      set({ doc: applyLocal(state.doc!, each), lastSeq: seq, ...(each.op === "remove_layer" ? selectionAfterDelete(state, each.id) : {}), ...(each.op === "set_selection" && { selection: each.selection }) });
       sender(shared ? { type: "cmd", seq, cmd: each, gesture: shared } : { type: "cmd", seq, cmd: each });
     }
   },
@@ -377,7 +384,11 @@ export const useApp = create<AppState>()((set, get) => ({
   brush: { ...DEFAULT_BRUSH },
   setBrush: (patch) => set((state) => ({ brush: { ...state.brush, ...patch } })),
   selection: null,
-  setSelection: (selection) => set((s) => ({ selection, lastSelection: selection ? s.lastSelection : s.selection ?? s.lastSelection })),
+  setSelection: (selection, label, gesture) => {
+    const s = get();
+    set({ selection, lastSelection: selection ? s.lastSelection : s.selection ?? s.lastSelection });
+    if (s.doc) s.sendCmd({ op: "set_selection", selection, label: label ?? (selection ? "Select" : "Deselect") }, gesture);
+  },
   marqueeShape: "rect",
   setMarqueeShape: (marqueeShape) => set({ marqueeShape }),
   marqueeOp: "new",
@@ -436,9 +447,3 @@ export function newGestureId(): string {
   return `g${Date.now().toString(36)}-${gestureCounter}`;
 }
 
-// A selection goes with its layer's pixels when the layer is moved, scaled or turned (and back on undo).
-useApp.subscribe((state, prev) => {
-  if (state.doc === prev.doc || !state.selection) return;
-  const selection = selectionAfterDoc(state.selection, prev.doc, state.doc, prev.selectedId);
-  if (selection !== state.selection) useApp.setState({ selection });
-});

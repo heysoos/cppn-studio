@@ -109,11 +109,23 @@ export function openExport(): void {
   afterTransform(() => useUi.getState().open("export"));
 }
 
-export const undo = () => send({ type: "undo" });
-export const redo = () => send({ type: "redo" });
+/** Undo; during a free transform it takes the transform back to where it began and stays in it,
+ * as Photoshop's undo steps back inside the transform. */
+export function undo(): void {
+  const state = useApp.getState();
+  if (!state.transforming) return send({ type: "undo" });
+  const edit = state.transformEdit;
+  for (const start of edit?.starts ?? []) state.sendCmd({ op: "set_layer", id: start.id, props: { transform: start.transform } }, edit!.gesture);
+}
+
+/** Redo: nothing to redo inside a free transform. */
+export function redo(): void {
+  if (!useApp.getState().transforming) send({ type: "redo" });
+}
 
 export function duplicateSelected(): void {
   const state = useApp.getState();
+  if (state.transforming) return; // greyed out during a free transform, as in Photoshop
   const step = newGestureId();
   for (const layer of selectedLayers(state)) state.sendCmd({ op: "duplicate_layer", id: layer.id }, step);
 }
@@ -173,9 +185,10 @@ export function cutSelected(): void {
 /** Add the copied layers, or copied pixels, above the selected one. The engine says so when nothing was copied. */
 export function pasteLayers(): void {
   const state = useApp.getState();
-  state.sendCmd({ op: "paste_layers", above: state.selectedId });
-  // pixels land where they were copied from: they are selected, as Photoshop does
-  if (copiedFrom) state.setSelection(copiedFrom);
+  const step = newGestureId();
+  state.sendCmd({ op: "paste_layers", above: state.selectedId }, step);
+  // pixels land where they were copied from: they are selected, as Photoshop does, in the paste's undo step
+  if (copiedFrom) state.setSelection(copiedFrom, "Paste", step);
 }
 
 /** Images pasted from another app: each a new image layer above the selected one, one undo step. */
@@ -212,6 +225,7 @@ export function applyMask(id: string): void {
 
 export function deleteSelected(): void {
   const state = useApp.getState();
+  if (state.transforming) return; // greyed out during a free transform, as in Photoshop
   const step = newGestureId();
   for (const layer of selectedLayers(state)) state.sendCmd({ op: "remove_layer", id: layer.id }, step);
 }
