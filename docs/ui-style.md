@@ -105,6 +105,9 @@ in `frontend/src/kit/`; the gallery shows them all (open the app with `?kit`, e.
 26. **Keyboard parity.** Any picker that steps with arrows works like the blend-mode control: an
     armed outline, and the arrows step it while it is closed.
 27. **Sliders track the pointer from the first pixel.** Pointer capture on press; no dead zone.
+    Full-width meters keep the knob under the pointer. In compact bars (brush bar, Character
+    bar) a drag is scrubby, as on Photoshop's labels: a step per pixel tuned to the setting, Shift
+    for fine.
 28. **Captions are professional and terse:** "Enter: apply · Esc: cancel", "D: default colours".
     Never "puts it back", "keeps it", "resets them".
 29. **New objects start from defaults**, not from the last edited one.
