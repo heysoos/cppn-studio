@@ -55,6 +55,11 @@ presets and recovery copies stay where they were.
   Images copied in other apps paste as image layers.
 - **Text**: the font menu previews a font on hover and steps with the arrow keys, also when closed.
   Bold, italic, underline, subscript and superscript work on any font.
+  Font hover is drawn in the page (about 20-70 ms, was 300-600 ms) and changes nothing until
+  you click; the font button stays armed after choosing. New text starts from the defaults, and a
+  reset button puts every type setting back. Type settings have icons (a grid in the Type
+  section); More opens under the bar without moving it. The paragraph box shows only while
+  editing. Ctrl+T scale shows live in the Layer tab, and type settings never reset a stretch.
 - **Brush**: the first stroke on a live layer shows from its first dab, and strokes settle about
   five times faster (the engine stamps only where each dab lands, and saves the pixels in the
   background).

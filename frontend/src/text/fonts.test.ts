@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { closestStyle, familiesOf, pushRecent, resolveFace, searchFamilies, type FaceInfo } from "./fonts";
 
 const face = (family: string, style: string, weight = 400, italic = false): FaceInfo => ({ id: `${family}-${style}`, family, style, weight, italic });
@@ -49,5 +49,29 @@ describe("which face draws a layer", () => {
     expect(closestStyle(segoe, LIST[0]).style).toBe("Regular");
     expect(closestStyle(segoe, face("X", "Thin", 250)).style).toBe("Light");
     expect(closestStyle(familiesOf(LIST)[0].faces, face("X", "Oblique", 400, true)).style).toBe("Italic");
+  });
+});
+
+describe("a face the page cannot load", () => {
+  it("is marked once and not fetched again, so the engine draws it instead", async () => {
+    const { faceFailed, readyFace } = await import("./fonts");
+    let fetches = 0;
+    vi.stubGlobal("fetch", async () => {
+      fetches += 1;
+      return { ok: false, json: async () => null };
+    });
+    vi.stubGlobal("FontFace", class {
+      load() {
+        fetches += 1;
+        return Promise.reject(new Error("OTS parsing error"));
+      }
+    });
+    expect(await readyFace("broken")).toBeNull();
+    expect(faceFailed("broken")).toBe(true);
+    const after = fetches;
+    await readyFace("broken");
+    await readyFace("broken");
+    expect(fetches).toBe(after);
+    vi.unstubAllGlobals();
   });
 });

@@ -389,3 +389,67 @@ export const FaceStyleIcon = ({ style }: { style: "bold" | "italic" | "underline
     </Icon>
   );
 };
+
+/** The character settings, as Photoshop's Character panel labels them. */
+export const TypeSizeIcon = () => (
+  <Icon>
+    <path d="M6.5 3h8M10.5 3v10.5M1.5 7.5h4.5M3.75 7.5v6" />
+  </Icon>
+);
+export const LeadingIcon = () => (
+  <Icon>
+    <path d="M1.5 6.5 3.5 2l2 4.5M2.2 5h2.6M1.5 14l2-4.5 2 4.5M2.2 12.5h2.6M12 2v12M10.3 3.7 12 2l1.7 1.7M10.3 12.3 12 14l1.7-1.7" />
+  </Icon>
+);
+export const TrackingIcon = () => (
+  <Icon>
+    <path d="M1.5 2.5 4 9.5l2.5-7M8.5 9.5l2.5-7 2.5 7M9.4 7h3.2M2 13.5h12M3.5 12 2 13.5 3.5 15M12.5 12l1.5 1.5-1.5 1.5" />
+  </Icon>
+);
+export const KerningIcon = () => (
+  <Icon>
+    <path d="M1.5 2.5 4.3 11l2.8-8.5M6 11l2.8-8.5 2.8 8.5M7 8.2h3.6M3.5 14h3M10.5 14h3" />
+  </Icon>
+);
+export const VScaleIcon = () => (
+  <Icon>
+    <path d="M1.5 3h7M5 3v10.5M12.5 2v12M10.8 3.7 12.5 2l1.7 1.7M10.8 12.3l1.7 1.7 1.7-1.7" />
+  </Icon>
+);
+export const HScaleIcon = () => (
+  <Icon>
+    <path d="M3.5 2h9M8 2v7.5M2 13.5h12M3.7 11.8 2 13.5l1.7 1.7M12.3 11.8l1.7 1.7-1.7 1.7" />
+  </Icon>
+);
+export const BaselineIcon = () => (
+  <Icon>
+    <path d="M1.5 10 4.5 2.5l3 7.5M2.7 7.5h3.6M1.5 13.5h13M12 11V3M10.3 4.7 12 3l1.7 1.7" />
+  </Icon>
+);
+export const StrokeWidthIcon = () => (
+  <Icon>
+    <circle cx="8" cy="8" r="5.8" />
+    <circle cx="8" cy="8" r="2.6" />
+  </Icon>
+);
+export const AllCapsIcon = () => (
+  <Icon>
+    <path d="M1.5 3.5h6M4.5 3.5v9M8.5 3.5h6M11.5 3.5v9" />
+  </Icon>
+);
+/** Where the outline sits on the letters' edge: a band outside it, across it, or inside it. */
+export const StrokePositionIcon = ({ at }: { at: "outside" | "center" | "inside" }) => {
+  const band = { outside: [1.5, 5], center: [3, 7], inside: [5, 8] }[at];
+  const ring = (a: number) => `M${a} ${a}H${16 - a}V${16 - a}H${a}Z`;
+  return (
+    <Icon>
+      <path d={ring(band[0]) + ring(band[1])} fill="currentColor" fillOpacity="0.45" fillRule="evenodd" stroke="none" />
+      <path d={ring(5)} />
+    </Icon>
+  );
+};
+export const ChevronIcon = ({ up }: { up?: boolean }) => (
+  <Icon size={12}>
+    <path d={up ? "M4 10l4-4 4 4" : "M4 6l4 4 4-4"} />
+  </Icon>
+);

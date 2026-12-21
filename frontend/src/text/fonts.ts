@@ -141,7 +141,13 @@ export function rememberFont(family: string): void {
 
 const faces = new Map<string, Promise<void>>();
 /** Load a face into the page; resolves when canvases can draw with it. */
+const failed = new Set<string>();
+/** The page could not load this face or its measurements (the browser refused the file); the
+ * engine can still draw it. Not asked for again. */
+export const faceFailed = (id: string) => failed.has(id);
+
 export function loadFace(id: string): Promise<void> {
+  if (failed.has(id)) return Promise.resolve();
   let p = faces.get(id);
   if (!p) {
     const face = new FontFace(cssFamily(id), `url(/api/fonts/${id}/file)`);
@@ -153,6 +159,7 @@ export function loadFace(id: string): Promise<void> {
       })
       .catch(() => {
         faces.delete(id);
+        failed.add(id);
       });
     faces.set(id, p);
   }
@@ -177,11 +184,12 @@ export function loadMetrics(id: string): Promise<Metrics | null> {
         if (m) {
           metrics.set(id, m);
           set({ loaded: new Set(state.loaded) }); // let views that wait for metrics draw
-        }
+        } else failed.add(id);
         return m;
       })
       .catch(() => {
         metricsLoading.delete(id);
+        failed.add(id);
         return null;
       });
     metricsLoading.set(id, p);
@@ -191,6 +199,7 @@ export function loadMetrics(id: string): Promise<Metrics | null> {
 
 /** Everything a text layer needs to be drawn in the page: its face's metrics and the face itself. */
 export async function readyFace(id: string): Promise<Metrics | null> {
+  if (failed.has(id)) return null;
   const [m] = await Promise.all([loadMetrics(id), loadFace(id)]);
   return m;
 }

@@ -1,13 +1,15 @@
 // While a text layer is typed into or its settings change, the canvas shows it drawn here, in the
 // page, at once. The engine's picture takes over when it has caught up: until then its frames
 // for that layer are kept back (the last one is kept, and shown as soon as it is current).
-import type { Frame, TextLayer } from "../protocol";
+// A setting only tried (a font hovered in the menu) is drawn here alone: the engine never sees it,
+// and when the try ends the engine's picture is put back.
+import type { Frame, TextLayer, TextProps } from "../protocol";
 import type { Compositor } from "../gl/compositor";
 import { localAffine } from "../gl/affine";
 import { wantedRegion, type View } from "../render/scheduler";
 import { useApp } from "../state/store";
 import { drawText } from "./draw";
-import { fontState, loadFontList, metricsOf, readyFace, resolveFace } from "./fonts";
+import { faceFailed, fontState, loadFontList, metricsOf, readyFace, resolveFace } from "./fonts";
 import { textToRegion, unitOf } from "./geometry";
 import { layoutText } from "./layout";
 import { isText } from "./model";
@@ -19,9 +21,15 @@ const waiting = new Map<string, number>();
 /** The engine's latest frame of each such layer, kept back. */
 const held = new Map<string, Frame>();
 let editingId: string | null = null;
+/** Settings tried on a layer for a moment, drawn here only. */
+const trying = new Map<string, Partial<TextProps>>();
+/** The engine's frame each text layer showed last, to put back when a try ends. */
+const shown = new Map<string, Frame>();
 let serial = 0;
 let frameHandle = 0;
 let lastDrawn = new Map<string, string>();
+/** Layers in a face the page cannot draw: the engine's frames show them, nothing is kept back. */
+const undrawable = new Set<string>();
 
 /** The canvas registers its compositor here. */
 export function attachPreview(next: Sink): () => void {
@@ -35,7 +43,29 @@ export function attachPreview(next: Sink): () => void {
     sink = null;
     held.clear();
     waiting.clear();
+    trying.clear();
+    undrawable.clear();
+    shown.clear();
   };
+}
+
+/** Show a text layer with other settings, here only (null: as it is). The engine is not asked. */
+export function tryText(id: string, props: Partial<TextProps> | null): void {
+  if (props) {
+    trying.set(id, props);
+    schedule();
+    return;
+  }
+  if (!trying.delete(id)) return;
+  lastDrawn.delete(id);
+  if (covered(id)) return schedule(); // still typed into, or waiting for the engine: drawn here
+  release();
+  const doc = useApp.getState().doc;
+  const frame = shown.get(id);
+  if (sink && doc && frame && !held.has(id) && current(id, frame)) {
+    sink.compositor.setLayerFrame(frame, doc);
+    sink.invalidate();
+  }
 }
 
 /** A text layer was changed by an edit numbered `seq`: draw it here until the engine has it. */
@@ -55,24 +85,31 @@ export function setPreviewEditing(id: string | null): void {
   release();
 }
 
-const covered = (id: string) => id === editingId || waiting.has(id);
+const wanted = (id: string) => id === editingId || waiting.has(id) || trying.has(id);
+const covered = (id: string) => wanted(id) && !undrawable.has(id);
 
 /** Whether a frame from the engine is kept back (the canvas then does not show it). */
 export function holdFrame(frame: Frame): boolean {
   const id = frame.header.layer;
   if (!covered(id) || !current(id, frame)) {
-    if (!covered(id)) return false;
+    if (!covered(id)) return note(frame);
     held.set(id, frame);
     return true;
   }
   waiting.delete(id);
   held.delete(id);
+  return note(frame);
+}
+
+/** A text layer's engine frame going on screen: kept, to put back after a try. */
+function note(frame: Frame): false {
+  if (isText(useApp.getState().doc?.layers.find((l) => l.id === frame.header.layer))) shown.set(frame.header.layer, frame);
   return false;
 }
 
 /** Whether a frame from the engine shows the layer as it now is (and it is not being typed into). */
 function current(id: string, frame: Frame): boolean {
-  if (id === editingId) return false;
+  if (covered(id) && (id === editingId || trying.has(id))) return false;
   const state = useApp.getState();
   const seq = waiting.get(id) ?? 0;
   return state.lastAck >= seq && frame.header.key === state.renderKeys[id];
@@ -85,6 +122,7 @@ function release(): void {
   for (const [id, frame] of [...held]) {
     if (!doc || !current(id, frame)) continue;
     held.delete(id);
+    shown.set(id, frame);
     waiting.delete(id);
     sink.compositor.setLayerFrame(frame, doc);
     sink.invalidate();
@@ -100,8 +138,10 @@ function drawAll(): void {
   const doc = useApp.getState().doc;
   if (!sink || !doc) return;
   const drawn = new Map<string, string>();
-  for (const layer of doc.layers) {
-    if (!isText(layer) || !covered(layer.id)) continue;
+  for (const l of doc.layers) {
+    if (!isText(l) || !wanted(l.id)) continue;
+    const tried = trying.get(l.id);
+    const layer = tried ? { ...l, ...tried } : l;
     const key = drawOne(layer, doc.canvas);
     if (key) drawn.set(layer.id, key);
   }
@@ -118,6 +158,13 @@ function drawOne(layer: TextLayer, canvas: { width_px: number; height_px: number
   if (!region || !list) return null;
   const { face } = resolveFace(list, layer.font, layer.style);
   if (!face) return null;
+  if (faceFailed(face.id) !== undrawable.has(layer.id)) {
+    // the page cannot draw this face (or now can): the engine's frames take over (or give way)
+    if (faceFailed(face.id)) undrawable.add(layer.id);
+    else undrawable.delete(layer.id);
+    queueMicrotask(release);
+  }
+  if (undrawable.has(layer.id)) return null;
   const metrics = metricsOf(face.id);
   if (!metrics || !fontState().loaded.has(face.id)) {
     void readyFace(face.id).then(schedule);

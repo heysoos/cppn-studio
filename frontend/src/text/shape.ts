@@ -121,3 +121,9 @@ export function toPoint(l: TextLayer, lay: Layout, unit: number): { props: Parti
   const ox = l.align === "center" ? w / 2 : l.align === "right" ? w : 0;
   return { props: { text, box: null }, transform: movedTo(l.transform, unit, ox, lay.lines[0].y) };
 }
+
+/** The text layer whose frame and handles show on the canvas: only the one being edited. A layer
+ * that is merely selected shows none (the transform box, Ctrl+T, is how it is scaled). */
+export function shapeTarget<L>({ editing }: { editing: L | null; selected: L | null }): L | null {
+  return editing;
+}

@@ -7,7 +7,7 @@ import { apply } from "../gl/affine";
 import { textToDoc } from "./geometry";
 import { layout, type Metrics } from "./layout";
 import { TEXT_DEFAULTS } from "./model";
-import { bakeScale, fitHeight, reshapeBox, scaled, scaleFactor, toParagraph, toPoint } from "./shape";
+import { bakeScale, fitHeight, reshapeBox, scaled, scaleFactor, shapeTarget, toParagraph, toPoint } from "./shape";
 
 const metrics = fixture.metrics as unknown as Metrics;
 const dpi = fixture.dpi;
@@ -171,5 +171,13 @@ describe("fitting a box to its text", () => {
     const fitted = { ...l, box: [90, h] } as TextLayer;
     expect(lay(fitted).overflow).toBe(false);
     expect(lay({ ...l, box: [90, h - 1] } as TextLayer).overflow).toBe(true);
+  });
+});
+
+describe("when a text layer's box and handles show", () => {
+  const para = { id: "p", kind: "text", visible: true, box: [100, 40] } as unknown as TextLayer;
+  it("only while that text is being edited", () => {
+    expect(shapeTarget({ editing: para, selected: para })).toBe(para);
+    expect(shapeTarget({ editing: null, selected: para })).toBeNull();
   });
 });

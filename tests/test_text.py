@@ -1,6 +1,7 @@
 """Text layers: fonts found on the computer, laying text out, drawing it sharp at any resolution,
 the commands that make and edit it, saving, and rasterizing."""
 
+import dataclasses
 import json
 import math
 import shutil
@@ -579,3 +580,41 @@ def test_faux_styles_take_a_stroke_and_a_turn_too(ctx, position):
     assert out[..., 3].sum() > 0 and torch.isfinite(out).all()
     straight = draw(text_layer(text="Hi", bold=True, italic=True, underline=True, stroke_width=3.0, stroke_position=position, stroke_color="#ff0000"), ctx=ctx)
     assert (straight[..., 0] > 0.9).any() and (straight[..., 2] < 0.1).any()  # red stroke appears
+
+
+SETTINGS = {"text": "Kept", "size": 40, "leading": 50, "tracking": 30, "kerning": False, "hscale": 1.5, "vscale": 0.8,
+            "baseline": 4, "caps": True, "bold": True, "stroke_width": 2, "stroke_position": "inside"}
+
+
+def _text_state(layer):
+    return {k: getattr(layer, k) for k in SETTINGS} | {"transform": dataclasses.asdict(layer.transform)}
+
+
+def _stretched(session):
+    made = session.apply({"op": "add_text", "props": SETTINGS})
+    session.apply({"op": "set_layer", "id": made, "props": {"transform": {"tx": 0.2, "scale_x": 1.6, "scale_y": 1.2, "rotation": 10}}})
+    return made, _text_state(next(l for l in session.doc.layers if l.id == made))
+
+
+@pytest.mark.parametrize("how", ["duplicate", "copy_paste"])
+def test_a_copied_text_layer_keeps_every_type_setting_and_its_transform(session, how):
+    made, before = _stretched(session)
+    if how == "duplicate":
+        session.apply({"op": "duplicate_layer", "id": made})
+    else:
+        assert session.copy_layers([made]) == 1
+        session.apply({"op": "paste_layers", "above": made})
+    copy = session.doc.layers[-1]
+    assert copy.id != made and _text_state(copy) == before
+
+
+def test_a_type_setting_and_its_undo_leave_the_transform_alone(session):
+    made, before = _stretched(session)
+    session.apply({"op": "set_text", "id": made, "props": {"hscale": 2.0}}, gesture="h")
+    layer = next(l for l in session.doc.layers if l.id == made)
+    assert layer.hscale == 2.0 and dataclasses.asdict(layer.transform) == before["transform"]
+    session.undo()
+    assert _text_state(next(l for l in session.doc.layers if l.id == made)) == before
+    session.redo()
+    layer = next(l for l in session.doc.layers if l.id == made)
+    assert layer.hscale == 2.0 and dataclasses.asdict(layer.transform) == before["transform"]

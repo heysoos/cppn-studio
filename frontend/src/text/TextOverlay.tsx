@@ -6,18 +6,18 @@ import type { Affine, TextLayer, TextProps } from "../protocol";
 import { apply, sizeOf } from "../gl/affine";
 import { layerBox, type Box } from "../transformBox";
 import { redo, undo } from "../actions";
-import { newGestureId, selectedLayer, useApp } from "../state/store";
+import { newGestureId, useApp } from "../state/store";
 import { helpAttrs } from "../kit/help";
 import { describe as describeTarget, isTextEntry } from "../input/keys";
 import { caret, caretPoint, highlights, hit, lineAt, ordered, replace, selected, wordAt, type Selection } from "./editing";
 import { fontState, loadFontList, metricsOf, readyFace, resolveFace, useFonts } from "./fonts";
 import { boxFromDrag, docToText, textExtent, textToScreen, unitOf } from "./geometry";
-import { textKey } from "./keys";
+import { keyForArmedPicker, textKey } from "./keys";
 import { layoutText, type Layout } from "./layout";
 import { isText } from "./model";
 import { commitText, editingLayer, editText, startText, typeInto, typeText, useTextEdit } from "./session";
 import { noteTextChange } from "./preview";
-import { handlePoints, movedTo, reshapeBox, scaled, scaleFactor } from "./shape";
+import { handlePoints, movedTo, reshapeBox, scaled, scaleFactor, shapeTarget } from "./shape";
 
 /** A text layer's layout, once its face's measurements are here (null until then). */
 export function layoutOf(layer: TextLayer, dpi: number): Layout | null {
@@ -104,11 +104,6 @@ export function TextOverlay() {
   const space = useRef(false);
   const composing = useRef(false);
   const active = tool === "text" || !!editing;
-  // with the Move tool a paragraph layer shows its box, faintly, with handles to reshape it
-  const transforming = useApp((s) => s.transforming);
-  const picked = useApp((s) => (s.selectedIds.length === 1 ? selectedLayer(s) : null));
-  const boxed = !editing && tool === "move" && !transforming && isText(picked) && picked.visible && picked.box ? picked : null;
-  const boxedLay = useTextLayout(boxed);
   const [ctrl, setCtrl] = useState(false);
 
   // the layer being edited may go away (undo, delete): the edit ends with it
@@ -127,6 +122,7 @@ export function TextOverlay() {
       if (e.type !== "keydown" || !useTextEdit.getState().editing) return;
       const focused = describeTarget(e.target);
       if ((focused && isTextEntry(focused)) || (e.target as HTMLElement | null)?.closest?.("[role=dialog]")) return;
+      if (keyForArmedPicker(focused, e.key)) return; // the font button steps, as the blend mode does
       const field = input.current;
       if (!field) return;
       e.stopPropagation();
@@ -327,15 +323,15 @@ export function TextOverlay() {
   if (!doc) return null;
   const toScreen = (x: number, y: number) => [(x - viewport.cx) * viewport.zoom + viewSize.width / 2, (y - viewport.cy) * viewport.zoom + viewSize.height / 2];
   const marks = editing && layer && lay && screen ? <EditMarks layer={layer} lay={lay} sel={editing.sel} screen={screen} /> : null;
-  const shapeLayer = editing ? layer : boxed;
-  const shapeLay = editing ? lay : boxedLay;
+  // the box and its handles show only while the text is being edited
+  const shapeLayer = shapeTarget({ editing: layer, selected: null });
+  const shapeLay = lay;
   const shapeMarks =
     shapeLayer && shapeLay && (shapeLayer.box || shapeLay.lines.some((l) => l.width > 0)) ? (
       <ShapeMarks
         layer={shapeLayer}
         lay={shapeLay}
         screen={textToScreen(shapeLayer.transform, unit, viewport, viewSize)}
-        faint={!editing}
         scaling={scalesBy(shapeLayer, ctrl)}
         onGrab={(e, h) => grab(e, shapeLayer, shapeLay, h)}
         onFit={() => fit(shapeLayer, shapeLay)}
@@ -438,9 +434,9 @@ const BOX_KEYS = "Drag reshapes · Shift keeps proportions · Alt from the centr
 const POINT_HELP = "Scale the type: glyphs and stroke together.";
 const POINT_KEYS = "Drag scales · Alt from the centre";
 
-/** A text layer's frame and its handles: the paragraph box (faint unless typing), or a light
+/** A text layer's frame and its handles while it is typed into: the paragraph box, or a light
  * outline round point text. A box too short for its text shows a + on its bottom-right handle. */
-function ShapeMarks({ layer, lay, screen, faint, scaling, onGrab, onFit }: { layer: TextLayer; lay: Layout; screen: Affine; faint: boolean; scaling: boolean; onGrab: (e: React.PointerEvent, handle: number) => void; onFit: () => void }) {
+function ShapeMarks({ layer, lay, screen, scaling, onGrab, onFit }: { layer: TextLayer; lay: Layout; screen: Affine; scaling: boolean; onGrab: (e: React.PointerEvent, handle: number) => void; onFit: () => void }) {
   const ext = extentOf(layer, lay);
   const pts = handlePoints(ext).map(([x, y]) => apply(screen, x, y));
   const centre = apply(screen, (ext[0] + ext[2]) / 2, (ext[1] + ext[3]) / 2);
@@ -453,7 +449,7 @@ function ShapeMarks({ layer, lay, screen, faint, scaling, onGrab, onFit }: { lay
   const help = layer.box ? helpAttrs("Text box", BOX_HELP, BOX_KEYS) : helpAttrs("Point text", POINT_HELP, POINT_KEYS);
   const hit = HANDLE_PX + 6;
   return (
-    <svg className="text-marks" data-faint={faint || undefined}>
+    <svg className="text-marks">
       <g transform={`matrix(${screen.join(",")})`}>
         <rect className={layer.box ? "text-box" : "text-extent"} x={ext[0]} y={ext[1]} width={ext[2] - ext[0]} height={ext[3] - ext[1]} vectorEffect="non-scaling-stroke" />
       </g>

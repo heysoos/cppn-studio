@@ -6,6 +6,7 @@ import { useFold } from "../kit/fold";
 import { useMovable } from "../kit/move";
 import { LockIcon } from "./icons";
 import { MeterDrag, MeterScrub, scrubStepFor, type ScrubStep } from "../kit/meterDrag";
+import { enterOpensTyping, typedValue } from "./meterEdit";
 
 /** Inside a compact bar (brush, Character) meters scrub: a relative drag, a step per pixel. */
 export const CompactMeters = createContext(false);
@@ -63,7 +64,12 @@ export function Slider({ label, value, min, max, step, displayScale = 1, digits 
   // the press was on the number: pointer capture makes the click's target the row, so remember it
   const pressedValue = useRef(false);
   const [local, setLocal] = useState<number | null>(null);
-  const [typing, setTyping] = useState<string | null>(null);
+  const [typing, setTypingState] = useState<string | null>(null);
+  const opened = useRef("");
+  const setTyping = (text: string | null) => {
+    if (text !== null) opened.current = text;
+    setTypingState(text);
+  };
   const locked = useApp((s) => (lockKey ? !!s.locks[lockKey] : false));
 
   const clampV = (v: number) => Math.min(max, Math.max(min, v));
@@ -97,9 +103,9 @@ export function Slider({ label, value, min, max, step, displayScale = 1, digits 
   const shown = local ?? value;
   const commitTyped = () => {
     if (typing === null) return;
-    const v = Number(typing.replace(/[^\d.eE+-]/g, ""));
+    const v = typedValue(typing, opened.current, displayScale);
     setTyping(null);
-    if (typing.trim() !== "" && Number.isFinite(v)) onChange(clampV(v / displayScale), newGestureId());
+    if (v !== null) onChange(clampV(v), newGestureId());
   };
 
   return (
@@ -180,7 +186,7 @@ export function Slider({ label, value, min, max, step, displayScale = 1, digits 
         if (dir) {
           e.preventDefault();
           onChange(clampV(snap(fromPos(Math.min(1, Math.max(0, toPos(value) + dir * (e.shiftKey ? 0.002 : 0.02)))))), `key-${label}`);
-        } else if (e.key === "Enter") setTyping(format(value));
+        } else if (e.key === "Enter" && enterOpensTyping(useApp.getState())) setTyping(format(value));
       }}
     >
       {strip && <span className="meter-strip" style={{ background: strip }} />}

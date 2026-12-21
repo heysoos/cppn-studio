@@ -64,18 +64,8 @@
   stroke-dasharray: 2 3;
 }
 
-/* a selected paragraph layer's box under the Move tool */
-.text-marks[data-faint] .text-box {
-  stroke-opacity: 0.45;
-}
-
-.text-marks[data-faint] .text-handle {
-  stroke-opacity: 0.6;
-}
-
 /* a box too short for its text: a + on its bottom-right handle */
-.text-handle[data-over],
-.text-marks[data-faint] .text-handle[data-over] {
+.text-handle[data-over] {
   stroke: var(--c-danger);
   stroke-opacity: 1;
   stroke-width: 1.5px;
@@ -106,8 +96,77 @@
   pointer-events: none;
 }
 
+/* the character settings are labelled with icons (style rule 21): the name shows in the help bar */
 .char-bar .meter-row {
-  width: 128px;
+  width: 92px;
+}
+
+.char-bar .meter-name,
+.char-grid .meter-name {
+  gap: 0;
+  font-size: 0;
+}
+
+/* fixed widths: a long font or style name never shifts the bar */
+.char-bar .font-pick {
+  width: 168px;
+  min-width: 0;
+  max-width: none;
+}
+
+.char-bar .font-style .select {
+  width: 104px;
+}
+
+/* the More row hangs under the bar, out of its flow: opening it moves nothing on the bar */
+.char-bar .char-more {
+  position: absolute;
+  top: calc(100% - 1px);
+  left: -1px;
+  right: -1px;
+  padding: var(--s-1) var(--s-2);
+  background: var(--c-bench-2);
+  border: 1px solid var(--c-line);
+  border-top-color: var(--c-line-soft);
+  border-radius: 0 0 var(--r-2) var(--r-2);
+  box-shadow: var(--shadow-pop);
+}
+
+.char-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 var(--s-2);
+}
+
+/* a setting that is on or off (kerning) in a meter's cell: icon left, value right */
+.char-cell {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-2);
+  width: 100%;
+  min-height: 30px;
+  padding: 3px var(--s-2) 6px;
+  color: var(--c-ink-dim);
+  background: none;
+  border: 0;
+  border-radius: var(--r-1);
+}
+
+.char-bar .char-cell {
+  width: 92px;
+}
+
+.char-cell:hover {
+  color: var(--c-ink);
+}
+
+.char-cell-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.char-cell[aria-pressed="false"] .char-cell-value {
+  color: var(--c-ink-faint);
 }
 
 .font-picker {
@@ -126,6 +185,12 @@
   background: var(--c-field);
   border: 1px solid var(--c-line);
   border-radius: var(--r-1);
+}
+
+/* armed, as the blend-mode control is: the arrows step the font while it is closed */
+.font-pick:focus {
+  border-color: var(--c-accent);
+  outline: none;
 }
 
 .font-pick .font-name {
@@ -247,6 +312,11 @@
   flex: 1;
 }
 
+/* a fixed width: the style list of another family never moves the font button */
+.type-font-row .font-style .select {
+  width: 118px;
+}
+
 .type-font-row .font-pick {
   width: 100%;
   max-width: none;
@@ -270,4 +340,10 @@
 
 .layer-row[data-kind="text"] {
   --kind: var(--c-series-6);
+}
+
+.char-bar .brush-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
 }

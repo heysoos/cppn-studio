@@ -4,9 +4,10 @@ import type { TextProps } from "../protocol";
 import { selectedLayer, useApp } from "../state/store";
 import { Section } from "../components/controls";
 import type { TextLayer } from "../protocol";
-import { charValues, CharControls, useDefaultValues } from "./CharControls";
+import { charValues, CharControls, ResetCharButton, useDefaultValues } from "./CharControls";
+import { tryText } from "./preview";
 import { isText } from "./model";
-import { setText, useTextEdit } from "./session";
+import { resetText, setText, useTextEdit } from "./session";
 import { TypeIcon } from "../components/icons";
 import { typeInto } from "./session";
 import { helpAttrs } from "../kit/help";
@@ -26,7 +27,7 @@ export function CharacterBar() {
   const change = (props: Partial<TextProps>, gesture?: string) => (layer ? setText(layer.id, props, gesture) : setDefaults(props));
   return (
     <div className="brush-bar char-bar" aria-label="Character">
-      <CharControls bar values={layer ? charValues(layer) : fallback} onChange={change} />
+      <CharControls bar values={layer ? charValues(layer) : fallback} onChange={change} onTry={layer ? (p) => tryText(layer.id, p) : undefined} onReset={() => resetText(layer?.id ?? null)} />
     </div>
   );
 }
@@ -34,8 +35,8 @@ export function CharacterBar() {
 /** The Type section of the Layer tab, for a text layer. */
 export function TextSettings({ layer }: { layer: TextLayer }) {
   return (
-    <Section title="Type" help="The text's font and settings. Type on the canvas with the Type tool (T), or double-click the text.">
-      <CharControls values={charValues(layer)} onChange={(props, gesture) => setText(layer.id, props, gesture)} />
+    <Section title="Type" help="The text's font and settings. Type on the canvas with the Type tool (T), or double-click the text." actions={<ResetCharButton onReset={() => resetText(layer.id)} />}>
+      <CharControls values={charValues(layer)} onChange={(props, gesture) => setText(layer.id, props, gesture)} onTry={(p) => tryText(layer.id, p)} />
       <div className="row">
         <button type="button" className="button" onClick={() => convertText(layer)} {...helpAttrs(convertLabel(layer), convertHelp(layer), "Also on the layer's right-click menu")}>
           {convertLabel(layer)}
