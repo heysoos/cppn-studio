@@ -13,7 +13,7 @@ import { thumbAsk } from "../render/thumbs";
 import { isSoloing, toggleSolo } from "../solo";
 import { newGestureId, paints, useApp } from "../state/store";
 import { Icon } from "../effects/icons";
-import { hasPixels } from "../layers/kinds";
+import { hasPixels, layerKind } from "../layers/kinds";
 import { TextThumb } from "../text/CharacterBar";
 import { afterTransform, applyMask, chooseTool, rasterize } from "../actions";
 import { liveRun, trainingMark } from "../training";
@@ -112,7 +112,7 @@ function SweepButton({ kind, on, apply, title, help, keys = SWEEP_KEYS, classNam
   );
 }
 
-const KIND_LABEL = { target: "Target", cppn: "CPPN", pixels: "Pixel", image: "Image", text: "Text" } as const;
+const KIND_LABEL = { cppn: "CPPN", pixels: "Pixel", image: "Image", text: "Text" } as const;
 
 /** The right-click menu of a layer row. */
 function RowMenu({ layer, index, at, onClose }: { layer: Layer; index: number; at: { x: number; y: number }; onClose: () => void }) {
@@ -198,8 +198,8 @@ function Row({ layer, index }: { layer: Layer; index: number }) {
   const [dropTarget, setDropTarget] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const setProp = (prop: "visible" | "target") => (value: boolean, gesture: string) => sendCmd({ op: "set_layer", id: layer.id, props: { [prop]: value } }, gesture);
-  // what the layer is, shown as a coloured tag and stripe: a target is told apart from the artwork at a glance
-  const kind = layer.target ? "target" : layer.kind === "cppn" ? "cppn" : layer.kind === "text" ? "text" : layer.kind === "pixels" ? "pixels" : "image";
+  // what the layer is, shown as a coloured tag and stripe; a training target (any kind) gets a red row and a Target tag beside it
+  const kind = layerKind(layer);
 
   return (
     <li
@@ -214,7 +214,7 @@ function Row({ layer, index }: { layer: Layer; index: number }) {
       data-muted={(soloing && !soloed) || undefined}
       data-clip={layer.clip || undefined}
       ref={rowRef}
-      {...helpAttrs(layer.name, layer.clip ? "Clipped to the layer below: shows only where it does." : `${KIND_LABEL[kind]} layer.`, layer.clip ? "Alt-click releases the clip · right-click: masks, paint, Rasterize" : "Alt-click clips to the layer below · right-click: masks, paint, Rasterize")}
+      {...helpAttrs(layer.name, layer.clip ? "Clipped to the layer below: shows only where it does." : `${KIND_LABEL[kind]} layer${layer.target ? ", training target" : ""}.`, layer.clip ? "Alt-click releases the clip · right-click: masks, paint, Rasterize" : "Alt-click clips to the layer below · right-click: masks, paint, Rasterize")}
       onClick={(e) => {
         // Alt-click: clip this layer to the one below (a clipping mask), or release it
         if (e.altKey && (index > 0 || layer.clip)) sendCmd({ op: "set_layer", id: layer.id, props: { clip: !layer.clip } });
@@ -310,6 +310,7 @@ function Row({ layer, index }: { layer: Layer; index: number }) {
           <span className="layer-kind" data-kind={kind}>
             {KIND_LABEL[kind]}
           </span>
+          {layer.target && <span className="layer-kind layer-target-tag">Target</span>}
           {training && (
             <span className="layer-training" data-state={training}>
               {training === "running" ? "Training" : "Paused"}

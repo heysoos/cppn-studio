@@ -31,3 +31,11 @@ export function strokeWhere(layer: Layer, on: "mask" | "layer", tool: "brush" | 
   if (brushTarget(layer, on) !== "locked") return "here";
   return tool === "eraser" ? "locked" : "above";
 }
+
+export type LayerKind = Layer["kind"];
+
+/** What a layer is, for its tag in the Layers list. Being a training target is shown beside it,
+ * never instead of it: any kind of layer can be a target. */
+export function layerKind(layer: Layer): LayerKind {
+  return layer.kind;
+}

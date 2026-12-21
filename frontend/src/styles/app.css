@@ -2230,9 +2230,13 @@ input[type="range"]::-moz-range-thumb {
   --kind: var(--c-series-5);
 }
 
-.layer-row[data-kind="target"] {
-  --kind: var(--c-series-4);
-  background: color-mix(in srgb, var(--kind) 9%, transparent);
+/* a training target, of any kind: a red row (the selection highlight wins), and a Target tag beside its kind's */
+.layer-row {
+  --target: var(--c-series-4);
+}
+
+.layer-row[data-target]:not([data-selected]) {
+  background: color-mix(in srgb, var(--target) 9%, transparent);
 }
 
 .layer-row[data-selected],
@@ -2252,6 +2256,11 @@ input[type="range"]::-moz-range-thumb {
 
 .layer-row[data-target] .layer-name::after {
   content: none;
+}
+
+.layer-kind.layer-target-tag {
+  background: color-mix(in srgb, var(--target) 22%, transparent);
+  color: var(--target);
 }
 
 /* switches that are each on or off, unlike the tabs of a segmented control */
