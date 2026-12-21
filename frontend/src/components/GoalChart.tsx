@@ -23,9 +23,14 @@ const MIRROR_H = 64;
 const FOOT = 11; // the end labels' strip at the bottom
 const TOP = 3;
 
+const EDGE_HELP =
+  "How many pixels sit at each edge strength, flat to sharp: the target against the layer now. Structure compares edges and local contrast, not tones.";
+
 const HELP: Record<GoalChartData["type"], string> = {
   histogram:
     "How many pixels sit at each level: the target against the layer now. Matching shapes mean matching tones.",
+  channels:
+    "How many pixels sit at each level of each channel: the target against the layer now. Matching shapes mean matching colours.",
   profile:
     "The average from the middle of the canvas out to its corners: what the vignette asks for against the layer now.",
   spectrum:
@@ -262,9 +267,28 @@ export function GoalChart({
   if (!data) return <div ref={ref} />;
   const words = chartWords(data);
   const bars = data.type === "style" || data.type === "layers";
-  const h = bars ? BAR_H : data.type === "histogram" ? MIRROR_H : LINE_H;
+  const mirrored = data.type === "histogram" || data.type === "channels";
+  const h = bars ? BAR_H : mirrored ? MIRROR_H : LINE_H;
   let plot: JSX.Element | null = null;
-  if (data.type === "histogram") {
+  if (data.type === "channels") {
+    // each channel in its own colour, the target rising from the middle line and the layer hanging below it
+    const mid = (h - FOOT) / 2 + 1;
+    const close = `L${w} ${mid}L0 ${mid}Z`;
+    plot = (
+      <>
+        {data.series.map((s) => {
+          const { up, down } = mirrorShapes(s.target, s.layer, w, mid, mid - TOP);
+          return (
+            <g key={s.of} className={`goal-chart-chan goal-chart-chan-${s.of}`}>
+              <path d={smoothPath(up) + close} />
+              <path d={smoothPath(down) + close} />
+            </g>
+          );
+        })}
+        <line className="goal-chart-base" x1={0} x2={w} y1={mid} y2={mid} />
+      </>
+    );
+  } else if (data.type === "histogram") {
     // the target grows up from the middle line and the layer hangs below it: a match is a mirror image
     const mid = (h - FOOT) / 2 + 1;
     const { up, down } = mirrorShapes(data.target, data.layer, w, mid, mid - TOP);
@@ -317,11 +341,15 @@ export function GoalChart({
   return (
     <div ref={ref} className="kit-block goal-chart">
       {plot && (
-        <div {...helpAttrs(words.caption, HELP[data.type])}>
+        <div {...helpAttrs(words.caption, data.type === "histogram" && data.of === "edges" ? EDGE_HELP : HELP[data.type])}>
           <div className="kit-label">
             {words.caption}
             <span>
-              {words.target ? (
+              {words.target && data.type === "channels" ? (
+                <>
+                  {words.target} ▲<i className="goal-chart-key-gap" />layer ▼
+                </>
+              ) : words.target ? (
                 <>
                   <Swatch kind={data.type === "histogram" ? "fill" : "target"} />
                   {words.target}

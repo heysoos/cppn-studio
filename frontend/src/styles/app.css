@@ -1460,6 +1460,7 @@ input[type="range"]::-moz-range-thumb {
   margin-left: auto;
   color: var(--c-ink-dim);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap; /* one line in every state: the chart below never moves */
 }
 
 .run-stats b {

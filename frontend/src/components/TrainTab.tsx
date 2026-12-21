@@ -19,6 +19,7 @@ import { maxPoints, othersKey, shownPoints, storedPoints } from "../training";
 import { fromDoc, shapeFrom, type Frac, type Patches } from "../patches";
 import { PatchStrip, usePatches } from "./PatchStrip";
 import { GoalChart } from "./GoalChart";
+import { GradChart } from "./GradChart";
 import { KeepColourFixed, RatesLink, RatesMark } from "./RatesLink";
 import { gridDots, recallSamples, rememberSamples, samplingHint, type Samples } from "../kit/samples";
 import { afterRemove, selectedGoal } from "../kit/goals";
@@ -1003,6 +1004,7 @@ function LrGroup({ children, chart }: { children: ReactNode; chart: ReactNode })
 export function TrainTab({ layer }: { layer: CPPNLayer }) {
   const sendCmd = useApp((s) => s.sendCmd);
   const notify = useApp((s) => s.notify);
+  const forgetGradHist = useApp((s) => s.forgetGradHist);
   const effectCatalogue = useApp((s) => s.effectCatalogue);
   const status = useApp((s) => (s.training && s.training.layer === layer.id ? s.training : null));
   const other = useApp((s) => (s.training && s.training.layer !== layer.id && s.training.status === "running" ? s.training.layer : null));
@@ -1104,7 +1106,12 @@ export function TrainTab({ layer }: { layer: CPPNLayer }) {
               </Button>
             )}
             {state !== "running" && state !== "paused" && leftOff > 0 && (
-              <Button onClick={() => send({ type: "train", action: "reset", layer: layer.id })} title="New optimiser, full learning rate, empty chart. The picture stays, but may shake up.">
+              <Button
+                onClick={() => {
+                  send({ type: "train", action: "reset", layer: layer.id });
+                  forgetGradHist(layer.id);
+                }}
+                title="New optimiser, full learning rate, empty chart. The picture stays, but may shake up.">
                 Start fresh
               </Button>
             )}
@@ -1115,7 +1122,9 @@ export function TrainTab({ layer }: { layer: CPPNLayer }) {
                   <b>{status.step}</b> steps{state === "running" && status.stepsPerSec ? `, ${Math.round(status.stepsPerSec)} a second` : ""}
                 </>
               ) : layer.trained_steps > 0 ? (
-                `Trained for ${layer.trained_steps} steps`
+                <>
+                  <b>{layer.trained_steps}</b> steps
+                </>
               ) : (
                 "Not trained yet"
               )}
@@ -1235,6 +1244,7 @@ export function TrainTab({ layer }: { layer: CPPNLayer }) {
           icon: <RailLearningIcon />,
           content: (
             <Section fixed title="Learning" actions={<RatesMark layer={layer} />}>
+              <GradChart layerId={layer.id} trained={!!status || leftOff > 0} />
               <LrGroup chart={lrChart}>
                 <Setting spec={TRAIN.lr} value={spec.lr} onChange={(lr, g) => set({ lr }, g)} />
                 {!cosine && <Setting spec={TRAIN.lr_decay} value={spec.lr_decay} onChange={(lr_decay, g) => set({ lr_decay }, g)} />}
