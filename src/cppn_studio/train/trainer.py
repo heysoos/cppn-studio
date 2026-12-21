@@ -334,10 +334,14 @@ class Trainer:
             self._trace_every *= 2
 
     @torch.no_grad()
-    def _grad_step(self, before: torch.Tensor, grads: list[torch.Tensor], changes: bool, clipped: torch.Tensor | None) -> None:
+    def _grad_step(self, before: torch.Tensor, grads: list[torch.Tensor], equalised: bool, clipped: torch.Tensor | None) -> None:
         """Fold this step's gradient histogram, before and after clipping (and equalising), into the
-        average. `grads` are the step's gradients, clipped by now. No syncing with the card."""
-        after = grad_histogram(grads) if changes else before
+        average. `grads` are the step's gradients, clipped by now (`clipped` is None with clipping
+        off). No syncing with the card."""
+        changes = equalised or clipped is not None
+        same = (not equalised and clipped is not None and before.device.type == "cpu"
+                and not bool(clipped))  # on the CPU asking is free: an unclipped step left them as they were
+        after = grad_histogram(grads) if changes and not same else before
         clip = torch.zeros_like(before)
         if clipped is not None:
             clip[0] = clipped.float()
@@ -1118,7 +1122,7 @@ class Trainer:
                 elif self._watch:
                     self._clips.append(torch.zeros((), dtype=torch.bool, device=ctx.device))
                 if before is not None:
-                    self._grad_step(before, with_grad, spec.grad_norm or spec.clip_norm > 0, clipped)
+                    self._grad_step(before, with_grad, bool(spec.grad_norm), clipped)
                 self._set_lr(spec)
                 rated = self._rates(net, spec)
                 kept = [t.detach().clone() for t in rated[0]] if rated is not None else None

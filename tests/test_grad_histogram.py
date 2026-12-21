@@ -76,3 +76,14 @@ def test_without_clipping_before_and_after_are_the_same(session):
     g = session.trainer.info()["grads"]
     assert g["before"] == g["after"] and g["clipped"] == 0 and g["clip"] is False
     session.train_stop()
+
+
+def test_equalised_gradients_differ_after_even_when_nothing_is_clipped(session):
+    lid = session.doc.layers[0].id
+    session.apply({"op": "set_train", "id": lid, "props": {"clip_norm": 1e6, "grad_norm": True}})
+    session.train_start(lid)
+    session.train_run(60.0, until_step=3)
+    g = session.trainer.info()["grads"]
+    assert g["clipped"] == 0 and g["clip"] is True
+    assert g["before"] != g["after"]  # equalising rescaled them
+    session.train_stop()
