@@ -179,7 +179,7 @@ export function PaletteWindow({ layer, onClose }: { layer: CPPNLayer; onClose: (
               );
             })}
           </div>
-          <button type="button" className="pw-x" aria-label="Close" onClick={cancel} {...helpAttrs("Close", "Puts the palette back as it was.", "Esc closes")}>
+          <button type="button" className="pw-x" aria-label="Close" onClick={cancel} {...helpAttrs("Close", "Closes without applying.", "Esc")}>
             <CloseIcon />
           </button>
         </div>
@@ -204,11 +204,11 @@ export function PaletteWindow({ layer, onClose }: { layer: CPPNLayer; onClose: (
         </div>
         <div className="pw-foot">
           <span className="pw-keys">
-            <b>Esc</b> puts it back · <b>Enter</b> uses it
+            <b>Enter</b>: apply · <b>Esc</b>: cancel
           </span>
           <Button onClick={cancel}>Cancel</Button>
           <Button kind="primary" onClick={use}>
-            Use
+            Apply
           </Button>
         </div>
       </div>
@@ -217,14 +217,14 @@ export function PaletteWindow({ layer, onClose }: { layer: CPPNLayer; onClose: (
 }
 
 /** The colours painted with lately, newest first: click sets the colour being edited (the front one in a layer's palette), right-click forgets one. */
-export function RecentColours({ which = "colour" }: { which?: "colour" | "background" }) {
+export function RecentColours({ which = "colour", always }: { which?: "colour" | "background"; /** show the row with none yet */ always?: boolean }) {
   const recent = useRecentColours();
   const setBrush = useApp((s) => s.setBrush);
   const front = useApp((s) => s.brush[which]);
-  if (!recent.length) return null;
+  if (!recent.length && !always) return null;
   return (
     <div className="pw-recent" role="listbox" aria-label="Recent">
-      <span className="pw-recent-head">Recent</span>
+      <span className="pw-recent-head">Recent{!recent.length && <span className="pw-recent-none"> · none</span>}</span>
       {recent.map((c) => (
         <button
           key={c}

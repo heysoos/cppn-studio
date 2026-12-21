@@ -389,3 +389,93 @@
   outline: 2px solid var(--c-accent);
   outline-offset: 1px;
 }
+
+/* ---- the colour window: one colour, so a narrow window with no side column ---- */
+/* its top stays put, so opening the HSV fold grows it downward and nothing moves */
+.pw-compact {
+  width: min(340px, calc(100vw - 40px));
+  align-self: start;
+  margin-top: max(20px, calc(50vh - 230px));
+  max-height: calc(100vh - 20px - max(20px, calc(50vh - 230px)));
+}
+.pw-compact .pw-body {
+  display: block;
+  height: auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.pw-compact .pw-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pw-compact .section {
+  padding: 0;
+  border: 0;
+}
+.cp-sv,
+.cp-hue {
+  position: relative;
+  flex: none;
+  border-radius: var(--r-1);
+  cursor: crosshair;
+  touch-action: none;
+  outline-offset: 2px;
+}
+.cp-sv {
+  height: 190px;
+}
+.cp-hue {
+  height: 14px;
+  cursor: ew-resize;
+}
+.cp-sv:focus:not(:focus-visible),
+.cp-hue:focus:not(:focus-visible) {
+  outline: none;
+}
+.cp-sv-mark,
+.cp-hue-mark {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--c-paper), 0 0 0 3px var(--c-well);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.cp-hue-mark {
+  top: 50%;
+}
+.cp-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.cp-row .field {
+  flex: 1;
+  grid-template-columns: auto minmax(0, 1fr);
+  margin: 0;
+}
+.cp-pair {
+  display: flex;
+  flex: none;
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-1);
+  overflow: hidden;
+}
+.cp-new,
+.cp-old {
+  width: 36px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+}
+.cp-old {
+  cursor: pointer;
+}
+.pw-compact .pw-recent {
+  margin-top: 0;
+}
+.pw-recent-none {
+  color: var(--c-ink-faint);
+}
