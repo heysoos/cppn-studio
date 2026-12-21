@@ -237,7 +237,7 @@ export function generateExpression(settings: GenSettings, taken: ReadonlySet<str
       if (span(iv) > 6 && !settings.normalize) n = tame(n, 3);
       const src = astToString(n);
       if (taken.has(canonical(src)) && rng() >= 0.08 * Math.pow(0.5, tries)) continue;
-      parse(src);                                   // belt and braces: must round-trip
+      parse(src);                                   // the output must parse back
       return src;
     } catch (e) {
       if (e instanceof Reject) continue;

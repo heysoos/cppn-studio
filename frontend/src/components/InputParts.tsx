@@ -1,5 +1,5 @@
 // Parts of the Inputs section that the equation editor window shows too: the Fourier features
-// and the latent. Moved here from the old Layers and Latent sections; they work as before.
+// and the latent.
 import type { Command, CPPNLayer } from "../protocol";
 import { Bars } from "../kit/Bars";
 import { Constellation } from "../kit/Constellation";
@@ -15,7 +15,7 @@ import { DiceIcon, SnapBackIcon, ZeroIcon } from "./icons";
 type NetProps = Extract<Command, { op: "set_net" }>["props"];
 type Restart = (props: NetProps) => Promise<boolean>;
 
-/** Fourier features: only for tanh networks, as before (sine and Gabor make their own waves). */
+/** Fourier features: tanh networks only (sine and Gabor make their own waves). */
 export function FourierSettings({ layer, restart }: { layer: CPPNLayer; restart: Restart }) {
   const net = layer.net;
   if (net.activation !== "tanh") return null;

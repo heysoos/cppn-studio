@@ -1,5 +1,5 @@
 import type { Rate } from "./weights/rates";
-// Types shared with the engine, and the binary frame codec. See dev/superpowers/plans/2026-12-13-app.md.
+// Types shared with the engine, and the binary frame codec.
 import type { Tip } from "./render/tips";
 import type { Gradient, Selection } from "./state/selection";
 
@@ -414,7 +414,7 @@ export type Command =
 export type PlaceExampleMessage = { type: "place_example"; kind: string; above?: string | null };
 
 /** A network recipe: everything but the seed. What it leaves out is at its default (see presets.ts).
- *  The website's presets also carry a latent, and weights the engine keeps (`weights: true`). */
+ *  Trained presets also carry a latent, and weights the engine keeps (`weights: true`). */
 export type Preset = { name: string; builtin: boolean; net: Partial<Omit<NetworkSpec, "seed" | "image_inputs">>; z?: number[]; weights?: boolean };
 
 export type UndoInfo = { canUndo: boolean; canRedo: boolean; undoLabel: string | null; redoLabel: string | null };

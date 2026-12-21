@@ -1,4 +1,4 @@
-// The Effects tab's line icons (out/ui-mockups/effects/chain.html), drawn in the current text
+// The Effects tab's line icons, drawn in the current text
 // colour. Training is a dumbbell; "through" is the dumbbell with the Effects tab's fx tag on it.
 
 const DUMBBELL = '<path d="M5 8h6"/><rect x="2.6" y="4.5" width="2.4" height="7" rx=".6"/><rect x="11" y="4.5" width="2.4" height="7" rx=".6"/><path d="M1.2 6.5v3M14.8 6.5v3"/>';

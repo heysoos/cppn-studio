@@ -1,4 +1,4 @@
-// Randomise explores architectures, not just weights (ported from the website's cppn-randomize):
+// Randomise explores architectures, not just weights:
 // a random number of layers with log-uniform widths, scaled down until the weight count fits a
 // budget. Locked layers keep their width and position.
 export const MAX_LAYERS = 8;

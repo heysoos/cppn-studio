@@ -797,7 +797,7 @@ export function CanvasView() {
     window.addEventListener("keyup", onKey);
     window.addEventListener("blur", onBlur);
 
-    // For checking the WebGL composite against the engine's (see README: parity check).
+    // For checking the WebGL composite against the engine's (parity checks).
     (window as any).__cppn = {
       compositor,
       readComposite: (region: Region) => compositor.readComposite(useApp.getState().doc!, region),

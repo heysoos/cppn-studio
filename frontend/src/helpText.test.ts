@@ -1,5 +1,5 @@
 // Help is two lines at most and says what a control is for; how to use it (drag, Shift,
-// right-click, Alt-click) is on the help bar's keys line (docs/ui-style.md, "Help").
+// right-click, Alt-click) is on the help bar's keys line (docs/ui-style.md, rule 4).
 import { describe, expect, it } from "vitest";
 import { ALL_SETTINGS } from "./settings/registry";
 import type { SettingSpec } from "./settings/spec";

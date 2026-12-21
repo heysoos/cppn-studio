@@ -84,7 +84,7 @@ export function isFresh(cached: Cached | undefined, key: string, doc: Doc, view:
   if (!cached || cached.key !== key) return false;
   const vis = visibleCanvas(doc, view);
   const wanted = wantedRegion(doc, view);
-  if (!vis || !wanted) return true; // nothing on screen: whatever we have will do
+  if (!vis || !wanted) return true; // nothing on screen: any raster will do
   const want = paddedRegion(wanted, reach, doc);
   // what the effects read from: the visible part grown by the reach (a share of the canvas's
   // short side, which spans 2 units), as far as the request goes
