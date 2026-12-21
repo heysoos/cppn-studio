@@ -1,4 +1,4 @@
-"""Image inputs read an imported image or a layer, as grey, RGB or RGBA (plan item 13)."""
+"""Image inputs read an imported image or a layer, as grey, RGB or RGBA."""
 
 import numpy as np
 import pytest

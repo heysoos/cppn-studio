@@ -1,4 +1,4 @@
-"""Warmup, cosine decay, gradient clipping and a slower rate for the first layer (plan item 18)."""
+"""Warmup, cosine decay, gradient clipping and a slower rate for the first layer."""
 
 import json
 

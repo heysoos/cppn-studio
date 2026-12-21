@@ -167,7 +167,7 @@ def test_minified_checkerboard_averages_to_grey(tmp_path, device):
     assert (out[..., :3] - 0.5).abs().max() <= 0.05 and (out[..., 3] == 1).all()
 
 
-# ---- review fixes: TIFF variants, cut-out edges, mip memory ----
+# ---- TIFF variants, cut-out edges, mip memory ----
 
 
 def test_tiff_with_associated_alpha_is_unpremultiplied(tmp_path):
@@ -227,7 +227,7 @@ def test_building_a_mip_level_does_not_balloon_memory(tmp_path):
     _, peak = tracemalloc.get_traced_memory()
     tracemalloc.stop()
     assert level1.shape == (1024, 1024, 4)
-    assert peak <= 48 * 2**20  # was about 300 MiB when the whole image was converted to float64 at once
+    assert peak <= 48 * 2**20  # about 300 MiB if the whole image were converted to float64 at once
 
 
 def _halved_the_slow_way(arr):
@@ -273,7 +273,7 @@ def test_a_painted_mask_is_scaled_down_quickly():
             times.append(time.perf_counter() - start)
         return min(times)
 
-    yardstick = best(lambda: mask.astype(np.float32))  # one pass over the raster, on this machine, right now
+    yardstick = best(lambda: mask.astype(np.float32))  # one pass over the raster, timed on this machine
     assert best(lambda: _halve(mask)) < 10 * yardstick
 
 

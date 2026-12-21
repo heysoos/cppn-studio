@@ -1,4 +1,4 @@
-"""Masks made from another layer's picture, or the layer's own (plan item 8)."""
+"""Masks made from another layer's picture, or the layer's own."""
 
 import pytest
 import torch

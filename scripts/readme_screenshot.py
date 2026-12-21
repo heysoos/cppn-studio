@@ -1,6 +1,6 @@
 """Remakes the README's pictures from the projects in examples/: docs/images/app.png (screenshot.cppn,
 the Network tab's inputs with the weights drawer open) and docs/images/training.png
-(bicycle-kick.cppn, kept local and git-ignored: a trained layer with its Train tab). Runs on the CPU in a throwaway folder;
+(bicycle-kick.cppn, not in the repo: a trained layer with its Train tab). Runs on the CPU in a throwaway folder;
 needs the built UI and Playwright's Chromium (`npx playwright install chromium`).
 
     .venv/Scripts/python.exe scripts/readme_screenshot.py [app|training]
