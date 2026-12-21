@@ -65,17 +65,26 @@ def _coverage(shape: tuple[int, int], points, radius: float, feather: float, dev
     return (window, tips.stamp_coverage(*shape, points, radius, tip, flow, seed, device, window).cpu().numpy()) if window else None
 
 
-def paint_grey(grey: np.ndarray, points, radius: float, feather: float, opacity: float, value: float, device="cpu", tip=None, flow: float = 1.0, seed: int = 0, clip=None) -> np.ndarray:
+def _clipped(cov: np.ndarray, window, clip) -> np.ndarray:
+    """`cov` on `window` times `clip`: an (H, W) array from 0 to 1, or a function of the window that
+    gives that part of it (so a large raster's clip is never worked out whole)."""
+    if clip is None:
+        return cov
+    x0, y0, x1, y1 = window
+    return cov * (clip(window) if callable(clip) else clip[y0:y1, x0:x1])
+
+
+def paint_grey(grey: np.ndarray, points, radius: float, feather: float, opacity: float, value: float, device="cpu", tip=None, flow: float = 1.0, seed: int = 0, clip=None, hit=None) -> np.ndarray:
     """A copy of an (H, W) uint8 raster with the stroke painted toward `value` (0 to 1).
-    `clip` (H, W), from 0 to 1, keeps the stroke inside a selection."""
+    `clip` (see _clipped), from 0 to 1, keeps the stroke inside a selection and the canvas. `hit`,
+    as for paint_rgba."""
     out = grey.copy()
-    hit = _coverage(grey.shape, points, radius, feather, device, tip, flow, seed)
     if hit is None:
+        hit = _coverage(grey.shape, points, radius, feather, device, tip, flow, seed)
+    if not hit:
         return out
     (x0, y0, x1, y1), cov = hit
-    cov = cov * opacity
-    if clip is not None:
-        cov = cov * clip[y0:y1, x0:x1]
+    cov = _clipped(cov * opacity, (x0, y0, x1, y1), clip)
     touched = torch.from_numpy(cov > 0)  # only the pixels the stroke reaches: the rest stay as they are
     cov = torch.from_numpy(np.ascontiguousarray(cov, np.float32))[touched]
     window = torch.from_numpy(out)[y0:y1, x0:x1]  # (torch, for its threads: out is changed through it)
@@ -94,8 +103,7 @@ def paint_rgba(rgba: np.ndarray, points, radius: float, feather: float, opacity:
     if not hit:
         return out
     (x0, y0, x1, y1), cov = hit
-    if clip is not None:
-        cov = cov * clip[y0:y1, x0:x1]
+    cov = _clipped(cov, (x0, y0, x1, y1), clip)
     touched = torch.from_numpy(cov > 0)  # only the pixels the stroke reaches: the rest stay as they are
     a = (torch.from_numpy(np.ascontiguousarray(cov, np.float32))[touched] * opacity)[:, None]
     window = torch.from_numpy(out)[y0:y1, x0:x1]  # (torch, for its threads: out is changed through it)
