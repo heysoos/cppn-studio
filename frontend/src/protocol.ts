@@ -331,7 +331,14 @@ export type TrainStatus = {
 };
 
 export type CPPNLayer = LayerBase & { kind: "cppn"; net: NetworkSpec; z: number[]; train: TrainSpec | null; trained_steps: number };
-export type ImageLayer = LayerBase & { kind: "image"; asset: string; /** Made in the app to draw on. */ paint?: boolean };
+export type ImageLayer = LayerBase & {
+  kind: "image";
+  asset: string;
+  /** Made in the app to draw on. */
+  paint?: boolean;
+  /** The box [x0, y0, x1, y1] the raster covers in the layer's own units, once it has grown; absent: fitted to the canvas. */
+  frame?: number[] | null;
+};
 /** One colour or a gradient; colours are "#rrggbb" or "#rrggbbaa". A gradient is placed by the layer's transform. */
 /** Type. Sizes in points at the canvas dpi, the stroke in canvas pixels, tracking in 1/1000 em.
  *  Point text (`box` null) starts on its first baseline at the layer's origin; paragraph text wraps

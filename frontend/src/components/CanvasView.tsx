@@ -55,7 +55,7 @@ function boxFor(layer: Layer, aspect: number, ready: () => void): Box {
       .finally(ready);
   }
   if (!info || info === "asking") return layerBox(layer.transform, aspect);
-  return layerBox(layer.transform, aspect, contentExtent(info.width, info.height, aspect, info.content));
+  return layerBox(layer.transform, aspect, contentExtent(info.width, info.height, aspect, info.content, layer.frame));
 }
 
 function cssVar(name: string): string {

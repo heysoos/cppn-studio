@@ -19,7 +19,16 @@ def image_extent(img_w: int, img_h: int, canvas_aspect: float) -> tuple[float, f
     return img_aspect, 1.0
 
 
-def sample_image(store: AssetStore, asset_id: str, xy: torch.Tensor, canvas_aspect: float, px_size: float) -> torch.Tensor:
+def raster_frame(img_w: int, img_h: int, canvas_aspect: float, frame=None) -> tuple[float, float, float, float]:
+    """(x0, y0, x1, y1): the box an image covers in its layer's space: `frame` when it has one, else
+    the image contain-fitted in the canvas, centred."""
+    if frame is not None:
+        return float(frame[0]), float(frame[1]), float(frame[2]), float(frame[3])
+    hx, hy = image_extent(img_w, img_h, canvas_aspect)
+    return -hx, -hy, hx, hy
+
+
+def sample_image(store: AssetStore, asset_id: str, xy: torch.Tensor, canvas_aspect: float, px_size: float, frame=None) -> torch.Tensor:
     """xy (h, w, 2) -> (h, w, 4) float32 RGBA in [0, 1] on xy.device; all zero outside the image.
 
     px_size is the spacing of the samples in the same units as xy; it selects the mip level, so
@@ -27,10 +36,10 @@ def sample_image(store: AssetStore, asset_id: str, xy: torch.Tensor, canvas_aspe
     samples touch is moved to the device.
     """
     img_w, img_h = store.size(asset_id)
-    hx, hy = image_extent(img_w, img_h, canvas_aspect)
+    fx0, fy0, fx1, fy1 = raster_frame(img_w, img_h, canvas_aspect, frame)
     out_shape = xy.shape[:-1] + (4,)
 
-    texel = 2.0 * hy / img_h
+    texel = (fy1 - fy0) / img_h
     # The small epsilon keeps the choice stable when the ratio is an exact power of two: each
     # tile computes px_size from its own bounds, and rounding must not flip the level between tiles.
     level = max(0, int(math.floor(math.log2(px_size / texel) + 1e-6))) if px_size > 0 else 0
@@ -39,12 +48,17 @@ def sample_image(store: AssetStore, asset_id: str, xy: torch.Tensor, canvas_aspe
     h, w = arr.shape[:2]
 
     x, y = xy[..., 0], xy[..., 1]
-    inside = (x.abs() <= hx) & (y.abs() <= hy)
+    inside = (x >= fx0) & (x <= fx1) & (y >= fy0) & (y <= fy1)
     if not bool(inside.any()):
         return torch.zeros(out_shape, dtype=torch.float32, device=xy.device)
 
-    u = (x + hx) / (2.0 * hx) * w  # continuous pixel coordinates; pixel i spans [i, i + 1)
-    v = (y + hy) / (2.0 * hy) * h
+    # continuous pixel coordinates; pixel i spans [i, i + 1). A level's pixel is 2**level pixels of
+    # the image (the last one, when the size is odd, reaching past its edge), so the levels stay on
+    # one grid, whatever the image's size.
+    step_x = 2**level if w > 1 else img_w
+    step_y = 2**level if h > 1 else img_h
+    u = (x - fx0) / (fx1 - fx0) * img_w / step_x
+    v = (y - fy0) / (fy1 - fy0) * img_h / step_y
     u_in, v_in = u[inside], v[inside]
     x0 = max(0, min(w - 1, int(math.floor(float(u_in.min()) - 0.5)) - 1))
     y0 = max(0, min(h - 1, int(math.floor(float(v_in.min()) - 0.5)) - 1))
