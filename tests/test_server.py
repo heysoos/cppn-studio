@@ -789,8 +789,8 @@ def test_a_merge_draws_waiting_pictures_says_how_far_it_is_and_leaves_its_note(s
     client, session, _ = served
     session.apply({"op": "add_cppn", "id": "b", "seed": 2})
     session.apply({"op": "add_cppn", "id": "c", "seed": 3})
-    for i in ("b", "c"):
-        session.apply({"op": "set_layer", "id": i, "props": {"blend": "multiply"}})
+    for i, blend in (("b", "multiply"), ("c", "screen")):
+        session.apply({"op": "set_layer", "id": i, "props": {"blend": blend}})
     monkeypatch.setattr(merge, "TILE", 500)
     monkeypatch.setattr(server_module, "MERGE_STATUS_EVERY_S", 0.0)
     first = session.doc.layers[0].id
