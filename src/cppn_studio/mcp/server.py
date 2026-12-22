@@ -160,15 +160,38 @@ class Engine:
                 self.stop()
 
 
+def _error(msg_id, code: int, message: str) -> dict:
+    return {"jsonrpc": "2.0", "id": msg_id, "error": {"code": code, "message": message}}
+
+
 class Server:
     def __init__(self, studio):
         self.studio = studio  # anything with call(name, args): an Engine, or a Studio in tests
 
-    def handle(self, msg: dict) -> dict | None:
+    def answer(self, line: bytes) -> bytes | None:
+        """The reply to one line, whatever is on it; None for notifications. Nothing a client sends
+        may end the server: the document it holds would go with it."""
+        try:
+            msg = json.loads(line)
+        except (ValueError, RecursionError):
+            return json.dumps(_error(None, -32700, "not JSON")).encode("utf-8")
+        try:
+            reply = self.handle(msg)
+            return None if reply is None else json.dumps(reply).encode("utf-8")
+        except Exception as e:
+            return json.dumps(_error(None, -32603, f"internal error: {type(e).__name__}")).encode("utf-8")
+
+    def handle(self, msg) -> dict | None:
         """Answer one message; None for notifications."""
+        if not isinstance(msg, dict):  # a batch too: the protocol no longer has them
+            return _error(None, -32600, "Invalid Request: send one JSON object per line")
         method, msg_id = msg.get("method"), msg.get("id")
         if msg_id is None:
             return None
+        if not isinstance(method, str):
+            return _error(msg_id, -32600, "Invalid Request: no method")
+        if not isinstance(msg.get("params") or {}, dict):
+            return _error(msg_id, -32602, "params must be an object")
         if method == "initialize":
             asked = (msg.get("params") or {}).get("protocolVersion")
             result = {
@@ -190,7 +213,7 @@ class Server:
             except Exception as e:  # a bug must reach the caller as a message, not end the server
                 result = {"content": [{"type": "text", "text": f"internal error: {type(e).__name__}: {e}"}], "isError": True}
         else:
-            return {"jsonrpc": "2.0", "id": msg_id, "error": {"code": -32601, "message": f"unknown method {method!r}"}}
+            return _error(msg_id, -32601, f"unknown method {method!r}")
         return {"jsonrpc": "2.0", "id": msg_id, "result": result}
 
 
@@ -204,12 +227,9 @@ def serve(project: str | None = None, idle: float | None = IDLE_SECONDS) -> None
             for line in sys.stdin.buffer:
                 if not line.strip():
                     continue
-                try:
-                    reply = server.handle(json.loads(line))
-                except ValueError:
-                    reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "not JSON"}}
+                reply = server.answer(line)
                 if reply is not None:
-                    out.write(json.dumps(reply).encode("utf-8") + b"\n")
+                    out.write(reply + b"\n")
                     out.flush()
         finally:
             engine.close()

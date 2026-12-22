@@ -41,7 +41,11 @@ def main(argv: list[str] | None = None) -> None:
     for line in sys.stdin.buffer:
         if not line.strip():
             continue
-        msg = json.loads(line)
+        try:
+            msg = json.loads(line)
+        except (ValueError, RecursionError) as e:  # nested deeper than can be read here
+            reply({"error": f"the call could not be read: {type(e).__name__}"})
+            continue
         if msg.get("op") == "stop":
             try:
                 reply({"meta": studio.snapshot(Path(msg["path"]))})
