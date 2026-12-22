@@ -540,6 +540,17 @@ svg [data-lit] {
   padding: var(--s-2);
 }
 
+/* four methods with their icons fit the width */
+.kit-add .segmented button {
+  padding: 0 3px;
+}
+
+.kit-goal-flags {
+  display: flex;
+  gap: 18px;
+  padding: 4px 0;
+}
+
 .kit-add-head {
   display: block;
   margin: 6px 0 3px;

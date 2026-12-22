@@ -990,8 +990,10 @@ function GoalSettings({ objective: o, index, value, layerId, hasAlpha, onChange,
               <MapFeatureSelect label="Target" side="from" value={o.map_from} initial="brightness" onChange={(map_from) => onChange({ map_from })} />
               <MapFeatureSelect label="Layer" side="to" value={o.map_to} initial="detail" onChange={(map_to) => onChange({ map_to })} />
               {o.map_to === "a" && !hasAlpha && <p className="caption">No transparency to train: set the output to RGBA in the Network tab; the trained colours are kept.</p>}
-              <Setting spec={OBJECTIVE.map_invert} value={o.map_invert} onChange={(map_invert) => onChange({ map_invert })} />
-              <Setting spec={OBJECTIVE.map_local} value={o.map_local} onChange={(map_local) => onChange({ map_local })} />
+              <div className="kit-goal-flags">
+                <Setting spec={OBJECTIVE.map_invert} value={o.map_invert} onChange={(map_invert) => onChange({ map_invert })} />
+                <Setting spec={OBJECTIVE.map_local} value={o.map_local} onChange={(map_local) => onChange({ map_local })} />
+              </div>
               {o.map_local && <Setting spec={OBJECTIVE.map_size} value={o.map_size} onChange={(map_size, g) => onChange({ map_size }, g)} />}
             </>
           )}
