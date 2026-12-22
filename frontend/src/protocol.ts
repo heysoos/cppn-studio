@@ -437,7 +437,7 @@ export type Preset = { name: string; builtin: boolean; net: Partial<Omit<Network
 export type UndoInfo = { canUndo: boolean; canRedo: boolean; undoLabel: string | null; redoLabel: string | null };
 /** A step of the undo history. `op` is the command it began with, `layer` the name its layer had then
  * ("2 layers" for several; null: none), `on` the same for two steps over the same layers. */
-export type Step = { id: number; label: string; op: string; layer: string | null; on: string | null };
+export type Step = { id: number; label: string; op: string; layer: string | null; on: string | null; /** It changes the selection. */ selects?: boolean };
 /** What changed in the history: of the steps from `first` on the first `keep` stay, then come `steps`. `at`: the one the document is at. */
 export type HistoryPatch = { first: number; keep: number; steps: Step[]; at: number };
 export type ProjectInfo = { path: string | null; name: string; dirty: boolean };

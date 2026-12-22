@@ -5,7 +5,7 @@ import type { TargetView } from "../targetView";
 import { create } from "zustand";
 import type { GradHistogram } from "../kit/gradChart";
 import type { Command, Doc, EffectSpec, HistoryRow, Layer, Preset, ProjectInfo, RecentProject, ServerMessage, StateMessage, TrainEvent, TrainStatus, Transform, UndoInfo } from "../protocol";
-import { receiveHistory, receivePictures } from "../history/steps";
+import { maySelect, receiveHistory, receivePictures, useHistory } from "../history/steps";
 import { applyLocal } from "./applyCmd";
 import { viewAfterResize } from "../render/scheduler";
 import { brushOnPick } from "../layers/kinds";
@@ -124,7 +124,10 @@ export type AppState = {
   /** Undos, redos and jumps in the history: how many were asked for, and how many the document here has had. */
   stepsAsked: number;
   stepsDone: number;
-  /** Ask for one of them. */
+  /** The last one asked for that may change the selection, and the last edit sent that does. */
+  stepSelecting: number;
+  selectionSent: number;
+  /** Ask for an undo, a redo or a jump. */
   goStep: (message: { type: "undo" } | { type: "redo" } | { type: "jump"; step: number }) => void;
   /** The selection last dropped, for Reselect. */
   lastSelection: Selection | null;
@@ -195,8 +198,8 @@ function withCopies(state: AppState, wanted: { id: string; copy?: string }[]): P
   };
 }
 
-/** Whether an edit or an undo on its way brings a selection only the engine knows. */
-export const selectionComing = (state: AppState): boolean => state.lastAck < state.selecting || state.stepsDone < state.stepsAsked;
+/** Whether an edit or an undo on its way brings a selection only the engine knows. (An undo that passes no change of the selection does not: what is done after it starts at once.) */
+export const selectionComing = (state: AppState): boolean => state.lastAck < state.selecting || state.stepsDone < state.stepSelecting;
 
 /** The selection as the user makes it: a layer the engine makes for an earlier edit no longer takes it. */
 export function chosen(state: AppState, selectedIds: string[]): Pick<AppState, "selectedIds" | "selectedId" | "picks"> {
@@ -444,7 +447,7 @@ export const useApp = create<AppState>()((set, get) => ({
     for (const each of cmds) {
       const state = get();
       const seq = state.lastSeq + 1;
-      set({ doc: applyLocal(state.doc!, each), lastSeq: seq, ...(each.op === "remove_layer" ? selectionAfterDelete(state, each.id) : {}), ...(each.op === "set_selection" && { selection: each.selection }), ...((each.op === "select_pixels" || (each.op === "paint" && each.on === "selection")) && { selecting: seq }), ...(each.op === "duplicate_layers" ? withCopies(state, each.copies) : {}) });
+      set({ doc: applyLocal(state.doc!, each), lastSeq: seq, ...(each.op === "remove_layer" ? selectionAfterDelete(state, each.id) : {}), ...(each.op === "set_selection" && { selection: each.selection }), ...((each.op === "set_selection" || each.op === "select_pixels" || (each.op === "paint" && each.on === "selection")) && { selectionSent: seq }), ...((each.op === "select_pixels" || (each.op === "paint" && each.on === "selection")) && { selecting: seq }), ...(each.op === "duplicate_layers" ? withCopies(state, each.copies) : {}) });
       sentAt.set(seq, state.picks);
       sender(shared ? { type: "cmd", seq, cmd: each, gesture: shared } : { type: "cmd", seq, cmd: each });
     }
@@ -490,9 +493,13 @@ export const useApp = create<AppState>()((set, get) => ({
   selecting: 0,
   stepsAsked: 0,
   stepsDone: 0,
+  stepSelecting: 0,
+  selectionSent: 0,
   goStep: (message) => {
-    const step = get().stepsAsked + 1;
-    set({ stepsAsked: step });
+    const { stepsAsked, stepsDone, lastAck, selectionSent } = get();
+    const step = stepsAsked + 1;
+    const selects = lastAck < selectionSent || maySelect(useHistory.getState(), step - stepsDone, message.type === "jump" ? message.step : undefined);
+    set({ stepsAsked: step, ...(selects ? { stepSelecting: step } : {}) });
     sender({ ...message, asked: step });
   },
   lastSelection: null,

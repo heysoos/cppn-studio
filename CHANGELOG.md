@@ -78,6 +78,8 @@
   is not selected. `X` switches between Add and Subtract, `Q` or Enter finishes, Esc cancels.
 - The brush, eraser, fill, gradients, Delete, copy, cut and paste follow these selections, partly
   selected pixels included. They are saved with the project, which 0.3.1 and older then cannot open.
+- Fixed: Delete right after undoing a Deselect could delete the whole layer. Keys, clicks and strokes
+  made while a selection is being worked out now happen in the order you made them.
 - For Claude: `select_pixels`, and `paint` with `on: "selection"`.
 
 ### Training goals

@@ -1,6 +1,7 @@
 // While something waits for the selection, all that is done after it waits too, and is then done in order.
 import { beforeEach, describe, expect, it } from "vitest";
 import { selectPixels, undo } from "../actions";
+import { useHistory } from "../history/steps";
 import { setCover } from "../render/covers";
 import "../state/remembered";
 import { DEFAULT_BRUSH } from "../state/brush";
@@ -38,7 +39,7 @@ beforeEach(() => {
   sent = [];
   dropHeld();
   setSender((m) => sent.push(m));
-  useApp.setState({ connected: true, doc: null, lastSeq: 0, lastAck: 0, selecting: 0, stepsAsked: 0, stepsDone: 0, selectedId: null, selectedIds: [], selection: null, lastSelection: null, copiedFrom: null, quick: null, tool: "move", transforming: false, brush: { ...DEFAULT_BRUSH } });
+  useApp.setState({ connected: true, doc: null, lastSeq: 0, lastAck: 0, selecting: 0, stepsAsked: 0, stepsDone: 0, stepSelecting: 0, selectionSent: 0, selectedId: null, selectedIds: [], selection: null, lastSelection: null, copiedFrom: null, quick: null, tool: "move", transforming: false, brush: { ...DEFAULT_BRUSH } });
   answer(null);
   sent = [];
   setCover("aa", { levels: [], width: 4, height: 4, strongest: 1 });
@@ -116,14 +117,45 @@ describe("after a Ctrl-click", () => {
 });
 
 describe("an undo", () => {
-  it("brings a selection that Delete right after it waits for", async () => {
+  const step = (id: number, selects = false) => ({ id, label: "x", op: "x", layer: null, on: null, ...(selects && { selects }) });
+  const history = (...steps: ReturnType<typeof step>[]) => useHistory.setState({ steps, at: 2 });
+
+  it("of a change to the selection: Delete right after it waits for what it brings", async () => {
     app().select("b");
+    history(step(0), step(1), step(2, true));
     undo();
     fire("keydown", { key: "Delete" });
     expect(did()).toEqual(["undo"]); // (it would have deleted the layer)
     answer(PICTURE);
     await turn();
     expect(did()).toEqual(["undo", "clear b"]);
+  });
+
+  it("of anything else keeps nothing waiting, whether or not there is a selection", () => {
+    for (const selection of [null, PICTURE]) {
+      answer(selection);
+      history(step(0), step(1, true), step(2), step(3), step(4, true));
+      undo();
+      expect(selectionPending(app())).toBe(false);
+    }
+  });
+
+  it("counts the undos on their way, the way a jump goes, and an edit the history does not list yet", () => {
+    history(step(0), step(1, true), step(2), step(3));
+    undo();
+    expect(selectionPending(app())).toBe(false);
+    undo();
+    expect(selectionPending(app())).toBe(true);
+    answer(null);
+    app().goStep({ type: "jump", step: 3 });
+    expect(selectionPending(app())).toBe(false);
+    app().goStep({ type: "jump", step: 0 });
+    expect(selectionPending(app())).toBe(true);
+    answer(null);
+    history(step(0), step(1), step(2));
+    app().setSelection(null);
+    undo();
+    expect(selectionPending(app())).toBe(true);
   });
 });
 

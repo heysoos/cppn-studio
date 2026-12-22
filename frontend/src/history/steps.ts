@@ -118,6 +118,14 @@ const KINDS: Record<string, StepKind> = {
   new: "open",
 };
 
+/** Whether `count` undos or redos from the current step, or a jump to the step `to`, may pass one that
+ * changes the selection. Which of them are done already is not known here: all within reach count. */
+export function maySelect({ steps, at }: Pick<HistoryState, "steps" | "at">, count: number, to?: number): boolean {
+  const cur = place(steps, at);
+  const goal = to === undefined ? cur : place(steps, to);
+  return steps.slice(Math.max(0, Math.min(cur, goal) - count + 1), Math.max(cur, goal) + count + 1).some((s) => s.selects);
+}
+
 /** Which icon a step gets, from the command it began with. */
 export function kindOf(step: Step): StepKind {
   return step.label === "Erase" ? "eraser" : (KINDS[step.op] ?? "layer");
