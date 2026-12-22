@@ -603,10 +603,19 @@ svg [data-lit] {
   background: var(--c-bench);
 }
 
-/* at the narrowest panel the choices under pictures are set narrower, so none is cut short */
+/* at the narrowest panel the choices under pictures are set narrower, and those beside a label take
+   room from it, so none is cut short */
 @container (max-width: 260px) {
   .kit-tiles span {
     font-stretch: 84%;
+  }
+
+  .kit-goal-settings .field {
+    grid-template-columns: 62px minmax(0, 1fr);
+  }
+
+  .kit-goal-settings .segmented button {
+    padding: 0 2px;
   }
 }
 

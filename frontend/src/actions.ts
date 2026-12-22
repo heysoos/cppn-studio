@@ -71,12 +71,21 @@ export function chooseTool(tool: Tool, then?: () => void): void {
   });
 }
 
+let passedClean = false; // the document was saved when it was last checked, so nothing was asked
+
 /** True when it is safe to replace the current document. */
 async function mayDiscard(): Promise<boolean> {
   if (!(await leaveTransform())) return false;
   const { project } = useApp.getState();
-  if (!project.dirty) return true;
+  passedClean = !project.dirty;
+  if (passedClean) return true;
   return ask("Discard unsaved changes?", `${project.name} has changes that have not been saved.`, "Discard changes", false);
+}
+
+/** Replaces the document once a file or a size is chosen. A run going on may have made it unsaved since
+ * it was checked: then it asks now. */
+export async function replaceDocument(message: { type: "open"; path: string } | { type: "new"; width: number; height: number; dpi: number; background: string | null }): Promise<void> {
+  if (!passedClean || (await mayDiscard())) send(message);
 }
 
 export async function newProject(): Promise<void> {
@@ -86,7 +95,7 @@ export async function newProject(): Promise<void> {
 export async function openProject(): Promise<void> {
   if (!(await mayDiscard())) return;
   const path = await pick("open");
-  if (path) send({ type: "open", path });
+  if (path) await replaceDocument({ type: "open", path });
 }
 
 export async function openRecent(path: string): Promise<void> {

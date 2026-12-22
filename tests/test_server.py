@@ -697,7 +697,8 @@ def test_preset_thumbnails_are_drawn_from_the_recipes_the_ui_sends(served):
         assert sorted(frames) == [0, 1, 3] and frames[0] != frames[1]
 
         # the first tile is the picture the preset gives when applied
-        session.apply({"op": "apply_preset", "id": layer_id, "name": "Acid Moire", "props": moire["net"], "z": moire["z"]})
+        # (sent as the UI sends it: applied from here, it could change the network while the engine draws it)
+        ws.send_json({"type": "cmd", "seq": 1, "cmd": {"op": "apply_preset", "id": layer_id, "name": "Acid Moire", "props": moire["net"], "z": moire["z"]}})
         ws.send_json({"type": "variations", "layer": layer_id, "mode": "preset", "size": 16, "req": 10, "items": items[:1]})
         ws.send_json({"type": "variations", "layer": layer_id, "mode": "z", "count": 1, "scale": 0, "size": 16, "req": 11})
         tile = same = None

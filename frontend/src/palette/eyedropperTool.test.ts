@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { TOOLS } from "../components/tools";
 import { EYEDROPPER_CURSOR, toolCursor } from "../cursors";
 import { onShortcut } from "../input/shortcuts";
+import { changesColours } from "../state/brush";
 import { setSender, useApp } from "../state/store";
 import { paintDropper } from "./eyedropper";
 
@@ -37,6 +38,12 @@ describe("the Eyedropper tool", () => {
     paintDropper("background").pick("#445566", true);
     expect(brush()).toMatchObject({ colour: "#112233", background: "#445566" });
     expect(sent).toEqual([]);
+  });
+  it("the keys that change the paint colours are told apart, for the drag to hold back", () => {
+    const changes = (key: string, more = {}) => changesColours({ key, ctrlKey: false, metaKey: false, ...more });
+    expect(["x", "X", "d", "D"].every((k) => changes(k))).toBe(true);
+    expect(["Escape", "b", "i", "Alt", "Shift", " "].some((k) => changes(k))).toBe(false);
+    expect(changes("x", { ctrlKey: true })).toBe(false); // cut
   });
   it("Esc in the drag brings the old colour back", () => {
     const dropper = paintDropper("colour");

@@ -60,9 +60,10 @@ def _unpack_training(meta: dict, tensors: dict) -> dict:
 
 
 def save_project(
-    path: Path, doc: Document, nets: NetRegistry, assets: AssetStore, thumb: np.ndarray | None = None
+    path: Path, doc: Document, nets: NetRegistry, assets: AssetStore, thumb: np.ndarray | None = None, every_image: bool = False
 ) -> None:
-    """Write the project atomically: an existing file at `path` survives any failure untouched."""
+    """Write the project atomically: an existing file at `path` survives any failure untouched.
+    `every_image` also keeps the images nothing in the document uses."""
     path = Path(path)
     validate(doc)
     known = set(assets.ids())
@@ -70,6 +71,8 @@ def save_project(
     for asset_id in needed:
         if asset_id not in known:
             raise ProjectError(f"the document references image {asset_id}, which is not in the asset store")
+    if every_image:
+        needed = sorted(known)
 
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")

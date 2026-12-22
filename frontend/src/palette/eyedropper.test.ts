@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { overBackground, parseCss, pixelAt, seenThrough } from "./eyedropper";
+import { overBackground, parseCss, pixelAt, seenThrough, withinView } from "./eyedropper";
 
 describe("reading a colour off the app's own UI", () => {
   it("reads computed colours, with and without alpha, and says when it cannot", () => {
@@ -26,6 +26,14 @@ describe("reading a colour off the app's own UI", () => {
     expect(pixelAt(box, pic, "contain", 10, 50)).toBeNull(); // the empty strip beside it
     expect(pixelAt(box, pic, "cover", 0, 0)).toEqual([0, 2]);
     expect(pixelAt(box, pic, "none", 100, 50)).toEqual([5, 5]);
+  });
+});
+
+describe("the canvas's edges", () => {
+  it("end what can be read, whatever of the document goes on past them", () => {
+    const view = { width: 300, height: 200, dpr: 2 };
+    for (const [x, y] of [[0, 0], [599, 399], [300, 200]]) expect(withinView([x, y], view)).toBe(true);
+    for (const [x, y] of [[-1, 5], [5, -1], [600, 5], [5, 400]]) expect(withinView([x, y], view)).toBe(false);
   });
 });
 

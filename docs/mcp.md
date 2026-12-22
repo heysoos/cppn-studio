@@ -34,7 +34,8 @@ macOS and Linux). Add a project path after `mcp` to open it at start.
 
 The server starts the engine (PyTorch, the GPU) only when a tool is first called, and stops it
 after 10 minutes without a call, so an open Claude session costs little between uses. The next
-call reopens the document as it was; undo cannot go back past that point, and the reply says so.
+call reopens the document as it was, with every image brought in, used by a layer or not; undo cannot
+go back past that point, and the reply says so.
 `--idle-stop SECONDS` changes the wait; `--idle-stop 0` keeps the engine running.
 
 ## Ask
@@ -90,7 +91,7 @@ Speed on an RTX 3080 laptop: a 512 px render takes about 20 ms, a sheet of eight
 | `add_text` | `props`, `transform?`, `above?`, `id?` (as for `add_cppn`). `props` as for `set_text`; the layer's name follows its text until renamed |
 | `set_text` | `id`, `props`: `text`, `font` (a family from `list_fonts`), `style`, `size` (pt at the document's dpi), `leading` (pt; null = auto, 120% of size), `tracking` (1/1000 em), `kerning`, `align` (`left`, `center`, `right`, `justify`), `color`, `stroke_color`, `stroke_width` (canvas px), `stroke_position` (`outside`, `center`, `inside`), `hscale`, `vscale`, `baseline` (pt), `caps`, `bold`, `italic`, `underline` (booleans; forced on any font: bold thickens every outline by 2% of the em each side, italic leans 12°, underline is a rule at the font's own underline position and thickness), `script` (`none`, `sub` or `super`: drawn at the font's OS/2 sub- or superscript size and lifted by its offset, else 0.65 of the size and a lift of 0.14 or 0.33 em), `box` (null for point text, or [width, height] in pt for a paragraph that wraps; lines that don't fit are kept and draw again when the box grows). One style per layer. Scaling through `set_layer` `transform` stays in the transform; only the app bakes an even, unflipped scale into the size (stretches and flips stay in the transform). `rasterize_layer` turns text into pixels |
 | `duplicate_layer` | `id`; optional `copy` (a name for the copy, so later commands in a batch can refer to it; one already used is refused) and `above` (the layer it goes above; default: the one copied) |
-| `duplicate_layers` | `copies`: a list of {`id`, `copy?`, `above?`}, each as for `duplicate_layer` and made in turn. Where these layers read each other (a mask, an image input or a goal made from a layer) the copies read the copies; other layers are read as before |
+| `duplicate_layers` | `copies`: a list of {`id`, `copy?`, `above?`}, each as for `duplicate_layer` and made in turn. Where these layers read each other (a mask, an image input or a goal made from a layer) the copies read the copies; other layers are read as before. The reply lists every copy's id, in the order of `copies` |
 | `remove_layer` | `id` |
 | `rasterize_layer` | `id`: a CPPN layer or imported image becomes a pixel layer at the canvas's full resolution, looking the same, ready to paint. Keeps name, blend, opacity, effects, mask and target. Stops training on it |
 | `apply_effects` | `id`: bake the layer's active effects into pixels at the canvas's full resolution (like `rasterize_layer`), then clear them. Keeps name, blend, opacity, clip, mask and target. Fails when there are no effects switched on. Stops training on it |

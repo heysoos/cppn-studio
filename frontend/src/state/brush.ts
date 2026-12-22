@@ -77,6 +77,11 @@ export function colourKey(brush: Brush, key: string, onMask: boolean): Partial<B
   return null;
 }
 
+/** Whether a key press would change the paint colours. */
+export function changesColours({ key, ctrlKey, metaKey }: { key: string; ctrlKey: boolean; metaKey: boolean }): boolean {
+  return !ctrlKey && !metaKey && colourKey(DEFAULT_BRUSH, key.toLowerCase(), false) !== null;
+}
+
 /** The colours the swatches show, front first: the pair on pixels, greys on a mask (a stroke's effect). */
 export function swatchColours(brush: Brush, onMask: boolean): [string, string] {
   const reveal = "#ffffff"; // theme-ok: a mask's white

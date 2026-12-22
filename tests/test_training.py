@@ -231,7 +231,7 @@ def test_network_inputs_are_built_once_while_nothing_about_them_changes(session,
     calls = _count_input_builds(monkeypatch)
     layer = session.doc.layers[0].id
     session.train_start(layer)
-    for _ in range(3):
+    for _ in range(4):  # each takes one step at least, however busy the computer
         session.train_run(0.05)
     assert session.trainer.step > 3
     assert len(calls) == 1

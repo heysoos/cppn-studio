@@ -1,6 +1,7 @@
 import base64
 import io
 import json
+import os
 import subprocess
 import sys
 
@@ -173,7 +174,7 @@ def test_the_command_starts_a_server_on_stdio(tmp_path):
         input="".join(json.dumps(m) + "\n" for m in lines).encode(),
         capture_output=True,
         timeout=120,
-        env={**__import__("os").environ, "CPPN_STUDIO_HOME": str(tmp_path / "home")},
+        env={**os.environ, "CPPN_STUDIO_HOME": str(tmp_path / "home")},
     )
     replies = [json.loads(line) for line in done.stdout.decode().splitlines() if line.strip()]
     assert [r["id"] for r in replies] == [1, 2]
@@ -260,7 +261,7 @@ def test_closing_the_server_stops_its_engine(tmp_path):
         {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}}},
         {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "new_project", "arguments": {"width": 200, "height": 100}}},
     ]
-    env = {**__import__("os").environ, "CPPN_STUDIO_HOME": str(tmp_path / "home"), "CUDA_VISIBLE_DEVICES": "-1"}
+    env = {**os.environ, "CPPN_STUDIO_HOME": str(tmp_path / "home"), "CUDA_VISIBLE_DEVICES": "-1"}
     # the engine inherits stderr: if it outlived the server, this would wait for it and time out
     done = subprocess.run(
         [sys.executable, "-m", "cppn_studio.cli", "mcp"],
@@ -271,3 +272,108 @@ def test_closing_the_server_stops_its_engine(tmp_path):
     )
     replies = [json.loads(line) for line in done.stdout.decode().splitlines() if line.strip()]
     assert [r["id"] for r in replies] == [1, 2] and replies[1]["result"]["isError"] is False, done.stderr.decode()[-2000:]
+
+
+def _said(engine, name, **args):
+    return "\n".join(c["text"] for c in engine.call(name, args) if c["type"] == "text")
+
+
+def test_images_no_layer_uses_survive_a_stop(engine, tmp_path):
+    from cppn_studio.mcp.server import RESTARTED
+
+    unused = json.loads(_said(engine, "import_image", path=str(_png_file(tmp_path / "a.png"))))["id"]
+    removed = json.loads(_said(engine, "import_image", path=str(_png_file(tmp_path / "b.png", 48))))["id"]
+    layer = _said(engine, "apply", commands=[{"op": "add_image", "asset": removed}]).split()[-1]
+    engine.call("apply", {"commands": [{"op": "remove_layer", "id": layer}]})
+    for _ in range(2):  # and the stop after that
+        assert engine.stop()
+        assert RESTARTED in _said(engine, "get_document")
+    assert "new layer ids" in _said(engine, "apply", commands=[{"op": "add_image", "asset": unused}])
+    assert engine.stop()
+    assert "new layer ids" in _said(engine, "apply", commands=[{"op": "add_image", "asset": removed}])
+
+
+def test_a_saved_file_holds_only_the_images_in_use(studio, tmp_path):
+    import zipfile
+
+    used = json.loads(_text(studio.call("import_image", {"path": str(_png_file(tmp_path / "a.png"))})))["id"]
+    studio.call("import_image", {"path": str(_png_file(tmp_path / "b.png", 48))})
+    studio.call("apply", {"commands": [{"op": "add_image", "asset": used}]})
+    studio.call("save_project", {"path": str(tmp_path / "p.cppn")})
+    names = zipfile.ZipFile(tmp_path / "p.cppn").namelist()
+    assert [n for n in names if n.startswith("assets/")] == [f"assets/{used}.png"]
+
+
+def test_duplicating_layers_reports_every_copy(studio):
+    s = studio.session
+    a = _layer(studio)
+    b = s.apply({"op": "add_cppn"})
+
+    def apply(*commands):
+        said = _text(studio.call("apply", {"commands": list(commands)}))
+        return said.split("new layer ids: ")[1].split(", ")
+
+    def copied(layer_id):  # the copy stands right above its layer
+        ids = [l.id for l in s.doc.layers]
+        return ids[ids.index(layer_id) + 1]
+
+    made = apply({"op": "duplicate_layers", "copies": [{"id": b}, {"id": a}]})
+    assert made == [copied(b), copied(a)]  # in the order asked for
+    twice = apply({"op": "duplicate_layers", "copies": [{"id": a}, {"id": a, "copy": "mine"}]})
+    assert len(set(twice)) == 2 and twice[1] == "mine" == copied(a) and all(s.find_layer(i) for i in twice)
+    mixed = apply({"op": "add_cppn"}, {"op": "duplicate_layers", "copies": [{"id": a}, {"id": b}]}, {"op": "set_layer", "id": a, "props": {"opacity": 0.5}}, {"op": "duplicate_layer", "id": b})
+    assert len(mixed) == 4 and mixed[3] == copied(b) and len(set(mixed)) == 4
+    # what the UI is told of a command is as before: one id
+    assert s.apply({"op": "duplicate_layers", "copies": [{"id": a}, {"id": b}]}) == copied(b)
+
+
+_DEEP = b"[" * 200_000
+
+
+@pytest.mark.parametrize(
+    "line, code",
+    [
+        (b"[1,2]", -32600),
+        (b'"x"', -32600),
+        (b"7", -32600),
+        (b"null", -32600),
+        (b'[{"jsonrpc":"2.0","id":1,"method":"ping"}]', -32600),
+        (b'{"jsonrpc":"2.0","id":1}', -32600),
+        (b'{"jsonrpc":"2.0","id":1,"method":["ping"]}', -32600),
+        (b'{"jsonrpc":"2.0","id":1,"method":"initialize","params":[1]}', -32602),
+        (b'{"jsonrpc":"2.0","id":1,"method":"tools/call","params":"x"}', -32602),
+        (b"{oops", -32700),
+        (b"\xff\xfe\x00", -32700),
+        (_DEEP, -32700),
+        (b'{"id":1,"method":"ping","params":' + b"[" * 200_000 + b"]" * 200_000 + b"}", -32700),
+    ],
+    ids=lambda v: v[:24].decode("latin-1") if isinstance(v, bytes) else None,
+)
+def test_a_line_that_is_no_request_is_refused(studio, line, code):
+    reply = json.loads(Server(studio).answer(line))
+    assert reply["error"]["code"] == code
+
+
+def test_a_notification_is_not_answered(studio):
+    server = Server(studio)
+    assert server.answer(b'{"jsonrpc":"2.0","method":"notifications/initialized"}') is None
+    assert server.answer(b'{"jsonrpc":"2.0","method":"notifications/x","params":[1]}') is None
+
+
+def test_nothing_sent_ends_the_server_or_its_document(tmp_path):
+    env = {**os.environ, "CUDA_VISIBLE_DEVICES": "-1", "CPPN_STUDIO_HOME": str(tmp_path / "home")}
+    call = lambda n, name, args: json.dumps({"jsonrpc": "2.0", "id": n, "method": "tools/call", "params": {"name": name, "arguments": args}}).encode()  # noqa: E731
+    lines = [
+        call(1, "new_project", {"width": 321, "height": 200}),
+        b"[1,2]", b'"x"', _DEEP, b"\xff", b"\r", b'{"id":{"a":[1]},"method":"ping"}',
+        b'{"id":2,"method":"tools/call","params":{"name":["a"],"arguments":{}}}',
+        call(3, "render", [1]), call(4, "render", "abc"), call(5, "render", {"width": "wide"}), call(6, "render", {"nope": 1}),
+        call(7, "apply", {"commands": [1, None]}), call(8, "apply", {"commands": 5}), call(9, "try_variations", {"variations": [3]}),
+        call(10, "export", {"path": "\x00"}), call(11, "get_document", {}),
+    ]  # fmt: skip
+    done = subprocess.run([sys.executable, "-m", "cppn_studio.cli", "mcp"], input=b"\n".join(lines) + b"\n", capture_output=True, timeout=180, env=env)
+    replies = [json.loads(line) for line in done.stdout.splitlines()]
+    assert done.returncode == 0, done.stderr.decode()[-2000:]
+    assert [r["id"] for r in replies] == [1, None, None, None, None, {"a": [1]}, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    assert all(r["result"]["isError"] for r in replies if isinstance(r["id"], int) and 2 <= r["id"] <= 10)
+    assert "321 x 200" in replies[-1]["result"]["content"][0]["text"]
