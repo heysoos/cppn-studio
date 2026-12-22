@@ -48,6 +48,8 @@
   file can place one.
 - Fixed: chalk, spatter and scattered strokes on a turned or flipped layer or mask changed their
   pattern when the button was let go. They now stay as they were drawn.
+- Fixed: a faint dark ring appeared round a hard-edged stroke when it was finished, and round any
+  hard edge against transparency. It was only on the canvas, never in exports.
 
 ### Training goals
 
