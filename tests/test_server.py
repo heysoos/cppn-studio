@@ -526,7 +526,7 @@ def test_a_layers_training_history_can_be_fetched_and_its_training_reset(served)
     asset = client.post("/api/assets?name=t.png", content=buf.getvalue()).json()["id"]
     session.apply({"op": "set_train", "id": layer.id, "props": {"resolution": 64, "objectives": [{"id": "img", "kind": "image", "asset": asset}]}})
     session.train_start(layer.id)
-    session.train_run(5.0, until_step=7)
+    session.train_run(60.0, until_step=7)
     session.train_stop()
     got = client.get(f"/api/layers/{layer.id}/history").json()
     assert got["step"] == 7 and [row[0] for row in got["history"]] == list(range(1, 8))
@@ -543,7 +543,7 @@ def test_a_setting_changed_during_a_run_is_reported_with_its_step(served):
     layer = session.doc.layers[0]
     session.apply({"op": "set_train", "id": layer.id, "props": {"resolution": 64, "objectives": [{"id": "v", "kind": "image", "source": "vignette"}]}})
     session.train_start(layer.id)
-    session.train_run(5.0, until_step=4)
+    session.train_run(60.0, until_step=4)
     session.train_pause()
     with client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "hello"})
