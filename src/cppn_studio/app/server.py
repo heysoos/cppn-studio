@@ -162,6 +162,7 @@ class Engine:
         self._train_reported = 0.0
         self._events_sent = -1  # session.events_version last sent to train_conn
         self._train_told = None  # (layer, status) last sent to train_conn
+        self._dirty_told = False  # whether the last state sent called the project unsaved
 
     # --------------------------------------------------------------- helpers
 
@@ -202,6 +203,7 @@ class Engine:
     def _state(self, conn: Connection, **extra) -> dict:
         """The whole state, stamped with the newest edit of this client's it includes, so the client
         can ignore a state that is older than edits it is already showing."""
+        self._dirty_told = self.session.dirty
         return {"type": "state", **self.session.state(), **extra, "ack": conn.last_seq}
 
     def _layer(self, layer_id):
@@ -413,8 +415,8 @@ class Engine:
             if not running or now - self._train_reported >= TRAIN_STATUS_EVERY_S:
                 self._train_reported = now
                 self._train_status()
-            if not running:
-                conn.send(self._state(conn))  # the finished run is now an undo step
+            if not running or s.dirty != self._dirty_told:  # the finished run is now an undo step; the first step made the project unsaved
+                conn.send(self._state(conn))
         if running:
             self.worker.submit(self._train_tick, priority=BACKGROUND)
         else:

@@ -20,6 +20,12 @@
 - The rough first picture of a slow layer is as sharp as this computer can draw in time: the engine
   learns its speed as it goes.
 
+### Training
+
+- Fixed: **a training run counts as unsaved work from its first step**, not only once it stops. Opening
+  or starting another project during a run asks first, and the run is autosaved like any edit.
+- A project saved or recovered part way through a run knows how many steps it was trained.
+
 ## 0.3.0
 
 CPPN Maker is now **CPPN Studio**. Projects from 0.2.2 open and look the same, and your settings,
