@@ -4,7 +4,7 @@ import { pasteSoon } from "./clipboard";
 import { brushTarget } from "../layers/kinds";
 import { brushKey, colourKey, type Brush } from "../state/brush";
 import { moveSelection } from "../state/selection";
-import { leaveQuick } from "../state/quick";
+import { leaveQuick, quickErases, setQuickErase } from "../state/quick";
 import { holding, selectionPending, whenSelected } from "../state/selecting";
 import { canvasRect } from "../render/scheduler";
 import { newGestureId, paints, selectedLayer, useApp, type AppState, type Tool } from "../state/store";
@@ -40,7 +40,8 @@ export function colourOnMask(state: AppState): boolean {
   return !!state.quick || ((paints(state.tool) || state.tool === "fill") && onMask(state));
 }
 
-export function onShortcut(event: KeyboardEvent): void {
+/** `waited`: the key was held back until the selection was known. */
+export function onShortcut(event: KeyboardEvent, waited = false): void {
   const ui = useUi.getState();
   const state = useApp.getState();
   const focused = describe(event.target);
@@ -50,7 +51,7 @@ export function onShortcut(event: KeyboardEvent): void {
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   if (needsSelection(key, mod) && (holding() || selectionPending(state))) {
     if (!mod || !"cx".includes(key)) event.preventDefault(); // (the browser's clipboard event is to follow)
-    return whenSelected(() => onShortcut(event));
+    return whenSelected(() => onShortcut(event, true));
   }
   let handled = true;
   let native = false; // copy, cut and paste let the browser's clipboard event follow (input/clipboard.ts)
@@ -96,10 +97,11 @@ export function onShortcut(event: KeyboardEvent): void {
   else if (!mod && (key === "Delete" || key === "Backspace") && state.quick) state.selection && state.setSelection(null, "Deselect");
   else if (!mod && (key === "Delete" || key === "Backspace") && state.selection) clearInside(state);
   else if (!mod && (key === "Delete" || key === "Backspace")) deleteSelected();
+  else if (!mod && state.quick && (key === "x" || key === "d")) setQuickErase(key === "x" && !quickErases(state));
   else if (!mod && (change = colourKey(state.brush, key, colourOnMask(state)))) state.setBrush(change);
   else if (!mod && TOOLS[key]) chooseTool(TOOLS[key]);
   else if (!mod && paints(state.tool) && (change = brushKey(state.brush, key, event.shiftKey, onMask(state), state.tool))) state.setBrush(change);
-  else if (ARROWS[key] && (event.defaultPrevented || focused?.role === "combobox")) handled = false; // the control in focus had it
+  else if (ARROWS[key] && ((event.defaultPrevented && !waited) || focused?.role === "combobox")) handled = false; // the control in focus had it
   else if (!mod && ARROWS[key] && (state.tool === "marquee" || state.quick)) {
     // with the marquee, and in Quick mask, the arrows move the selection, never the layer
     const step = (event.shiftKey ? 10 : 1) / state.viewport.zoom;

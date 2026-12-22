@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { antsShade, insideGrid, selectionEdges } from "./ants";
+import { antsShade, carried, insideGrid, selectionEdges } from "./ants";
 import type { Selection } from "../state/selection";
 
 // a 20 x 20 grid of pixels, one document unit each, with pixel (x, y) centred on (x + 0.5, y + 0.5)
@@ -35,6 +35,15 @@ describe("the selection's outline", () => {
     expect(edge(4, 10)).toBe(true);
     expect(edge(10, 10)).toBe(false);
     expect(edge(0, 0)).toBe(false); // the grid's border is not an edge
+  });
+
+  it("goes along with a view that moves", () => {
+    const from = { width: 200, height: 100, key: "", cx: 0, cy: 0, zoom: 50 };
+    const to = { width: 300, height: 100, key: "", cx: 0.5, cy: -0.25, zoom: 100 };
+    const { k, x, y } = carried(from, to);
+    const on = (v: typeof from, dx: number, dy: number) => [v.width / 2 + (dx - v.cx) * v.zoom, v.height / 2 + (dy - v.cy) * v.zoom];
+    const [sx, sy] = on(from, 0.7, 0.3);
+    expect([sx * k + x, sy * k + y].map((v) => +v.toFixed(6))).toEqual(on(to, 0.7, 0.3).map((v) => +v.toFixed(6)));
   });
 
   it("marches: the dashes alternate along a line and move with the phase", () => {

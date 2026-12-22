@@ -6,21 +6,22 @@ import { selectionReady } from "./selection";
 import { useApp, type AppState } from "./store";
 
 let held: (() => void)[] = [];
+let releasing = false; // one of those held is being done: what it asks for itself comes before the rest
 
 export function selectionPending(state: AppState): boolean {
   return state.lastAck < state.selecting || (!!state.selection && !selectionReady(state.selection));
 }
 
 /** Whether something is held: what comes after it has to wait as well. */
-export const holding = (): boolean => held.length > 0;
+export const holding = (): boolean => held.length > 0 && !releasing;
 
 /** Runs `run` now, or once the selection is known. */
 export function whenSelected(run: () => void): void {
-  if (!held.length && !selectionPending(useApp.getState())) run();
+  if (!holding() && !selectionPending(useApp.getState())) run();
+  else if (releasing) held.unshift(run);
   else held.push(run);
 }
 
-let releasing = false;
 function release(): void {
   if (releasing) return;
   releasing = true;

@@ -6,6 +6,7 @@ import { useUi } from "../actions";
 import { colourOnMask } from "../input/shortcuts";
 import { helpAttrs } from "../kit/help";
 import { colourKey, DEFAULT_BRUSH, DEFAULT_COLOURS_KEY, SWAP_COLOURS_KEY, swatchColours } from "../state/brush";
+import { quickErases, setQuickErase } from "../state/quick";
 import { useApp } from "../state/store";
 
 export function ColourSwatches() {
@@ -13,9 +14,10 @@ export function ColourSwatches() {
   const setBrush = useApp((s) => s.setBrush);
   const onMask = useApp((s) => colourOnMask(s));
   const quick = useApp((s) => !!s.quick);
-  const [front, back] = swatchColours(brush, onMask);
-  const swap = () => setBrush(colourKey(brush, "x", onMask)!);
-  const reset = () => setBrush(colourKey(brush, "d", onMask)!);
+  const erases = useApp(quickErases);
+  const [front, back] = swatchColours(quick ? { ...brush, erase: erases } : brush, onMask);
+  const swap = () => (quick ? setQuickErase(!erases) : setBrush(colourKey(brush, "x", onMask)!));
+  const reset = () => (quick ? setQuickErase(false) : setBrush(colourKey(brush, "d", onMask)!));
   const swatch = (which: "colour" | "background", value: string, name: string, help: string) =>
     onMask ? (
       <button type="button" className={`colour-swatch tool-${which}`} style={{ background: value }} aria-label={name} onClick={swap} {...(quick ? helpAttrs(name, "In Quick mask white adds to the selection and black subtracts.", "Click swaps · `X` swaps · `D` adds") : helpAttrs(name, "On a mask the colours are Reveal (white) and Hide (black).", "Click swaps · `X` swaps · `D` reveals"))} />

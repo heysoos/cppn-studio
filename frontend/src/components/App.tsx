@@ -230,14 +230,15 @@ export function App() {
   const ready = useApp((s) => !!s.doc);
   const dialog = useUi((s) => s.dialog);
   useEffect(() => {
-    window.addEventListener("keydown", onShortcut);
+    const onKey = (event: KeyboardEvent) => onShortcut(event);
+    window.addEventListener("keydown", onKey);
     window.addEventListener("copy", onCopy);
     window.addEventListener("cut", onCopy);
     window.addEventListener("paste", onPaste);
     const stopFocus = dropPointerFocus(window, document);
     return () => {
       stopFocus();
-      window.removeEventListener("keydown", onShortcut);
+      window.removeEventListener("keydown", onKey);
       window.removeEventListener("copy", onCopy);
       window.removeEventListener("cut", onCopy);
       window.removeEventListener("paste", onPaste);

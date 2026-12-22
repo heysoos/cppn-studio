@@ -6,6 +6,15 @@ import { Stamper, TIP_NAMES, TIP_PRESETS, hash32, stampCoverage, type TipName } 
 const { width, height, radius, seed, points } = fixture as unknown as { width: number; height: number; radius: number; seed: number; points: [number, number][] };
 const engine = fixture.coverage as Record<string, number[]>;
 
+it("says only what was touched since it was last asked", () => {
+  const s = new Stamper(200, 40, 5, TIP_PRESETS.hard.tip, 1, 1, [10, 20]);
+  s.lineTo(150, 20);
+  s.takeFresh();
+  s.lineTo(160, 20);
+  const { x0, x1 } = s.takeFresh()!;
+  expect([x0 > 130, x1 < 180]).toEqual([true, true]);
+});
+
 describe("brush tips, as the engine stamps them", () => {
   it("has the engine's presets", () => {
     expect(Object.fromEntries(TIP_NAMES.map((n) => [n, TIP_PRESETS[n]]))).toEqual(fixture.presets);
