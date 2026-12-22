@@ -20,7 +20,7 @@ import { toolCursor } from "../cursors";
 import { contentExtent, cursorFor, grabAt, handles, inside as insideBox, layerBox, ShownExtents, stretchAt, strokeExtent, turnTo, type Box } from "../transformBox";
 import { LoupeChip } from "../palette/ColourPicker";
 import { overBackground, paintDropper, setCanvasReader, showLoupe, withinView, type CanvasReader } from "../palette/eyedropper";
-import { copySource, heldByMerge, marks, newGestureId, paints, selectedLayer, selectedLayers, useApp, type AppState, type Brush, type Eyedropper } from "../state/store";
+import { copySource, heldByMerge, marks, mergeGroups, newGestureId, paints, selectedLayer, selectedLayers, useApp, type AppState, type Brush, type Eyedropper } from "../state/store";
 import { changesColours, strokeCommand } from "../state/brush";
 import { dragMode, fillCommand, fillStops, snapAngle, marqueeLabel, marqueeOutlines, marqueeResult, paintSelection, selectionBounds, type Selection, type SelectionOp } from "../state/selection";
 import { Ants, MARCH_MS } from "../render/ants";
@@ -579,7 +579,7 @@ export function CanvasView() {
         if (previous.doc) {
           const before = scene(previous);
           if (swapped(previous.doc, state.doc)) {
-            const next = new Hold(before, state as Shown);
+            const next = new Hold(before, state as Shown, mergeGroups);
             hold = next.now.size ? next : null; // none: undone before the pictures came
             ledger.keep(new Set(state.doc.layers.map((l) => l.id).filter((id) => !next.now.has(id)))); // a picture still to come is of the old layer
           } else hold?.follow(state.doc);

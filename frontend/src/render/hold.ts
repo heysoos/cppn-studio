@@ -45,10 +45,16 @@ export class Hold {
   private seq: number | undefined;
   private at: { tx: number; ty: number } | null = null;
 
-  constructor(before: Shown, after: Shown) {
+  /** `merges`: the layers that went into each merge known of. */
+  constructor(before: Shown, after: Shown, merges: string[][] = []) {
     this.before = before;
-    this.was = apart(before.doc, after.doc);
-    this.now = new Set(apart(after.doc, before.doc));
+    const [was, now] = [apart(before.doc, after.doc), apart(after.doc, before.doc)];
+    // a layer painted on in the meantime has another image too, but is no part of the swap
+    const swap = [...was.filter((id) => !now.includes(id)), ...now.filter((id) => !was.includes(id))];
+    const merge = swap.length ? [...merges].reverse().find((ids) => swap.every((id) => ids.includes(id))) : undefined;
+    const part = (id: string) => !merge || merge.includes(id);
+    this.was = was.filter(part);
+    this.now = new Set(now.filter(part));
     this.soloAfter = after.solo;
     this.doc = before.doc;
     this.follow(after.doc);

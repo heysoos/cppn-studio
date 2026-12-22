@@ -6,7 +6,7 @@ import { planCopies, type Copy } from "./multi";
 import { pick, send, uploadAsset } from "./net/socket";
 import { showClearing } from "./render/clearing";
 import { canvasRect } from "./render/scheduler";
-import { chosen, heldByMerge, isMerging, MERGING, newGestureId, noteRedo, selectedLayer, selectedLayers, useApp, type AppState, type Tool } from "./state/store";
+import { chosen, heldByMerge, isMerging, mergeGroups, MERGING, newGestureId, noteRedo, selectedLayer, selectedLayers, useApp, type AppState, type Tool } from "./state/store";
 import type { Selection } from "./state/selection";
 import { commitText } from "./text/session";
 import type { Command } from "./protocol";
@@ -258,6 +258,7 @@ function sendMerge(cmd: Command, ids: string[]): void {
   useApp.getState().sendCmd(cmd);
   const merging = { seq: useApp.getState().lastSeq, ids };
   useApp.setState({ merging });
+  if (ids.length) mergeGroups.push(ids);
   setTimeout(() => {
     const state = useApp.getState();
     if (state.merging === merging && isMerging(state)) state.notify(MERGING, "info");

@@ -304,6 +304,9 @@ function effectAfter(selected: Record<string, string>, msg: StateMessage): Recor
 /** What a merge that takes a while says; the engine adds how far it is. Gone once it is done. */
 export const MERGING = "Merging…";
 
+/** The layers each merge asked for here takes away, oldest first: how the canvas tells them from a layer painted on meanwhile. */
+export const mergeGroups: string[][] = [];
+
 /** Whether a merge is under way: until its reply is in, the document here is the one from before it. */
 export const isMerging = ({ merging, lastSeq, lastAck }: AppState): boolean => !!merging && merging.seq <= lastSeq && lastAck < merging.seq;
 

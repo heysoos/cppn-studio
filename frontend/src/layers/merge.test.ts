@@ -251,6 +251,11 @@ describe("the canvas until the new pictures are here", () => {
     h.take("layer", frame("b", "b1"), 1, "b1");
     expect([over(h, after), h.taken().layers.length]).toEqual([true, 1]);
   });
+  it("a layer painted on during the merge is drawn as it is, not held", () => {
+    const canvas = { ...before, doc: doc(pixels("a", "plain"), b, c) };
+    const h = new Hold(canvas, shown(doc(pixels("a", "painted"), pixels("b", "m")), {}), [["b", "c"], ["a", "x"]]);
+    expect([h.was, [...h.now]]).toEqual([["b", "c"], ["b"]]);
+  });
   it("an undo waits for every layer that comes back", () => {
     const h = new Hold(after, before);
     expect(order(h)).toEqual(["a", "b"]);
