@@ -114,8 +114,18 @@
   their layer moves.
 - Fixed: the rough first picture of a slow layer had its effects at the wrong size and place.
 
+### Weights
+
+- **Per group** (Network tab, Weights): draw the inputs, latent, hidden weights, biases and readout of a
+  tanh network each their own way. Pick a group in the diagram or the list, drag its histogram's marks to
+  set the spread, and choose its distribution. The other groups keep their weights, and right-click
+  resets. Existing projects and seeds look the same.
+- A **Custom** tile after Kaiming is lit while any group is changed, and opens Per group.
+- A project with changed groups needs 0.3.2; others still open in 0.3.1.
+
 ### MCP
 
+- `set_net` takes `init_groups`, the same settings.
 - **The MCP server is light while idle**: about 20 MB instead of 150–500 MB and no GPU memory. It
   starts the engine on the first tool call and stops it after 10 minutes without one
   (`--idle-stop`); the next call reopens the document as it was, without its undo history.
@@ -123,6 +133,11 @@
 - `duplicate_layers` reports the id of every copy, not only the last.
 - Fixed: a message that was not a JSON object ended the server and lost the unsaved document. It is now
   refused with an error.
+
+### Speed
+
+- **Training Fourier networks is about 1.5x faster**, and they draw about 15% faster. The Structure goal and the
+  weight anchor cost less in every network.
 
 ## 0.3.1 (not released yet)
 

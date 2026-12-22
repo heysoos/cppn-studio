@@ -58,6 +58,15 @@
   border-style: dashed;
 }
 
+/* Custom, with no group changed. */
+.init-tile[data-dim] > * {
+  opacity: 0.4;
+}
+
+.init-tile[data-dim]:hover > * {
+  opacity: 0.75;
+}
+
 /* Clicked, and the canvas is still drawing the layer the new way. */
 .init-tile[data-busy] {
   position: relative;
@@ -635,4 +644,185 @@ button.rates-chip:hover {
   .rates-legend {
     display: none;
   }
+}
+
+/* Per group: the network's groups of weights, drawn and listed, and the picked one's settings. */
+.pg .kit-card {
+  margin: 8px 0 4px;
+}
+
+.pg .kit-card-value {
+  width: auto;
+  margin-left: auto;
+  padding-right: 6px;
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+
+.pg .kit-card-body {
+  gap: 4px;
+  padding: 0 8px 10px;
+}
+
+.pg-fit {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.pg-net {
+  display: block;
+}
+
+.pg-net text {
+  fill: var(--c-ink-dim);
+  font-size: 10.5px;
+}
+
+.pg-net text[data-near] {
+  fill: var(--c-ink);
+}
+
+.pg-net text[data-on] {
+  fill: var(--c-accent-strong);
+}
+
+.pg-web,
+.pg-biases {
+  fill: none;
+  stroke: var(--c-ink-dim);
+}
+
+.pg-web { opacity: 0.154; }
+.pg-biases { opacity: 0.5; }
+
+.pg-web[data-near],
+.pg-biases[data-near],
+.pg-web[data-on],
+.pg-biases[data-on] {
+  stroke: var(--c-accent);
+}
+
+.pg-web[data-near] { opacity: 0.385; }
+.pg-biases[data-near] { opacity: 0.7; }
+.pg-web[data-on] { opacity: 0.55; }
+.pg-biases[data-on] { opacity: 1; }
+.pg-dots { fill: var(--c-ink-dim); }
+
+.pg-latent {
+  fill: var(--c-accent);
+  opacity: 0.7;
+}
+
+.pg-hit {
+  fill: transparent;
+  cursor: pointer;
+}
+
+.pg-lines {
+  position: relative;
+}
+
+.pg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.pg-line {
+  display: grid;
+  grid-template-columns: 46px 34px minmax(0, 1fr) auto 5px;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 4px 0 6px;
+  background: none;
+  border: 0;
+  border-radius: 3px;
+  color: var(--c-ink-dim);
+  font-size: var(--fs-small);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pg-line:hover,
+.pg-line[data-near] {
+  background: var(--c-field);
+  color: var(--c-ink);
+}
+
+.pg-line[aria-pressed="true"] {
+  background: var(--c-field);
+  box-shadow: inset 2px 0 0 var(--c-accent);
+  color: var(--c-ink);
+}
+
+.pg-line[aria-pressed="true"] .pg-name {
+  font-weight: var(--fw-strong);
+}
+
+.pg-line .init-glyph {
+  height: 18px;
+}
+
+.pg-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.pg-moved[data-on] {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--c-accent);
+}
+
+/* the layer as a drag has it, over the list while it lasts: the preview above may be out of sight */
+.pg-live {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+
+.pg-live canvas {
+  display: block;
+  width: 132px;
+  max-height: 114px;
+  aspect-ratio: var(--canvas-aspect, 1);
+  object-fit: contain;
+  background: var(--c-well);
+  border: 1px solid var(--c-line);
+  border-radius: 6px;
+}
+
+.pg-big {
+  display: block;
+  width: 100%;
+  height: 92px;
+  background: var(--c-field);
+  border: 1px solid var(--c-line-soft);
+  border-radius: 6px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.pg .kit-chips > button {
+  height: 26px;
+  padding: 2px;
+  font-size: 11px;
+}
+
+/* no setting of its own: the row keeps its place, dimmed */
+.pg-own[data-na] {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.pg-own[data-na] .meter-value {
+  font-size: 0;
+}
+
+.pg-own[data-na] .meter-value::after {
+  content: "–";
+  font-size: var(--fs-small);
 }

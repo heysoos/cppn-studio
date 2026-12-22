@@ -53,7 +53,7 @@ from ..train.losses import vgg_weights_present
 from ..text.routes import add_font_routes
 from .worker import BACKGROUND, FAST, RENDER, Worker
 
-INIT_FIELDS = ("init", "init_weight", "init_bias", "init_nu", "init_k")  # what a starting-weights preview may change
+INIT_FIELDS = ("init", "init_weight", "init_bias", "init_nu", "init_k", "init_groups")  # what a starting-weights preview may change
 
 TRAIN_SLICE_S = 0.04  # a slice of training with nothing waiting; an edit or a picture ends it at the next step
 TRAIN_STATUS_EVERY_S = 0.2

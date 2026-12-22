@@ -130,11 +130,13 @@ def shape_signature(spec: NetworkSpec) -> tuple:
 
 
 def _init_signature(spec: NetworkSpec) -> tuple:
+    # the groups drawn their own way, if any
+    groups = tuple((g, *sorted(entry.items())) for g, entry in sorted(spec.init_groups.items()))
     if spec.init == "classic":
-        return ()  # the default draw: nothing to add
+        return groups  # the default draw: nothing to add
     if spec.init in STANDARD_INITS:
-        return (spec.init,)  # the scales do not apply
-    return (spec.init, spec.init_weight, spec.init_bias, spec.init_nu, spec.init_k)
+        return (spec.init, *groups)  # the scales do not apply
+    return (spec.init, spec.init_weight, spec.init_bias, spec.init_nu, spec.init_k, *groups)
 
 
 class CPPNNet(nn.Module):
@@ -201,8 +203,10 @@ class CPPNNet(nn.Module):
         # `u` through (weight, bias) is the layer being worked out, before its activation. A layer
         # without one (the input sum, by default) is folded into the next: two matrices multiplied
         # once, in place of a wide layer for every pixel. The same function, gradients included.
-        u = self.features(inputs) if self.fourier else inputs
-        weight, bias = self.inp.weight, self.zin(zs)
+        u, weight, bias = inputs, self.inp.weight, self.zin(zs)
+        if self.fourier:
+            u, size = self._waves(inputs)
+            weight = weight * size
         for i, lin in enumerate([*self.hidden, self.readout]):
             name = layer_activation(self.spec, i)
             if name == "none" and _folds(u.shape[1], *lin.weight.shape):
@@ -212,6 +216,17 @@ class CPPNNet(nn.Module):
                 u = _ACTS[name](F.linear(u, weight, bias))
                 weight, bias = lin.weight, lin.bias
         return self._finish(F.linear(u, weight, bias))
+
+    def _waves(self, inputs: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """`features` before each wave's size, and those sizes: for the next matrix to take in, as the
+        first one takes in the frequencies and phases. Pixels pay for the angles, cosines and sines only."""
+        if self.classic:
+            turns = (self.proj.weight * self.freq[:, :, None]).flatten(0, 1)
+            shift = (self.proj.bias * self.freq + self.phase).flatten()
+            cos, sin = F.linear(inputs, turns, shift).chunk(2, dim=1)
+            return torch.cat([torch.cos(cos), torch.sin(sin)], dim=1), self.amp.flatten()
+        p = 2 * math.pi * (inputs @ self.waves.T)
+        return torch.cat([torch.cos(p), torch.sin(p)], dim=1), self.band.repeat(2)
 
     def features(self, inputs: torch.Tensor) -> torch.Tensor:
         """The Fourier features of `inputs` (N, n_inputs): (N, 2 * fourier_dim), cosines first."""
@@ -507,6 +522,10 @@ def build_network(spec: NetworkSpec, device) -> CPPNNet:
     with torch.inference_mode(False):
         net = CPPNNet(spec)
         _init(net, spec)
+        if spec.init_groups and not net.sine and not net.mfn:
+            from .groups import redraw_groups
+
+            redraw_groups(net, spec)
         return net.to(device)
 
 

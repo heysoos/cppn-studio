@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fanOut, pickLayers, placeGroup } from "./multi";
-import type { Command, Layer } from "./protocol";
+import type { Command, CPPNLayer, Doc, Layer, NetChanges } from "./protocol";
+import { applyLocal } from "./state/applyCmd";
 
 const order = ["a", "b", "c", "d", "e"];
 const T = (tx: number, ty: number, rotation = 0, scale = 1) => ({ tx, ty, rotation, scale_x: scale, scale_y: scale });
@@ -81,6 +82,17 @@ describe("fanOut", () => {
   it("applies a network setting to the selected CPPN layers only", () => {
     const cmd: Command = { op: "set_net", id: "a", props: { coord_scale: 3 } };
     expect(fanOut(cmd, ["a", "b", "c"], layers)).toEqual([cmd, { op: "set_net", id: "c", props: { coord_scale: 3 } }]);
+  });
+  it("changes one group of weights on each layer and leaves its other groups", () => {
+    const base = { widths: [32, 16, 8], inputs: ["x"], image_inputs: [], z_dim: 2, output: "rgb" };
+    const own = { latent: { dist: "uniform", spread: 9, per: "none", nu: 3, k: 3 }, hidden: { dist: "normal", spread: 5, per: "in", nu: 3, k: 3 } };
+    const doc = { layers: [{ id: "a", kind: "cppn", net: base }, { id: "b", kind: "cppn", net: { ...base, init_groups: own } }] } as unknown as Doc;
+    const send = (props: NetChanges) => fanOut({ op: "set_net", id: "a", props }, ["a", "b"], doc.layers).reduce(applyLocal, doc).layers.map((l) => (l as CPPNLayer).net.init_groups);
+    const [a, b] = send({ init_groups: { hidden: { dist: "uniform" } } });
+    expect(Object.keys(a!)).toEqual(["hidden"]);
+    expect(b).toEqual({ latent: own.latent, hidden: { ...own.hidden, dist: "uniform" } });
+    expect(send({ init_groups: { hidden: null } })[1]).toEqual({ latent: own.latent });
+    expect(send({ init: "normal" })).toEqual([{}, {}]); // a draw sets every group
   });
   it("leaves alone what belongs to one layer: its name, its placement, edits to an unselected layer", () => {
     for (const cmd of [
