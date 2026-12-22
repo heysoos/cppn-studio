@@ -143,16 +143,17 @@ vec4 layerSource(vec2 uv) {
 }
 `;
 
-// A layer's source, premultiplied, over its raster's pixel grid (with
-// GRID_VERTEX): what its effects run on.
+// A layer's source, premultiplied, over its raster's pixel grid (with GRID_VERTEX): what its effects
+// run on. uGridUv: grid -> layer texture coordinate, the same unless the layer has been placed anew.
 export const SOURCE_FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 vUv;
+uniform mat3 uGridUv;
 out vec4 outColor;
 ${BLEND_LIB}
 ${SOURCE_LIB}
 void main() {
-  vec4 src = layerSource(vUv);
+  vec4 src = layerSource((uGridUv * vec3(vUv, 1.0)).xy);
   outColor = vec4(src.rgb * src.a, src.a);
 }`;
 

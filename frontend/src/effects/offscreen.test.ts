@@ -41,9 +41,9 @@ describe("runEffectsOn", () => {
   it("allocates nothing on a second picture of the same size", () => {
     const { gl, calls } = fakeGl();
     const off = { gl, runner: new EffectRunner(gl), buffers: new Map() };
-    runEffectsOn(off, pixels(), 4, 4, stack, region, [1, 0, 0, 1, 0, 0] as never, 2, { blur });
+    runEffectsOn(off, pixels(), 4, 4, stack, region, { tx: 0, ty: 0, rotation: 0, scale_x: 1, scale_y: 1 }, 2, { blur });
     const made = { ...calls };
-    runEffectsOn(off, pixels(), 4, 4, stack, region, [1, 0, 0, 1, 0, 0] as never, 2, { blur });
+    runEffectsOn(off, pixels(), 4, 4, stack, region, { tx: 0, ty: 0, rotation: 0, scale_x: 1, scale_y: 1 }, 2, { blur });
     expect(calls.createTexture).toBe(made.createTexture);
     expect(calls.createFramebuffer).toBe(made.createFramebuffer);
     expect(calls.deleteTexture ?? 0).toBe(made.deleteTexture ?? 0);
@@ -53,7 +53,7 @@ describe("runEffectsOn", () => {
   it("keeps the buffers of a few sizes only", () => {
     const { gl, calls } = fakeGl();
     const off = { gl, runner: new EffectRunner(gl), buffers: new Map() };
-    for (let w = 1; w <= 20; w++) runEffectsOn(off, new Uint8ClampedArray(w * 4), w, 1, stack, { ...region, width: w, height: 1 }, [1, 0, 0, 1, 0, 0] as never, 2, { blur });
+    for (let w = 1; w <= 20; w++) runEffectsOn(off, new Uint8ClampedArray(w * 4), w, 1, stack, { ...region, width: w, height: 1 }, { tx: 0, ty: 0, rotation: 0, scale_x: 1, scale_y: 1 }, 2, { blur });
     expect(off.buffers.size).toBeLessThanOrEqual(8);
     expect(calls.deleteFramebuffer).toBeGreaterThan(0);
   });

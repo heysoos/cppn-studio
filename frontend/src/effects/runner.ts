@@ -2,8 +2,7 @@
 // Each pass is the effect's GLSL (prelude included) drawn over the raster's pixel grid, reading the
 // previous pass as uIn and the effect's input as uOrig. Row 0 of every texture here is row 0 of
 // the engine's raster (the region's y0): vPx is (column, row) + 0.5, as in the engine's tensors.
-import type { Affine, Effect, EffectSpec, Layer, Region, Transform } from "../protocol";
-import { fromAffine, invert } from "../gl/affine";
+import type { Effect, EffectSpec, Layer, Region, Transform } from "../protocol";
 import { resolveParams, type Lut, type Uniforms } from "./space";
 
 export type PassStep = { kind: string; pass: number };
@@ -18,11 +17,6 @@ export function planPasses(stack: Effect[], catalogue: Record<string, EffectSpec
     const spec = e.enabled && !failed.has(e.kind) ? catalogue[e.kind] : undefined;
     return spec ? spec.passes.map((_, pass) => ({ kind: e.kind, pass })) : [];
   });
-}
-
-/** The layer placement a raster was rendered under, from its document -> layer affine. */
-export function transformOf(toLocal: Affine): Transform {
-  return fromAffine(invert(toLocal)); // layer -> document: rotation * stretch, then the offset
 }
 
 /**
@@ -200,21 +194,21 @@ export class EffectRunner {
 
   /**
    * Run the enabled effects of `stack` over `input` (premultiplied RGBA of `region`'s pixels,
-   * rendered with the placement `toLocal`, on a canvas whose short side is `short`; a texture from `target`). Returns a premultiplied
+   * the layer placed by `transform`, on a canvas whose short side is `short`; a texture from `target`). Returns a premultiplied
    * texture of the same size, owned by the runner, `input` itself if no pass ran: hand it back
    * with `release` when done with it. Changes the bound framebuffer, program, viewport and
    * texture units 0 and 1 (and 2 up for an effect with a lookup table); unit 0 is left active.
    */
-  run(input: WebGLTexture, width: number, height: number, stack: Effect[], region: Region, toLocal: Affine, short: number): WebGLTexture {
+  run(input: WebGLTexture, width: number, height: number, stack: Effect[], region: Region, transform: Transform, short: number): WebGLTexture {
     const gl = this.gl;
-    const transform = transformOf(toLocal);
+    const grid = { ...region, width, height }; // a rough first picture has fewer pixels than its region asks for
     let current = null as Target | null; // null: still the input
     const texOf = (t: Target | null) => (t ? t.tex : input);
     gl.viewport(0, 0, width, height);
     for (const effect of stack) {
       const spec = effect.enabled && !this.broken.has(effect.kind) ? this.catalogue[effect.kind] : undefined;
       if (!spec) continue;
-      const uniforms = resolveParams(spec, effect.params, region, transform, short);
+      const uniforms = resolveParams(spec, effect.params, grid, transform, short);
       const orig: Target | null = current;
       for (let i = 0; i < spec.passes.length; i++) {
         let pass: Pass | null;

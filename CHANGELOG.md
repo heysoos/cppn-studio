@@ -43,6 +43,16 @@
 - The vignette's picture reads the same in the light theme: light stays, dark fades.
 - Fixed: with In colour on, Detail's chart showed a difference where there was none.
 
+### Effects
+
+- Fixed: on a flipped layer, effects with an angle (Mirror, Polar, Emboss, Drop shadow, Chromatic
+  aberration) pointed the opposite way on the canvas and in the small pictures. They now look as they
+  do in an export; exports have not changed.
+- **Stretching and flipping a layer shows its effects as they will be** during the drag, not stretched
+  and flipped along with the picture. Grain, Pixelate, Halftone and Dither keep to the document while
+  their layer moves.
+- Fixed: the rough first picture of a slow layer had its effects at the wrong size and place.
+
 ### MCP
 
 - **The MCP server is light while idle**: about 20 MB instead of 150–500 MB and no GPU memory. It

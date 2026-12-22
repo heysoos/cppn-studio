@@ -202,7 +202,7 @@ function drawOne(layer: TextLayer, canvas: { width_px: number; height_px: number
   const pixels = drawText(layer, lay, face.id, textToRegion(layer.transform, unitOf(canvas), region), region.width, region.height);
   serial += 1;
   const frame: Frame = {
-    header: { kind: "layer", layer: layer.id, req: -1, key: `preview-${serial}`, width: region.width, height: region.height, region, final: false, toLocal: localAffine(layer.transform) },
+    header: { kind: "layer", layer: layer.id, req: -1, key: `preview-${serial}`, width: region.width, height: region.height, region, final: false, toLocal: localAffine(layer.transform), transform: layer.transform },
     pixels,
   };
   sink!.compositor.setLayerFrame(frame, doc);

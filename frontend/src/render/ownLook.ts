@@ -3,14 +3,13 @@
 // layer list, the Effects tab, variation and preset tiles, the effect picker) adds them here, in
 // the canvas's order, so none shows the layer differently from the canvas, and an edit redraws them
 // at once without asking the engine again.
-import { localAffine } from "../gl/affine";
 import { runEffects } from "../effects/offscreen";
 import { shortSide } from "../effects/space";
-import type { Affine, Effect, Frame, Layer, Region } from "../protocol";
+import type { Effect, Frame, Layer, Region, Transform } from "../protocol";
 import { useApp } from "../state/store";
 import { canvasRect } from "./scheduler";
 
-/** A picture as the engine sent it: RGBA8, straight alpha. `region` and `toLocal` say where on
+/** A picture as the engine sent it: RGBA8, straight alpha. `region` and `transform` say where on
  *  the canvas it lies and the layer placement it was drawn under (a picture of the whole canvas,
  *  under the layer's own placement, when not given). */
 export interface RawPicture {
@@ -18,15 +17,15 @@ export interface RawPicture {
   width: number;
   height: number;
   region?: Region;
-  toLocal?: Affine;
+  transform?: Transform;
 }
 
 /** What a picture of a layer is drawn with, besides its pixels. */
 export type Look = Pick<Layer, "effects" | "effects_on" | "transform">;
 
 export function rawPicture(frame: Frame): RawPicture {
-  const { width, height, region, toLocal } = frame.header;
-  return { pixels: new Uint8ClampedArray(frame.pixels), width, height, region, toLocal };
+  const { width, height, region, transform } = frame.header;
+  return { pixels: new Uint8ClampedArray(frame.pixels), width, height, region, transform };
 }
 
 /** The effects the canvas shows on a layer, in order; only the first `upTo` of them for a picture of one step. */
@@ -50,7 +49,7 @@ function wholeCanvas(raw: RawPicture): Region {
 export function ownLook(raw: RawPicture, look: Look, upTo?: number): Uint8ClampedArray<ArrayBuffer> {
   const stack = stackFor(look, upTo);
   if (!stack.length) return raw.pixels;
-  return runEffects(raw.pixels, raw.width, raw.height, stack, raw.region ?? wholeCanvas(raw), raw.toLocal ?? localAffine(look.transform), short(raw)) ?? raw.pixels;
+  return runEffects(raw.pixels, raw.width, raw.height, stack, raw.region ?? wholeCanvas(raw), raw.transform ?? look.transform, short(raw)) ?? raw.pixels;
 }
 
 // Pictures waiting for the next animation frame, the latest request for each: a slider drag asks
@@ -86,7 +85,7 @@ export function drawOwnLook(canvas: HTMLCanvasElement | null | undefined, raw: R
  * Everything a picture of the layer through its first `upTo` switched-on steps is drawn with:
  * when it changes, the picture is drawn again. Those steps only, so an edit to a later step
  * leaves it alone; the placement only when the picture does not carry its
- * own (`placed`: the engine sent its `toLocal`), as ownLook then uses that one.
+ * own (`placed`: it has a `transform`), as ownLook then uses that one.
  */
 export function lookKey(look: Look, upTo = Infinity, placed = false): string {
   return JSON.stringify([stackFor(look, upTo), placed ? null : look.transform]);

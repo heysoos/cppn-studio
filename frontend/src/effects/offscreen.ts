@@ -2,7 +2,7 @@
 // the Train and Layer tabs, preset and variation tiles, the Effects tab and its picker) runs the
 // layer's effects here, with the same EffectRunner and shaders as the canvas, so none of them shows
 // the layer differently from it.
-import type { Affine, Effect, EffectSpec, Region } from "../protocol";
+import type { Effect, EffectSpec, Region, Transform } from "../protocol";
 import { useApp } from "../state/store";
 import { EffectFailed, EffectRunner } from "./runner";
 
@@ -110,17 +110,17 @@ function buffersFor(off: Offscreen, width: number, height: number): Buffers {
 /**
  * `pixels` (RGBA8, straight alpha, as the engine drew them) with `stack` run over them, as
  * straight-alpha RGBA8 rows in the same order. `region` is the pixels' part of the canvas and
- * `toLocal` the layer placement they were rendered under, `short` the canvas's short side: effect
+ * `transform` the layer placement they were rendered under, `short` the canvas's short side: effect
  * sizes are resolved against them, so a blur looks the same, relative to the picture, at any
  * picture size. Null when there is no WebGL2 here.
  */
-export function runEffects(pixels: Uint8ClampedArray, width: number, height: number, stack: Effect[], region: Region, toLocal: Affine, short: number, catalogue: Record<string, EffectSpec> = useApp.getState().effectCatalogue): Uint8ClampedArray<ArrayBuffer> | null {
+export function runEffects(pixels: Uint8ClampedArray, width: number, height: number, stack: Effect[], region: Region, transform: Transform, short: number, catalogue: Record<string, EffectSpec> = useApp.getState().effectCatalogue): Uint8ClampedArray<ArrayBuffer> | null {
   const off = offscreenRunner();
-  return off ? runEffectsOn(off, pixels, width, height, stack, region, toLocal, short, catalogue) : null;
+  return off ? runEffectsOn(off, pixels, width, height, stack, region, transform, short, catalogue) : null;
 }
 
 /** runEffects on a given offscreen context. Its textures and framebuffer are kept for each size. */
-export function runEffectsOn(off: Offscreen, pixels: Uint8ClampedArray, width: number, height: number, stack: Effect[], region: Region, toLocal: Affine, short: number, catalogue: Record<string, EffectSpec>): Uint8ClampedArray<ArrayBuffer> {
+export function runEffectsOn(off: Offscreen, pixels: Uint8ClampedArray, width: number, height: number, stack: Effect[], region: Region, transform: Transform, short: number, catalogue: Record<string, EffectSpec>): Uint8ClampedArray<ArrayBuffer> {
   const { gl, runner } = off;
   runner.setCatalogue(catalogue);
   const b = buffersFor(off, width, height);
@@ -139,7 +139,7 @@ export function runEffectsOn(off: Offscreen, pixels: Uint8ClampedArray, width: n
   try {
     for (;;) {
       try {
-        out = runner.run(b.input, width, height, stack, region, toLocal, short);
+        out = runner.run(b.input, width, height, stack, region, transform, short);
         break;
       } catch (e) {
         // that effect's shader failed here: the runner leaves it out from now on, as the canvas does
