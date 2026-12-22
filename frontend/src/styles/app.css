@@ -1551,11 +1551,6 @@ button.swatch {
   opacity: 0.45;
 }
 
-.objective .segmented button {
-  padding: 0 2px;
-  min-width: 0;
-}
-
 .objective-body {
   display: flex;
   flex-direction: column;
@@ -1675,10 +1670,6 @@ button.swatch {
 .objective-fields {
   flex: 1;
   min-width: 0;
-}
-
-.objective .field {
-  grid-template-columns: 62px minmax(0, 1fr);
 }
 
 .target-view {
