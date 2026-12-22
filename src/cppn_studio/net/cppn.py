@@ -130,11 +130,13 @@ def shape_signature(spec: NetworkSpec) -> tuple:
 
 
 def _init_signature(spec: NetworkSpec) -> tuple:
+    # the groups drawn their own way, if any
+    groups = tuple((g, *sorted(entry.items())) for g, entry in sorted(spec.init_groups.items()))
     if spec.init == "classic":
-        return ()  # the default draw: nothing to add
+        return groups  # the default draw: nothing to add
     if spec.init in STANDARD_INITS:
-        return (spec.init,)  # the scales do not apply
-    return (spec.init, spec.init_weight, spec.init_bias, spec.init_nu, spec.init_k)
+        return (spec.init, *groups)  # the scales do not apply
+    return (spec.init, spec.init_weight, spec.init_bias, spec.init_nu, spec.init_k, *groups)
 
 
 class CPPNNet(nn.Module):
@@ -507,6 +509,10 @@ def build_network(spec: NetworkSpec, device) -> CPPNNet:
     with torch.inference_mode(False):
         net = CPPNNet(spec)
         _init(net, spec)
+        if spec.init_groups and not net.sine and not net.mfn:
+            from .groups import redraw_groups
+
+            redraw_groups(net, spec)
         return net.to(device)
 
 

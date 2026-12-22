@@ -46,6 +46,7 @@ export function Setting(
     spec: AmountSpec;
     value: number;
     onChange: (v: number, gesture?: string) => void;
+    onDrag?: (v: number | null) => void;
   },
 ): JSX.Element;
 export function Setting<T extends string | number>(
@@ -71,6 +72,7 @@ export function Setting(
     onChange: (v: never, gesture?: string) => void;
     options?: readonly ChoiceItem<string | number>[];
     columns?: number;
+    onDrag?: (v: number | null) => void;
   },
 ) {
   const { spec, link, lockKey } = props;
@@ -96,6 +98,7 @@ export function Setting(
         link={link}
         strip={spec.strip}
         onChange={(v, g) => onChange(v, g)}
+        onDrag={props.onDrag}
       />
     );
     // the same icon row as an effect's settings

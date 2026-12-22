@@ -1,6 +1,6 @@
-// What a draw of starting weights looks like as numbers, for the weights histogram while the pad is
-// dragged: the same spreads as the engine's draws (net/cppn.py _init, _init_scheme, _init_standard),
-// from a small seeded generator here, so the histogram follows the pad without asking the engine.
+// What a draw of starting weights looks like as numbers: the same spreads as the engine's draws
+// (net/cppn.py _init, _init_scheme, _init_standard), from a small seeded generator here, so pictures
+// of them need not ask the engine. weights/groups.ts samples them for the histogram during a drag.
 // The values are not the engine's own; their spread is.
 import type { InitScheme, NetworkSpec } from "../protocol";
 
@@ -9,9 +9,9 @@ export type Draw = { init?: InitScheme; init_weight?: number; init_bias?: number
 
 const OUTPUTS = { rgb: 3, hsv: 3, oklab: 3, mono: 1 } as const;
 const CHANNELS: Record<string, number> = { grey: 1, rgb: 3, rgba: 4 };
-const TANH_GAIN = 5 / 3;
-const READOUT_GAIN = 2;
-const T_CLAMP = 8;
+export const TANH_GAIN = 5 / 3;
+export const READOUT_GAIN = 2;
+export const T_CLAMP = 8;
 
 /** Each matrix of the chain (net/weights.py): the inputs and latent side by side, the hidden layers, the readout. */
 export function chainShapes(net: Net): { rows: number; cols: number }[] {
@@ -37,7 +37,7 @@ export function paramTotal(net: Net & { activation?: string }): number {
 export const paramShort = (n: number) => `${n >= 1000 ? `${(n / 1000).toFixed(1)}k` : n} params`;
 
 /** mulberry32: small, fast, seeded. */
-function generator(seed: number) {
+export function generator(seed: number) {
   let a = seed >>> 0 || 1;
   const uniform = () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -95,29 +95,6 @@ export function sampleWeights(net: Net, draw: Draw): Float32Array {
         }
         out[at++] = v;
       }
-    }
-  });
-  return out;
-}
-
-/** A tanh network's weights and biases as `sampleWeights` and the engine draw them, each layer's
- *  weights then its biases (hidden layers only): what the drawn network's histogram holds. */
-export function sampleParams(net: Net, draw: Draw): Float32Array {
-  const w = sampleWeights(net, draw);
-  const shapes = chainShapes(net);
-  const out = new Float32Array(paramTotal(net));
-  const g = generator(net.seed * 40503 + 29);
-  const scheme = draw.init ?? "classic";
-  let from = 0;
-  let at = 0;
-  shapes.forEach(({ rows, cols }, i) => {
-    out.set(w.subarray(from, from + rows * cols), at);
-    from += rows * cols;
-    at += rows * cols;
-    if (i === 0 || i === shapes.length - 1) return;
-    for (let r = 0; r < rows; r++) {
-      out[at++] =
-        scheme === "classic" ? (2 * g.uniform() - 1) / Math.sqrt(cols) : scheme === "xavier" || scheme === "kaiming" ? 0 : g.normal() * (draw.init_bias ?? 0.5);
     }
   });
   return out;

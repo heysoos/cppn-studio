@@ -1,7 +1,8 @@
 // Optimistic application of a command to the local document, so edits show before the engine answers.
 // Commands whose result only the engine knows (new ids, seeds, weights) are left for its reply.
-import { DEFAULT_TRAIN, type Command, type Doc, type Layer } from "../protocol";
+import { DEFAULT_TRAIN, type Command, type Doc, type Layer, type NetChanges, type NetworkSpec } from "../protocol";
 import { applyTextCmd } from "../text/model";
+import { withChanges } from "../weights/groups";
 
 function mapLayer(doc: Doc, id: string, fn: (layer: Layer) => Layer): Doc {
   let hit = false;
@@ -39,6 +40,11 @@ function withCopies(doc: Doc, wanted: { id: string; copy?: string; above?: strin
   };
 }
 
+function withNetChanges(net: NetworkSpec, { init_groups, ...props }: NetChanges): NetworkSpec {
+  const next = { ...net, ...props, ...("init" in props && { init_groups: {} }) }; // a draw sets every group
+  return init_groups === undefined ? next : { ...next, init_groups: withChanges(next, init_groups) };
+}
+
 export function applyLocal(doc: Doc, cmd: Command): Doc {
   switch (cmd.op) {
     case "set_layer": {
@@ -53,7 +59,7 @@ export function applyLocal(doc: Doc, cmd: Command): Doc {
     case "set_train":
       return mapLayer(doc, cmd.id, (l) => (l.kind === "cppn" ? { ...l, train: { ...(l.train ?? DEFAULT_TRAIN), ...cmd.props } } : l));
     case "set_net":
-      return mapLayer(doc, cmd.id, (layer) => (layer.kind === "cppn" ? { ...layer, net: { ...layer.net, ...cmd.props } } : layer));
+      return mapLayer(doc, cmd.id, (layer) => (layer.kind === "cppn" ? { ...layer, net: withNetChanges(layer.net, cmd.props) } : layer));
     case "set_z":
       return mapLayer(doc, cmd.id, (layer) => (layer.kind === "cppn" ? { ...layer, z: cmd.z } : layer));
     case "set_mask_props": {

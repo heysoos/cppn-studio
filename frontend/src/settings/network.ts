@@ -1,6 +1,6 @@
 // The Network tab's settings. Help texts are shown in the help bar after the label, so they do
 // not repeat it.
-import { DEFAULT_NET, type NetworkSpec } from "../protocol";
+import { DEFAULT_NET, type GroupEntry, type NetworkSpec } from "../protocol";
 import { amount, choice, flag } from "./spec";
 
 export const NETWORK = {
@@ -46,6 +46,34 @@ export const NETWORK = {
   init_bias: amount({ label: "Bias scale σb", help: "The spread of the hidden neurons' biases. Higher shifts shapes off-centre.", min: 0, max: 2, rebuilds: true, default: DEFAULT_NET.init_bias }),
   init_nu: amount({ label: "Degrees of freedom ν", help: "Student‑t's tails: low gives a few very large weights, high is close to Normal.", min: 0.5, max: 30, log: true, digits: 1, rebuilds: true, default: DEFAULT_NET.init_nu }),
   init_k: amount({ label: "Non-zero inputs k", help: "How many inputs each neuron reads; the rest of its weights are zero.", min: 1, max: 32, step: 1, digits: 0, log: true, rebuilds: true, default: DEFAULT_NET.init_k }),
+  // one group of weights (weights/groups.ts), in the Weights section's Per group card
+  group_dist: choice<GroupEntry["dist"]>({
+    label: "Distribution",
+    help: "The shape of the values this group is drawn from. The spread stays.",
+    look: "chips",
+    rebuilds: true,
+    default: "normal",
+    options: [
+      { value: "uniform", label: "Uniform", help: "Every value in a range is as likely." },
+      { value: "normal", label: "Normal", help: "Most near zero, few far out." },
+      { value: "student_t", label: "Student‑t", help: "Most small, a few very large." },
+      { value: "sparse", label: "Sparse", help: "Each neuron reads only a few; the rest are zero." },
+      { value: "orthogonal", label: "Orthogonal", help: "A rotation: no two neurons read the same mix." },
+    ],
+  }),
+  group_per: choice<GroupEntry["per"]>({
+    label: "Divide by",
+    help: "What the spread is divided by, for the layer's size.",
+    look: "chips",
+    rebuilds: true,
+    default: "none",
+    options: [
+      { value: "none", label: "÷ 1", help: "The spread as it is, whatever the layer's size." },
+      { value: "in", label: "÷ √in", help: "Divided by √ of the neuron's inputs: signals stay even in wide layers." },
+      { value: "avg", label: "÷ √avg", help: "Divided by √ of the mean of inputs and outputs, as Xavier: steady for training." },
+    ],
+  }),
+  group_nu: amount({ label: "Freedom ν", help: "Student‑t's tails: low gives a few very large weights, high is close to Normal.", min: 0.5, max: 30, log: true, digits: 1, rebuilds: true, default: DEFAULT_NET.init_nu }),
   z_dim: amount({ label: "Dimensions", help: "How many latent values there are.", min: 1, max: 64, step: 1, digits: 0, default: DEFAULT_NET.z_dim }),
   width: amount({ label: "Units", help: "Units in this layer: taller in the diagram.", min: 1, max: 64, step: 1, digits: 0, default: 16 }),
   gain: amount({ label: "Image", help: "How strongly this image's brightness feeds in. Negative turns it over.", min: -5, max: 5, default: 1 }),

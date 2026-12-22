@@ -59,6 +59,7 @@ from ..net import weights as wview
 from ..train.losses import falloff_picture
 from ..train.sampling import to_document
 from ..train.trainer import Trainer, fitted_goals, pointwise, through, trained_effects
+from ..net.groups import fill_groups
 from ..net.presets import PRESETS
 from . import events
 from .presets import PresetStore
@@ -375,6 +376,8 @@ def apply_net_props(layer: CPPNLayer, props: dict, z=None) -> None:
     for key, value in props.items():
         if key not in _NET_FIELDS:
             raise CommandError(f"unknown network setting {key!r}")
+        if key == "init_groups":
+            continue  # changed below, once the rest is set
         if key == "widths":
             value = [int(w) for w in value]
         elif key in ("z_dim", "fourier_dim"):
@@ -386,6 +389,10 @@ def apply_net_props(layer: CPPNLayer, props: dict, z=None) -> None:
         elif key == "gradient":
             value = _gradient_stops(value)
         setattr(layer.net, key, value)
+    if "init" in props:
+        layer.net.init_groups = {}  # a draw sets every group
+    if "init_groups" in props:
+        layer.net.init_groups = fill_groups(layer.net, props["init_groups"])
     if z is not None:
         layer.z = [float(v) for v in z]
     if len(layer.z) != layer.net.z_dim and layer.net.z_dim >= 1:
