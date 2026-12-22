@@ -97,8 +97,16 @@
   their layer moves.
 - Fixed: the rough first picture of a slow layer had its effects at the wrong size and place.
 
+### Weights
+
+- **Per group** (Network tab, Weights): draw the inputs, latent, hidden weights, biases and readout of a
+  tanh network each their own way. Pick a group in the diagram or the list, drag its histogram's marks to
+  set the spread, and choose its distribution. The other groups keep their weights, and right-click
+  resets. Existing projects and seeds look the same.
+
 ### MCP
 
+- `set_net` takes `init_groups`, the same settings.
 - **The MCP server is light while idle**: about 20 MB instead of 150–500 MB and no GPU memory. It
   starts the engine on the first tool call and stops it after 10 minutes without one
   (`--idle-stop`); the next call reopens the document as it was, without its undo history.

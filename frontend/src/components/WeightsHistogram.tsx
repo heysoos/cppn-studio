@@ -11,8 +11,9 @@ const BINS = 31;
 /** A count of the network's numbers, one way everywhere: its weights and biases. */
 export const countLabel = (n: number) => `${n.toLocaleString()} params`;
 
-/** `ruler`: the ruler's half-length, fixed; "grow": it lengthens as the values spread and never shrinks back. */
-export function WeightsHistogram({ values, ruler, title, className, colours = "w" }: { values: ArrayLike<number> | null; ruler: number | "grow"; title: string; className?: string; /** whose sign colours: weights or their change */ colours?: "w" | "d" }) {
+/** `part`: some of the values, standing out from the rest, which are dimmed.
+ *  `ruler`: the ruler's half-length, fixed; "grow": it lengthens as the values spread and never shrinks back. */
+export function WeightsHistogram({ values, part, ruler, title, className, colours = "w" }: { values: ArrayLike<number> | null; part?: ArrayLike<number> | null; ruler: number | "grow"; title: string; className?: string; /** whose sign colours: weights or their change */ colours?: "w" | "d" }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const grown = useRef({ title, r: 0 });
@@ -54,16 +55,24 @@ export function WeightsHistogram({ values, ruler, title, className, colours = "w
     const iw = W - pad.l - pad.r;
     const ih = H - pad.t - pad.b;
     const y0 = pad.t + ih;
-    const counts = new Array<number>(BINS).fill(0);
-    for (let i = 0; i < n; i++) counts[Math.min(BINS - 1, Math.max(0, Math.floor(((values[i] + m) / (2 * m)) * BINS)))]++;
+    const binned = (of: ArrayLike<number>) => {
+      const counts = new Array<number>(BINS).fill(0);
+      for (let i = 0; i < of.length; i++) counts[Math.min(BINS - 1, Math.max(0, Math.floor(((of[i] + m) / (2 * m)) * BINS)))]++;
+      return counts;
+    };
+    const counts = binned(values);
     const top = Math.max(1, ...counts);
-    g.globalAlpha = 0.85;
-    counts.forEach((k, i) => {
-      g.fillStyle = (i + 0.5) / BINS < 0.5 ? neg : pos;
-      const h = (k / top) * ih;
-      g.fillRect(pad.l + (i * iw) / BINS + 0.5, y0 - h, iw / BINS - 1, h);
-    });
-    g.globalAlpha = 1;
+    const bars = (of: number[], alpha: number) => {
+      g.globalAlpha = alpha;
+      of.forEach((k, i) => {
+        g.fillStyle = (i + 0.5) / BINS < 0.5 ? neg : pos;
+        const h = (k / top) * ih;
+        g.fillRect(pad.l + (i * iw) / BINS + 0.5, y0 - h, iw / BINS - 1, h);
+      });
+      g.globalAlpha = 1;
+    };
+    bars(counts, part ? 0.25 : 0.85);
+    if (part) bars(binned(part), 1);
     g.strokeStyle = line;
     g.lineWidth = 1;
     g.beginPath();
@@ -133,7 +142,7 @@ export function WeightsHistogram({ values, ruler, title, className, colours = "w
     if (la > pad.l + 34) g.fillText(`−${fmt(R)}`, pad.l, ly);
     g.textAlign = "right";
     if (ra + rw < pad.l + iw - 34) g.fillText(fmt(R), pad.l + iw, ly);
-  }, [values, ruler, title, size, colours]);
+  }, [values, part, ruler, title, size, colours]);
 
   return <canvas ref={canvas} className={className ?? "weights-hist"} />;
 }

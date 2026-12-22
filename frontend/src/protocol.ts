@@ -63,8 +63,15 @@ export type NetworkSpec = {
   init_nu?: number;
   /** Sparse: non-zero inputs per neuron. */
   init_k?: number;
+  /** The groups of weights drawn their own way, not as `init` has them (net/groups.py). */
+  init_groups?: Partial<Record<WeightGroup, GroupEntry>>;
   seed: number;
 };
+export type WeightGroup = "inputs" | "latent" | "hidden" | "biases" | "readout";
+export type GroupDist = "uniform" | "normal" | "student_t" | "sparse" | "orthogonal";
+/** `spread`: the standard deviation, before dividing by 1, √(the neuron's inputs) or √(the mean of its
+ *  layer's inputs and outputs) as `per` says; `nu`: Student‑t; `k`: Sparse. */
+export type GroupEntry = { dist: GroupDist; spread: number; per: "none" | "in" | "avg"; nu: number; k: number };
 export type InitScheme = "classic" | "normal" | "orthogonal" | "student_t" | "sparse" | "xavier" | "kaiming";
 
 /** The engine's defaults for a new network: what right-click reset goes back to. */

@@ -15,7 +15,7 @@ import torch
 from cppn_studio.app.session import CommandError, Session
 from cppn_studio.document.model import NetworkSpec
 from cppn_studio.document.serialize import BIAS_DISTS, GROUP_DISTS, INITS, WEIGHT_GROUPS, DocumentError, doc_from_json, doc_to_json, validate
-from cppn_studio.net.cppn import build_network, reroll_signature, shape_signature
+from cppn_studio.net.cppn import CPPNNet, _init, build_network, reroll_signature, shape_signature
 from cppn_studio.net.groups import _tensors, fill_groups, group_default
 from cppn_studio.net.weights import chain
 
@@ -47,13 +47,22 @@ def _with(spec, **groups):
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="randn rounds differently per platform build")
-@pytest.mark.parametrize("init, arch, fourier", CASES)
+@pytest.mark.parametrize("init, arch, fourier", [c for c in CASES if c[0] != "orthogonal"])  # its QR's last bits depend on the thread count
 def test_an_unchanged_network_draws_what_it_always_did(init, arch, fourier):
     h = hashlib.sha256()
     for k, v in sorted(_state(_spec(init, arch, fourier)).items()):
         h.update(k.encode())
         h.update(v.numpy().tobytes())
     assert h.hexdigest()[:16] == OLD["hashes"][f"{init}/{arch}/{fourier}"]
+
+
+@pytest.mark.parametrize("init, arch, fourier", CASES)
+def test_an_unchanged_network_is_the_draw_and_nothing_more(init, arch, fourier):
+    spec = _spec(init, arch, fourier)
+    drawn = CPPNNet(spec)
+    _init(drawn, spec)
+    state = _state(spec)
+    assert all(torch.equal(v, state[k]) for k, v in drawn.state_dict().items())
 
 
 @pytest.mark.parametrize("init, arch, fourier", CASES)
@@ -321,3 +330,12 @@ def test_shapes(session, widths):
     _set(session, widths=widths, init_groups={g: {"dist": "student_t"} for g in WEIGHT_GROUPS})
     net = session.ctx.nets.get(session.doc.layers[0])
     assert all(torch.isfinite(p).all() for parts, bias in chain(net) for p in [*parts, *([bias] if bias is not None else [])])
+
+
+@pytest.mark.parametrize("props", [{"init": "normal"}, {"init_groups": {"hidden": {"dist": "sparse"}}}], ids=["draw", "group"])
+def test_the_original_a_layer_stays_near_goes_with_its_weights(session, props):
+    session.ctx.nets.set_anchor(session.doc.layers[0])
+    _set(session, **props)
+    assert session.ctx.nets.anchor(session.doc.layers[0]) is None  # taken again when training next starts
+    session.ctx.nets.ensure_anchor(session.doc.layers[0])
+    assert _same(session.ctx.nets.anchor(session.doc.layers[0]), _weights(session))
