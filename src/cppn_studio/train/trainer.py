@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import copy
 import dataclasses
 import hashlib
@@ -1236,6 +1237,25 @@ class Trainer:
                 self._raw = [p.detach().clone() for p in params]
             for p, a in zip(params, self._average):
                 p.copy_(a)
+
+    @contextlib.contextmanager
+    def as_shown(self, net):
+        """The network with the weights it shows, for a file written while a step is under way: the
+        average, where the raw weights the step works on are in it. They are put back afterwards."""
+        params = list(net.parameters())
+        inside = self.status == "running" and self._raw is None and self._average is not None
+        if not inside or [a.shape for a in self._average] != [p.shape for p in params]:
+            yield
+            return
+        with torch.no_grad():
+            raw = [p.detach().clone() for p in params]
+            try:
+                for p, a in zip(params, self._average):
+                    p.copy_(a)
+                yield
+            finally:
+                for p, r in zip(params, raw):
+                    p.copy_(r)
 
     def _record(self) -> None:
         if self.step % self._keep_every == 0:

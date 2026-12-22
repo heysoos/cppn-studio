@@ -993,6 +993,30 @@ class Session(TextOps):
         below = self._undo[-1] if self._undo else None  # the history step the run comes after
         self._segment = {"weights": self._clone_state(layer), "step": self.trainer.step, "training": self.ctx.nets.training(layer), "below": below}
 
+    @contextlib.contextmanager
+    def _run_so_far(self):
+        """The document as it would be if the run going on stopped here, for writing it to a file: its
+        steps counted, its weights kept as the "trained" restore point. All put back afterwards, as
+        the run's own undo step does this when it ends."""
+        self._keep_training()
+        self._stamp_events()
+        trainer, segment = self.trainer, self._segment
+        layer = self._layer_by_id(trainer.layer_id) if trainer is not None and segment is not None else None
+        steps = trainer.step - segment["step"] if isinstance(layer, CPPNLayer) else 0
+        if steps <= 0:
+            yield
+            return
+        nets = self.ctx.nets
+        trained, marks = layer.trained_steps, nets.marks(layer.id)
+        with trainer.as_shown(nets.get(layer)):
+            try:
+                layer.trained_steps = trained + steps
+                nets.set_mark(layer, "trained")
+                yield
+            finally:
+                layer.trained_steps = trained
+                nets.put_marks(layer.id, marks)
+
     def _close_segment(self) -> None:
         """Make the steps since start/resume one undo step."""
         self._keep_training()
@@ -1049,7 +1073,10 @@ class Session(TextOps):
         trainer = self.trainer
         if trainer is None or trainer.status != "running":
             return None
+        step = trainer.step
         result = trainer.run(self.doc, budget_s, until_step, between, waiting)
+        if trainer.step > step and self.trainer is trainer:  # not a document opened meanwhile, between two chunks
+            self.dirty = True  # the weights have moved on from the saved ones
         if trainer.notices:  # what the run has to tell: a mark under the loss chart, not a reason for stopping
             log = self.train_events.setdefault(trainer.layer_id, [])
             for text in trainer.notices:
@@ -2358,9 +2385,8 @@ class Session(TextOps):
         target = Path(path) if path is not None else self.path
         if target is None:
             raise CommandError("this project has not been saved yet; choose where to save it")
-        self._keep_training()  # a run in progress is saved as far as it has got
-        self._stamp_events()
-        save_project(target, self.doc, self.ctx.nets, self.ctx.assets, thumb=thumbnail(self.doc, self.ctx))
+        with self._run_so_far():  # a run in progress is saved as far as it has got
+            save_project(target, self.doc, self.ctx.nets, self.ctx.assets, thumb=thumbnail(self.doc, self.ctx))
         self.path = target
         self.dirty = False
         self._discard_recovery()
@@ -2387,9 +2413,8 @@ class Session(TextOps):
         """Write the recovery file if there are unsaved changes (never over an unanswered recovery)."""
         if not self.dirty or self._recovery is not None:
             return None
-        self._keep_training()
-        self._stamp_events()
-        save_project(self._recovery_file, self.doc, self.ctx.nets, self.ctx.assets)
+        with self._run_so_far():
+            save_project(self._recovery_file, self.doc, self.ctx.nets, self.ctx.assets)
         meta = {
             "name": self.path.name if self.path else "Untitled",
             "path": str(self.path) if self.path else None,
