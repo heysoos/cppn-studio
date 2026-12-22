@@ -808,3 +808,62 @@ def test_a_window_says_which_selection_pictures_it_remembers_until_it_closes(ser
     while session.remembered and time.time() < deadline:
         time.sleep(0.01)
     assert not session.remembered
+
+
+def test_a_merge_draws_waiting_pictures_says_how_far_it_is_and_leaves_its_note(served, monkeypatch):
+    import cppn_studio.app.merge as merge
+
+    client, session, _ = served
+    session.apply({"op": "add_cppn", "id": "b", "seed": 2})
+    session.apply({"op": "add_cppn", "id": "c", "seed": 3})
+    for i, blend in (("b", "multiply"), ("c", "screen")):
+        session.apply({"op": "set_layer", "id": i, "props": {"blend": blend}})
+    monkeypatch.setattr(merge, "TILE", 500)
+    monkeypatch.setattr(server_module, "MERGE_STATUS_EVERY_S", 0.0)
+    first = session.doc.layers[0].id
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "cmd", "seq": 1, "cmd": {"op": "merge_layers", "ids": ["b", "c"]}})
+        ws.send_json({"type": "render", "layer": first, "kind": "thumb", "region": REGION, "req": 1})
+        ws.send_json({"type": "cmd", "seq": 2, "cmd": {"op": "set_layer", "id": first, "props": {"opacity": 0.5}}})
+        got, states = [], 0
+        while states < 2:
+            msg = recv(ws)
+            if msg[0] == "json" and msg[1]["type"] == "notice":
+                got.append(msg[1]["message"])
+            if msg[0] == "json" and msg[1]["type"] == "state":
+                states += 1
+                got.append((msg[1]["ack"], msg[1].get("created"), len(msg[1]["doc"]["layers"])))
+    assert got[0].startswith("Merging… ") and got[0].endswith("%")
+    note = got.index("Merged. The picture changed: merged layers were blending with layers below them.")
+    assert got[note + 1 :] == [(1, "b", 2), (2, None, 2)]
+
+
+def test_an_export_asked_for_during_a_merge_is_of_the_merged_document(served, monkeypatch, tmp_path):
+    import cppn_studio.app.merge as merge
+
+    client, session, _ = served
+    session.apply({"op": "add_cppn", "id": "b", "seed": 2})
+    session.apply({"op": "add_cppn", "id": "c", "seed": 3})
+    exported = []
+    monkeypatch.setattr(server_module, "export_document", lambda doc, *a: exported.append([l.id for l in doc.layers]))
+    asked, tiles = threading.Event(), merge.iter_tiles
+
+    def slowly(region, tile):
+        asked.wait(10)  # the export is queued before the first tile
+        return tiles(region, 200)
+
+    monkeypatch.setattr(merge, "iter_tiles", slowly)
+    first = session.doc.layers[0].id
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "cmd", "seq": 1, "cmd": {"op": "merge_layers", "ids": ["b", "c"]}})
+        ws.send_json({"type": "export", "path": str(tmp_path / "x.png"), "options": {"width": 30, "height": 20}})
+        ws.send_json({"type": "render", "layer": first, "kind": "thumb", "region": REGION, "req": 1})
+        ws.send_json({"type": "cancel_export_probe"})  # answered by the event loop, so the export is queued by then
+        assert recv_json(ws, "error")["quiet"]
+        asked.set()
+        order = []
+        while "export_done" not in order:
+            kind, msg = recv(ws)[:2]
+            order.append(msg["type"] if kind == "json" else "picture")
+    assert exported == [[first, "b"]]
+    assert order.index("picture") < order.index("state") < order.index("export_done")  # the canvas is still drawn meanwhile

@@ -2,7 +2,7 @@
 
 All document access happens here, so commands, renders, training and exports never race. Waiting
 jobs run by priority, then in the order they were submitted: edits first, then quick jobs (masks,
-image layers, thumbnails), then network renders, then background work such as training steps. A long
+image layers, thumbnails), then network renders, then exports, then background work such as training steps. A long
 job can call `run_commands()` at a safe point to let waiting edits through without giving up its place.
 Spare work (`Worker.spare`) is done only once nothing has been waiting for a moment.
 """
@@ -18,7 +18,7 @@ from collections.abc import Callable
 import torch
 from concurrent.futures import Future
 
-COMMAND, FAST, RENDER, BACKGROUND = 0, 1, 2, 3
+COMMAND, FAST, RENDER, EXPORT, BACKGROUND = range(5)
 IDLE_AFTER_S = 3.0  # with nothing to do for this long, the worker counts as quiet
 SPARE_AFTER_S = 0.25  # with nothing to do for this long, it takes up spare work
 _QUIET = object()
@@ -38,6 +38,7 @@ class Worker:
         self._order = itertools.count()
         self._stopped = False
         self.commands_pending = 0
+        self._edits_held = False  # while a command lets pictures through: it is not to be changed under
         self.commands_run = 0  # edits started so far: a job that let others through can tell whether one ran
         self._thread = threading.Thread(target=self._run, name=name, daemon=True)
         self._thread.start()
@@ -88,20 +89,28 @@ class Worker:
         """Run the edits that are waiting, now. Only for a job already running on the worker."""
         if threading.current_thread() is not self._thread:
             raise RuntimeError("run_commands is for jobs running on the worker")
+        if self._edits_held:
+            return
         # The job letting them through may be computing without gradients (a render is in
         # inference mode). An edit must not inherit that: what it builds has to be trainable.
         with torch.inference_mode(False), torch.enable_grad():
             while (item := self._take(commands_only=True, block=False)) is not None:
                 self._execute(*item)
 
-    def run_waiting(self) -> None:
-        """Run the quick jobs and renders that are waiting, now: they only read. For a long job
+    def run_waiting(self, edits: bool = True) -> None:
+        """Run the quick jobs and renders that are waiting, now: they only read. (An export waits for the
+        job to end: it is of the document as the job leaves it.) For a long job
         already running on the worker, at a point where what they read is in order. Edits are
-        left waiting, and nothing behind one is taken: a job gives way to an edit by ending."""
+        left waiting, and nothing behind one is taken: a job gives way to an edit by ending. A picture
+        drawn here lets edits through itself, unless `edits` is False: for a job that is an edit."""
         if threading.current_thread() is not self._thread:
             raise RuntimeError("run_waiting is for jobs running on the worker")
-        while (item := self._take(commands_only=False, block=False, levels=(FAST, RENDER))) is not None:
-            self._execute(*item)
+        self._edits_held = not edits
+        try:
+            while (item := self._take(commands_only=False, block=False, levels=(FAST, RENDER))) is not None:
+                self._execute(*item)
+        finally:
+            self._edits_held = False
 
     def _run(self) -> None:
         worked = spare = False  # since it was last quiet; since it last ran out of spare work

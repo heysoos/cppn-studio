@@ -65,3 +65,23 @@ def test_edits_let_through_by_a_render_do_not_run_in_its_no_gradients_mode():
     worker.submit(render).result(timeout=5)
     worker.stop()
     assert seen == {"inference": False, "grad": True}
+
+
+def test_pictures_drawn_during_an_edit_do_not_let_other_edits_in():
+    """A long edit (a merge) draws waiting pictures as it goes; the edits behind it wait for it to end."""
+    worker, order = Worker(), []
+
+    def picture():
+        worker.submit(lambda: order.append("later edit"), command=True)
+        worker.run_commands()
+        order.append("picture")
+
+    def edit():
+        worker.submit(picture)
+        worker.run_waiting(edits=False)
+        order.append("edit done")
+
+    worker.submit(edit, command=True).result(5)
+    worker.submit(lambda: None, priority=BACKGROUND).result(5)
+    worker.stop()
+    assert order == ["picture", "edit done", "later edit"]

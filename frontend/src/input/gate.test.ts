@@ -116,6 +116,24 @@ describe("after a Ctrl-click", () => {
   });
 });
 
+describe("a merge that waited", () => {
+  it("keeps what is given back after it off the layers going into it", async () => {
+    app().select("a");
+    app().select("b", "range");
+    selectPixels("a", "layer");
+    fire("keydown", { key: "Delete" });
+    fire("keydown", { key: "e", ctrlKey: true });
+    fire("keydown", { key: "Delete" });
+    fire("keydown", { key: "z", ctrlKey: true });
+    expect(did()).toEqual(["select_pixels a"]);
+    answer(PICTURE);
+    await turn();
+    expect(did()).toEqual(["select_pixels a", "clear b", "merge_layers", "undo"]);
+    expect(app().message?.text).toMatch(/^Merging/);
+    useApp.setState({ merging: null, message: null });
+  });
+});
+
 describe("an undo", () => {
   const step = (id: number, selects = false) => ({ id, label: "x", op: "x", layer: null, on: null, ...(selects && { selects }) });
   const history = (...steps: ReturnType<typeof step>[]) => useHistory.setState({ steps, at: 2 });

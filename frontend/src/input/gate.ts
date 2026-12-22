@@ -29,6 +29,8 @@ export function holdEvent(event: Event): void {
   if (type === "pointerdown") pressed = event.target;
   const target = (pointer && pressed) || event.target;
   if (PRESS_ENDS.has(type)) pressed = null;
+  // AltGr is the one thing another event cannot read off this one
+  if (!pointer && (event as KeyboardEvent).getModifierState?.("AltGraph")) Object.assign(event, { modifierAltGraph: true });
   const copy = new (event.constructor as new (type: string, like: object) => Event)(type, event);
   again.add(copy);
   event.stopImmediatePropagation();

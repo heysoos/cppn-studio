@@ -155,6 +155,29 @@ export const DeleteMaskIcon = () => (
     <path d="M2.500 14.500 13.500 1.500" />
   </Icon>
 );
+/** Merge: layers pressed into the solid one under them. */
+export const MergeIcon = () => (
+  <Icon>
+    <path d="M2.500 3h11M2.500 6h11" />
+    <path d="M8 7.500v3M6.300 9 8 10.700 9.700 9" />
+    <rect x="2.500" y="12" width="11" height="2" rx="0.600" fill="currentColor" />
+  </Icon>
+);
+/** Merge visible: all the layers over one solid one. */
+export const MergeVisibleIcon = () => (
+  <Icon>
+    <path d="M2.500 2.500h11M2.500 5h11M2.500 7.500h11" />
+    <rect x="2.500" y="11" width="11" height="3" rx="0.600" fill="currentColor" />
+  </Icon>
+);
+/** Stamp visible: a rubber stamp. */
+export const StampIcon = () => (
+  <Icon>
+    <path d="M6 8.500 6.500 6a2 2 0 1 1 3 0l0.500 2.500" />
+    <path d="M3 11.500v-1.500a1.500 1.500 0 0 1 1.500-1.500h7a1.500 1.500 0 0 1 1.500 1.500v1.500Z" />
+    <path d="M3 14h10" />
+  </Icon>
+);
 /** Clip: the arrow a clipped row shows. */
 /** Quick mask: a dashed frame with a filled dot, as Photoshop's. */
 export const QuickMaskIcon = () => (

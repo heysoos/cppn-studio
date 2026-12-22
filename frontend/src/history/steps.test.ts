@@ -38,6 +38,7 @@ describe("the short list", () => {
 describe("a step's row", () => {
   it("has an icon for what it did, and a short name in the top bar", () => {
     expect([step(1, "Paint"), step(1, "Erase"), step(1, "New seed", "a", "reseed"), step(1, "Add layer", "a", "add_cppn"), base].map(kindOf)).toEqual(["brush", "eraser", "net", "layer", "open"]);
+    expect([step(1, "Merge layers", "a", "merge_layers"), step(1, "Merge visible", "a", "merge_visible"), step(1, "Stamp visible", "a", "stamp_visible")].map(kindOf)).toEqual(["merge", "mergeVisible", "stamp"]);
     expect([shortLabel(base), shortLabel(step(1, "Change opacity", "a", "set_layer"))]).toEqual(["Open", "Change opacity"]);
   });
 });

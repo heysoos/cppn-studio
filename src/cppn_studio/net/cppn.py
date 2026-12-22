@@ -609,8 +609,12 @@ class NetRegistry:
     def drop_training(self, layer_id: str) -> None:
         self._training.pop(layer_id, None)
 
-    def drop_anchor(self, layer_id: str) -> None:
-        self._anchors.pop(layer_id, None)
+    def swap_anchors(self, kept: dict) -> dict:
+        """Put back the originals of these layers (None: it has none) and return what they had, to put
+        back in turn: what undo and redo do."""
+        had = {i: self._anchors.pop(i, None) for i in kept}
+        self._anchors.update({i: entry for i, entry in kept.items() if entry is not None})
+        return had
 
     def mark(self, layer: CPPNLayer, kind: str) -> dict[str, torch.Tensor] | None:
         entry = self._marks.get(layer.id, {}).get(kind)

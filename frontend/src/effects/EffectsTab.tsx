@@ -15,7 +15,7 @@ import { canvasRect } from "../render/scheduler";
 import { thumbAsk } from "../render/thumbs";
 import type { AmountSpec, ChoiceSpec, FlagSpec } from "../settings/spec";
 import { ColourButton } from "../palette/ColourPicker";
-import { newGestureId, useApp } from "../state/store";
+import { heldByMerge, newGestureId, useApp } from "../state/store";
 import { useUi } from "../actions";
 import { ColourAlphaChart } from "./ColourAlphaChart";
 import { SurrogateCard } from "./SurrogateCard";
@@ -653,7 +653,7 @@ function EffectSettings({ layer, raw, effect, index, spec }: { layer: Layer; raw
         <TrainingMark spec={spec} full params={{ ...defaultParams(spec), ...effect.params }} />
         <span className="grow" />
         {spec.example && (
-          <button type="button" className="button" onClick={() => send({ type: "place_example", kind: spec.kind, above: layer.id } satisfies PlaceExampleMessage)} {...helpAttrs("Example", "Adds a small example that shows what this effect is for.")}>
+          <button type="button" className="button" onClick={() => heldByMerge([layer.id]) || send({ type: "place_example", kind: spec.kind, above: layer.id } satisfies PlaceExampleMessage)} {...helpAttrs("Example", "Adds a small example that shows what this effect is for.")}>
             <Icon name="flask" />
             Example
           </button>
