@@ -144,7 +144,7 @@ export type Effect = { id: string; kind: string; enabled: boolean; params: Recor
 export type Objective = {
   id: string;
   /** "anchor" holds the weights near the layer's original ones. */
-  kind: "image" | "style" | "spectral" | "anchor";
+  kind: "image" | "style" | "spectral" | "anchor" | "map";
   weight: number;
   enabled: boolean;
   /** What it compares against: an image file, the layers marked as target, one layer, the layer's own original look, or a vignette. */
@@ -181,7 +181,15 @@ export type Objective = {
   band_low: number;
   band_high: number;
   spectrum_colour: boolean;
+  /** map: what is read from the target, what follows it on the layer, and whether it follows the other way round. */
+  map_from: MapFeature;
+  map_to: MapFeature;
+  map_invert: boolean;
+  /** map: compared around every spot instead of over the whole picture; map_size is how wide, a share of the short side. */
+  map_local: boolean;
+  map_size: number;
 };
+export type MapFeature = "brightness" | "colour" | "saturation" | "a" | "edges" | "detail" | "r" | "g" | "b";
 
 export type TrainSpec = {
   /** The loss sees the layer after its effects. */
@@ -296,6 +304,11 @@ export function newObjective(kind: Objective["kind"], asset: string | null, sour
     band_low: 0,
     band_high: 1,
     spectrum_colour: false,
+    map_from: "brightness",
+    map_to: "detail",
+    map_invert: false,
+    map_local: false,
+    map_size: 0.1,
   };
 }
 

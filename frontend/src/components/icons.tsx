@@ -53,6 +53,14 @@ export const RedoIcon = () => (
     <path d="M10.500 3l3 3-3 3M13.500 6h-7a4 4 0 0 0 0 8h3" />
   </Icon>
 );
+/** One picture's quality driving another's: two pictures and an arrow. */
+export const MapIcon = () => (
+  <Icon>
+    <rect x="1.500" y="4.500" width="5" height="7" rx="1" />
+    <rect x="9.500" y="4.500" width="5" height="7" rx="1" />
+    <path d="M4 8h7.500M9.800 6.300 11.500 8 9.800 9.700" />
+  </Icon>
+);
 /** Every value to zero: a dot at the centre of a ring. */
 export const ZeroIcon = () => (
   <Icon>

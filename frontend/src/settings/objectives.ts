@@ -2,7 +2,7 @@
 // its tile's bar and its dot by its settings; "anchor" marks a goal that
 // pulls toward where the layer started. A new kind of loss is one entry in KINDS, and a new kind
 // of comparison one entry in CATEGORIES (plus a --c-cat-* token in themes/tokens.css).
-import { newObjective, type Objective } from "../protocol";
+import { newObjective, type MapFeature, type Objective } from "../protocol";
 import { amount, choice, flag } from "./spec";
 
 export type Category = "pixels" | "texture" | "weights";
@@ -36,6 +36,11 @@ const KINDS: Record<Kind, { category: Category; help: string; anchorHelp?: strin
   anchor: {
     category: "weights",
     help: "Pulls every weight back toward its starting value (L2-SP). Strength is how hard it pulls.",
+  },
+  map: {
+    category: "pixels",
+    help: "One quality of this layer follows one quality of the target. The rest of its look stays free.",
+    anchorHelp: "One quality of this layer follows one quality of its own picture from before training.",
   },
 };
 
@@ -138,7 +143,23 @@ export const OBJECTIVE = {
   band_low: amount({ label: "Coarsest", help: "The coarsest detail compared, from the largest shapes (0%) up. Coarser detail is left free.", min: 0, max: 0.95, displayScale: 100, digits: 0, suffix: "%", default: 0 }),
   band_high: amount({ label: "Finest", help: "The finest detail compared, up to single pixels (100%). Finer detail is left free.", min: 0.05, max: 1, displayScale: 100, digits: 0, suffix: "%", default: 1 }),
   spectrum_colour: flag({ label: "In colour", help: "Compare the detail of red, green and blue each. Off: brightness only, colours are free.", default: false }),
+  map_invert: flag({ label: "Invert", help: "Swaps high and low. White text on black with Detail: smooth letters, and busy pattern around them.", default: false }),
+  map_local: flag({ label: "Local", help: "Compares each spot with what is around it, not the whole picture, so dim text beside bright text counts as much.", default: false }),
+  map_size: amount({ label: "Size", help: "How far around each spot to look, as a share of the canvas. Small follows thin strokes, large whole letters.", min: 0.02, max: 0.5, log: true, displayScale: 100, digits: 0, suffix: "%", default: 0.1 }),
   beta: amount({ label: "Falloff β", help: "How fast detail thins out from coarse to fine. 2 is like a natural photo; lower is busier, higher is smoother.", min: 0, max: 4, default: 2 }),
+};
+
+/** What a map goal can read from the target (`from`) and move on the layer (`to`), each with its help. */
+export const MAP_FEATURES: Record<MapFeature, { label: string; from: string; to: string }> = {
+  brightness: { label: "Brightness", from: "Reads light and dark. White text on black: the letters are high, the black is low.", to: "Lighter where the target is high. White text on black: light letters on a darker ground." },
+  colour: { label: "Colour", from: "Reads how red it is; cyan is lowest. Red text on cyan: the letters are high.", to: "Redder where the target is high, toward cyan where it is low. White text on black: red letters." },
+  saturation: { label: "Saturation", from: "Reads how strong the colour is. Red text on grey: the letters are high.", to: "Stronger colour where the target is high, greyer where it is low. White text on black: vivid letters." },
+  a: { label: "Opacity", from: "Reads how solid it is. Text on a clear layer: the letters are high. A solid target is read by brightness.", to: "More solid where the target is high. White text on black: solid letters, see-through around them." },
+  edges: { label: "Edges", from: "Reads outlines. White text on black: the rims of the letters are high, their insides are low.", to: "Sharp changes where the target is high, calm where it is low. With Edges as Target: outlined letters." },
+  detail: { label: "Detail", from: "Reads how busy the fine texture is. Text filled with grain on a plain ground: the letters are high.", to: "Busy pattern where the target is high, smooth where it is low. White text on black: busy letters." },
+  r: { label: "Red", from: "Reads the red channel. White text on black: the letters are high.", to: "More red where the target is high. White text on black: the letters gain red." },
+  g: { label: "Green", from: "Reads the green channel. White text on black: the letters are high.", to: "More green where the target is high. White text on black: the letters gain green." },
+  b: { label: "Blue", from: "Reads the blue channel. White text on black: the letters are high.", to: "More blue where the target is high. White text on black: the letters gain blue." },
 };
 
 /** 0..1 along the weight slider, for the bar on an objective's card. */
@@ -161,7 +182,7 @@ export type AddItem = {
 
 // The + Goal menu asks two things: what to match (the source) and how (the method).
 export type GoalSource = "image" | "layers" | "layer" | "original";
-export type GoalMethod = "pixels" | "style" | "detail";
+export type GoalMethod = "pixels" | "style" | "detail" | "map";
 
 export const SOURCES: Record<GoalSource, { label: string; one: string; help: string }> = {
   image: { label: "Image", one: "Image", help: "An image file." },
@@ -170,10 +191,11 @@ export const SOURCES: Record<GoalSource, { label: string; one: string; help: str
   original: { label: "Original", one: "Original", help: "This layer's own picture from before training." },
 };
 
-export const METHODS: Record<GoalMethod, { label: string; kind: "image" | "style" | "spectral"; help: string }> = {
+export const METHODS: Record<GoalMethod, { label: string; kind: "image" | "style" | "spectral" | "map"; help: string }> = {
   pixels: { label: "Pixels", kind: "image", help: "Pixel by pixel: where things are matters." },
   style: { label: "Style", kind: "style", help: "Texture and colour, not layout: the look of brushwork and grain." },
   detail: { label: "Detail", kind: "spectral", help: "How busy or smooth at each scale, not where: the power spectrum." },
+  map: { label: "Map", kind: "map", help: "One quality follows another: its brightness as this layer's detail." },
 };
 
 /** A goal's name: its source, and its method unless that is pixels. */
@@ -183,10 +205,10 @@ export function goalName(o: Pick<Objective, "kind" | "source" | "spectrum">): st
   if (o.kind === "spectral" && o.source === "image" && o.spectrum !== "image") return "Falloff";
   const source = SOURCES[o.source as GoalSource];
   if (o.kind === "image") return source.label;
-  return `${source.one} ${o.kind === "style" ? "style" : "detail"}`;
+  return `${source.one} ${o.kind === "style" ? "style" : o.kind === "map" ? "map" : "detail"}`;
 }
 
-export type GoalBadge = GoalSource | "style" | "detail" | "vignette" | "falloff" | "anchor";
+export type GoalBadge = GoalSource | "style" | "detail" | "map" | "vignette" | "falloff" | "anchor";
 
 /** The icon in a goal tile's corner: the one it was picked by in the + Goal menu. A goal that
  * compares by style or detail shows its method; one that compares pixels, its source. */
@@ -194,7 +216,7 @@ export function goalBadge(o: Pick<Objective, "kind" | "source" | "spectrum">): G
   if (o.kind === "anchor") return "anchor";
   if (o.source === "vignette") return "vignette";
   if (o.kind === "spectral") return o.source === "image" && o.spectrum !== "image" ? "falloff" : "detail";
-  if (o.kind === "style") return "style";
+  if (o.kind === "style" || o.kind === "map") return o.kind;
   return o.source as GoalSource;
 }
 

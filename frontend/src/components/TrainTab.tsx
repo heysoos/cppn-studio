@@ -4,14 +4,14 @@
 import type { CSSProperties, PointerEvent as RPointerEvent, ReactNode, RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
 import { chooseImage, send } from "../net/socket";
-import { DEFAULT_TRAIN, type CPPNLayer, type HistoryRow, type Objective, type TrainEvent, type TrainSpec } from "../protocol";
+import { DEFAULT_TRAIN, type CPPNLayer, type HistoryRow, type MapFeature, type Objective, type TrainEvent, type TrainSpec } from "../protocol";
 import { shownLosses } from "../kit/lastLosses";
 import { EVENT_KINDS, eventMarks, markHelp, rateSteps, type EventMark } from "../kit/events";
 import { CHART_FULL, lossAxis, panView, pinnedHeight, shownSteps, wheelZooms, zoomView, type ChartView } from "../kit/chartView";
 import { channelChoices, toggleChannel, trainedChannels } from "../channels";
 import { useApp } from "../state/store";
 import { Button, IconButton, NumberField, Pair, Section, Segmented, Select, Slider, Toggle } from "./controls";
-import { DetailIcon, FadeIcon, FalloffIcon, ImageIcon, LayerIcon, OriginalIcon, PixelsIcon, RailGoalsIcon, RailLearningIcon, RailSamplingIcon, RailWarmupIcon, StyleIcon, TargetIcon, TrashIcon } from "./icons";
+import { DetailIcon, FadeIcon, FalloffIcon, ImageIcon, LayerIcon, MapIcon, OriginalIcon, PixelsIcon, RailGoalsIcon, RailLearningIcon, RailSamplingIcon, RailWarmupIcon, StyleIcon, TargetIcon, TrashIcon } from "./icons";
 import { Rail } from "./Rail";
 import { useWidth } from "../kit/useWidth";
 import { lrPlan, type LrInput } from "../kit/lr";
@@ -30,15 +30,15 @@ import { afterRemove, selectedGoal } from "../kit/goals";
 import { AnchorIcon, Bars, Block, CheckedPicture, Choice, FadeProfile, helpAttrs, IconRow, Setting } from "../kit";
 import { TRAIN } from "../settings/train";
 import { needsGrid } from "../effects/catalogue";
-import { aimsAtFile, CATEGORIES, describeObjective, goalBadge, goalItem, goalName, METHODS, OBJECTIVE, OTHER_GOALS, SOURCES, weightBar, type AddItem, type GoalBadge, type GoalMethod, type GoalSource } from "../settings/objectives";
+import { aimsAtFile, CATEGORIES, describeObjective, goalBadge, goalItem, goalName, MAP_FEATURES, METHODS, OBJECTIVE, OTHER_GOALS, SOURCES, weightBar, type AddItem, type GoalBadge, type GoalMethod, type GoalSource } from "../settings/objectives";
 
 const title = goalName;
 
 const SOURCE_ICONS: Record<GoalSource, () => JSX.Element> = { image: ImageIcon, layers: TargetIcon, layer: LayerIcon, original: OriginalIcon };
 export const OTHER_ICONS = [FadeIcon, FalloffIcon, () => <AnchorIcon />];
-const METHOD_ICONS: Record<GoalMethod, () => JSX.Element> = { pixels: PixelsIcon, style: StyleIcon, detail: DetailIcon };
+const METHOD_ICONS: Record<GoalMethod, () => JSX.Element> = { pixels: PixelsIcon, style: StyleIcon, detail: DetailIcon, map: MapIcon };
 // a goal tile's corner badge; the anchor has its own mark on the other corner
-const BADGE_ICONS: Record<Exclude<GoalBadge, "anchor">, () => JSX.Element> = { ...SOURCE_ICONS, style: StyleIcon, detail: DetailIcon, vignette: FadeIcon, falloff: FalloffIcon };
+const BADGE_ICONS: Record<Exclude<GoalBadge, "anchor">, () => JSX.Element> = { ...SOURCE_ICONS, style: StyleIcon, detail: DetailIcon, map: MapIcon, vignette: FadeIcon, falloff: FalloffIcon };
 
 const SERIES = 6;
 
@@ -524,7 +524,7 @@ function GoalPicture({ layerId, objective: o, size }: { layerId: string; objecti
   const falloff = o.kind === "spectral" && o.source === "image";
   const targets = layers.filter((l) => l.target && l.id !== layerId);
   const pixels = o.kind === "image";
-  const raw = pixels ? "" : " Its colours are compared at full strength, see-through or not.";
+  const raw = pixels || o.kind === "map" ? "" : " Its colours are compared at full strength, see-through or not.";
   const [name, help] =
     o.kind === "anchor"
       ? ["Original", "The picture the anchor's weights make. The goal compares the weights, not the pictures."]
@@ -534,7 +534,7 @@ function GoalPicture({ layerId, objective: o, size }: { layerId: string; objecti
           ? ["Vignette", "Light is where the channels stay, dark where they fade. The network learns the fade."]
           : falloff
             ? ["Example", "Noise with this falloff, to judge it by. Only how much detail it has at each size is aimed for."]
-            : ["Target", pixels ? "The target as it is now. Where it is empty, Outside target decides." : "The target as it is now. Empty parts are compared as black, faint parts at full strength."];
+            : ["Target", o.kind === "map" ? "The target as it is now." : pixels ? "The target as it is now. Where it is empty, Outside target decides." : "The target as it is now. Empty parts are compared as black, faint parts at full strength."];
   return (
     <div className="placement" {...helpAttrs(name, help)}>
       {o.source === "vignette" ? (
@@ -803,7 +803,7 @@ function GoalTiles({ objectives, layerId, chosen, onChoose, onRemove, onAdd, dis
             })}
           </div>
           <span className="kit-add-head">By</span>
-          <Segmented value={method} resetTo="pixels" options={(Object.keys(METHODS) as GoalMethod[]).map((m) => { const Icon = METHOD_ICONS[m]; return { value: m, label: METHODS[m].label, icon: <Icon /> }; })} onChange={setMethod} help="How the source is compared: pixel by pixel, by texture and colour, or by how much detail there is." />
+          <Segmented value={method} resetTo="pixels" options={(Object.keys(METHODS) as GoalMethod[]).map((m) => { const Icon = METHOD_ICONS[m]; return { value: m, label: METHODS[m].label, icon: <Icon /> }; })} onChange={setMethod} help="How the source is compared: pixel by pixel, by style, by how much detail there is, or one quality following another." />
           <span className="kit-add-head">Other</span>
           <div className="kit-add-tiles kit-add-other">
             {OTHER_GOALS.map((item, i) => {
@@ -985,10 +985,35 @@ function GoalSettings({ objective: o, index, value, layerId, hasAlpha, onChange,
               </Block>
             </div>
           )}
+          {o.kind === "map" && (
+            <>
+              <MapFeatureSelect label="Target" side="from" value={o.map_from} initial="brightness" onChange={(map_from) => onChange({ map_from })} />
+              <MapFeatureSelect label="Layer" side="to" value={o.map_to} initial="detail" onChange={(map_to) => onChange({ map_to })} />
+              {o.map_to === "a" && !hasAlpha && <p className="caption">No transparency to train: set the output to RGBA in the Network tab; the trained colours are kept.</p>}
+              <Setting spec={OBJECTIVE.map_invert} value={o.map_invert} onChange={(map_invert) => onChange({ map_invert })} />
+              <Setting spec={OBJECTIVE.map_local} value={o.map_local} onChange={(map_local) => onChange({ map_local })} />
+              {o.map_local && <Setting spec={OBJECTIVE.map_size} value={o.map_size} onChange={(map_size, g) => onChange({ map_size }, g)} />}
+            </>
+          )}
           {fromFile && <Setting spec={OBJECTIVE.fit} value={o.fit} onChange={(fit) => onChange({ fit })} />}
-          <GoalChart layerId={layerId} objective={o} onChange={onChange} size={size} onSize={setSize} />
+          {o.kind !== "map" && <GoalChart layerId={layerId} objective={o} onChange={onChange} size={size} onSize={setSize} />}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Which quality of the target, or of the layer, a map goal works with. Right-click: back to the first choice. */
+function MapFeatureSelect({ label, side, value, initial, onChange }: { label: string; side: "from" | "to"; value: MapFeature; initial: MapFeature; onChange: (f: MapFeature) => void }) {
+  return (
+    <div
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onChange(initial);
+      }}
+      {...helpAttrs(label, MAP_FEATURES[value][side], "Right-click resets")}
+    >
+      <Select label={label} value={value} options={(Object.keys(MAP_FEATURES) as MapFeature[]).map((f) => ({ value: f, label: MAP_FEATURES[f].label }))} onChange={onChange} />
     </div>
   );
 }

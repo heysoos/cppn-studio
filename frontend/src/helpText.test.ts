@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { ALL_SETTINGS } from "./settings/registry";
 import type { SettingSpec } from "./settings/spec";
-import { CATEGORIES, describeObjective, goalItem, METHODS, OTHER_GOALS, SOURCES as SOURCES_OF, type GoalMethod, type GoalSource } from "./settings/objectives";
+import { CATEGORIES, describeObjective, goalItem, MAP_FEATURES, METHODS, OTHER_GOALS, SOURCES as SOURCES_OF, type GoalMethod, type GoalSource } from "./settings/objectives";
 import { clickKeys, dragKeys } from "./kit/help";
 
 export const HELP_MAX = 120;
@@ -73,11 +73,12 @@ const helps = Object.entries(SOURCES).flatMap(([file, text]) => [
 // A goal's own help, as its tile, its card's head and the + Goal menu put it together.
 const KIND_SOURCES = ["image", "layers", "layer", "original", "vignette"] as const;
 const goals = [
-  ...(["image", "style", "spectral", "anchor"] as const).flatMap((kind) => KIND_SOURCES.map((source) => {
+  ...(["image", "style", "spectral", "anchor", "map"] as const).flatMap((kind) => KIND_SOURCES.map((source) => {
     const look = describeObjective({ kind, source, spectrum: "image" });
     return [`goal ${kind} ${source}`, `${CATEGORIES[look.category].label}. ${look.help}`] as const;
   })),
   ...(Object.keys(SOURCES_OF) as GoalSource[]).flatMap((s) => (Object.keys(METHODS) as GoalMethod[]).map((m) => [`+ Goal ${s} ${m}`, goalItem(s, m).help] as const)),
+  ...Object.values(MAP_FEATURES).flatMap((f) => [[`Map from ${f.label}`, f.from] as const, [`Map to ${f.label}`, f.to] as const]),
   ...OTHER_GOALS.map((g) => [`+ Goal ${g.label}`, g.help] as const),
 ];
 /** Longer than it should be, outside the Train tab: to be shortened there, never added to. */
