@@ -14,6 +14,13 @@ export function clampOffset(x: number, y: number, base: Box, view: View) {
   return { x: left - base.left, y: top - base.top };
 }
 
+/** An offset for a window opening again: all of it on screen, or its top left if it is larger. */
+export function fitOffset(x: number, y: number, base: Box & { height: number }, view: View) {
+  const left = Math.max(0, Math.min(base.left + x, view.width - base.width));
+  const top = Math.max(0, Math.min(base.top + y, view.height - base.height));
+  return { x: left - base.left, y: top - base.top };
+}
+
 const CONTROLS = "button, input, select, textarea, label, a, [role=tab], [contenteditable]";
 
 /** Whether a press here moves the window: anywhere on its bar but its controls. */
@@ -34,14 +41,14 @@ export function useMovable(name: string) {
   }, []);
   const baseOf = (el: HTMLElement, o: { x: number; y: number }) => {
     const r = el.getBoundingClientRect();
-    return { left: r.left - o.x, top: r.top - o.y, width: r.width };
+    return { left: r.left - o.x, top: r.top - o.y, width: r.width, height: r.height };
   };
   const view = () => ({ width: window.innerWidth, height: window.innerHeight });
-  // A remembered place may be off screen now (a smaller window): pull it back once laid out.
+  // A window left partly off screen, or remembered from a larger one, opens whole.
   useLayoutEffect(() => {
     const el = box.current;
     if (!el || (!off.x && !off.y)) return;
-    const c = clampOffset(off.x, off.y, baseOf(el, off), view());
+    const c = fitOffset(off.x, off.y, baseOf(el, off), view());
     if (c.x !== off.x || c.y !== off.y) setOff(c);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

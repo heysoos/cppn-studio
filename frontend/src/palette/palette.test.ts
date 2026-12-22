@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hexToHsv, hsvToHex, parseHex, hexToRgb, labToRgb, lchToRgb, rgbToHex, rgbToLab, rgbToLch } from "./colour";
+import { hexToHsv, hsvToHex, parseHex, parseHexAlpha, hexToRgb, labToRgb, lchToRgb, rgbToHex, rgbToLab, rgbToLch } from "./colour";
 import { appendStops, COSINES, cosineFrom, COSINE_DEFAULT, HARMONIES, harmonyHues, harmonyShown, harmonyStops, HARMONY_DEFAULT, layout, paletteCss, RAMPS, sample, usesSpread } from "./palette";
 
 const close = (a: number[], b: number[], tol = 1e-3) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], -Math.log10(tol)));
@@ -133,5 +133,15 @@ describe("HSV for the colour window", () => {
     expect(parseHex("#ABC")).toBe("#aabbcc");
     expect(parseHex("123456")).toBe("#123456");
     expect(parseHex("12")).toBeNull();
+  });
+});
+
+describe("a typed hex with an alpha", () => {
+  it("keeps the alpha where the control holds one, else takes the first six digits", () => {
+    expect(parseHexAlpha("A1B2C380", true)).toBe("#a1b2c380");
+    expect(parseHexAlpha(" #a1b2c380 ", false)).toBe("#a1b2c3");
+    expect(parseHexAlpha("#1e9", true)).toBe("#11ee99");
+    expect(parseHexAlpha("#a1b2c38", true)).toBeNull();
+    expect(parseHexAlpha("", true)).toBeNull();
   });
 });

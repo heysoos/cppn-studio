@@ -7,13 +7,14 @@ import { Pic, useLayerPicture } from "../effects/EffectsTab";
 import { Button, IconButton, NumberField, Slider } from "../components/controls";
 import { CloseIcon, HarmonyIcon, ImageIcon, LoopIcon, PlusIcon, RampIcon, TrashIcon, WaveIcon } from "../components/icons";
 import { Choice } from "../kit/Choice";
+import { muteHeldKeys } from "../input/keys";
 import { helpAttrs } from "../kit/help";
 import { KeyText } from "../kit/keyText";
 import { useMovable } from "../kit/move";
 import type { CPPNLayer, GradientStop, NetworkSpec } from "../protocol";
-import { dropColour, useRecentColours } from "../state/recent";
 import { newGestureId, useApp } from "../state/store";
 import { lchToRgb, rgbToHex } from "./colour";
+import { ColourButton, RecentColours } from "./ColourPicker";
 import {
   appendStops,
   COSINE_DEFAULT,
@@ -148,6 +149,8 @@ export function PaletteWindow({ layer, onClose }: { layer: CPPNLayer; onClose: (
     return () => window.removeEventListener("keydown", onKey);
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => muteHeldKeys, []); // a held Enter or Esc stops here
+
   // A press on the scrim cancels and nothing else: the click that follows is swallowed.
   const onScrimDown = (e: React.PointerEvent) => {
     if (e.target !== e.currentTarget) return;
@@ -200,7 +203,7 @@ export function PaletteWindow({ layer, onClose }: { layer: CPPNLayer; onClose: (
             </div>
             <WrapMix pal={shown} onChange={change} />
             <Stops stops={shown.stops} onChange={(gradient) => change({ gradient })} />
-            <RecentColours />
+            <PaintRecent />
           </div>
         </div>
         <div className="pw-foot">
@@ -217,42 +220,22 @@ export function PaletteWindow({ layer, onClose }: { layer: CPPNLayer; onClose: (
   );
 }
 
-/** The colours painted with lately, newest first: click sets the colour being edited (the front one in a layer's palette), right-click forgets one. */
-export function RecentColours({ which = "colour", always }: { which?: "colour" | "background"; /** show the row with none yet */ always?: boolean }) {
-  const recent = useRecentColours();
+/** The Recent row beside the stops: click sets the front paint colour. */
+export function PaintRecent() {
+  const colour = useApp((s) => s.brush.colour);
   const setBrush = useApp((s) => s.setBrush);
-  const front = useApp((s) => s.brush[which]);
-  if (!recent.length && !always) return null;
-  return (
-    <div className="pw-recent" role="listbox" aria-label="Recent">
-      <span className="pw-recent-head">Recent{!recent.length && <span className="pw-recent-none"> · none</span>}</span>
-      {recent.map((c) => (
-        <button
-          key={c}
-          type="button"
-          role="option"
-          aria-selected={c === front.toLowerCase()}
-          aria-label={c}
-          style={{ background: c }}
-          onClick={() => setBrush({ [which]: c })}
-          onContextMenu={(e) => {
-            e.preventDefault();
-            dropColour(c);
-          }}
-          {...helpAttrs(c, "A colour painted with lately.", "Click sets the colour · Right-click forgets it")}
-        />
-      ))}
-    </div>
-  );
+  return <RecentColours value={colour} onPick={(c) => setBrush({ colour: c })} />;
 }
 
-export function Stops({ stops, onChange }: { stops: GradientStop[]; onChange: (s: GradientStop[]) => void }) {
+/** `hold`: see ColourButton. */
+export function Stops({ stops, onChange, hold }: { stops: GradientStop[]; onChange: (s: GradientStop[]) => void; hold?: () => () => void }) {
+  const opened = useRef(stops); // right-click goes back to the colour a stop had when the window opened
   const put = (i: number, s: GradientStop) => onChange(stops.map((x, j) => (j === i ? s : x)));
   return (
     <div className="pw-stops">
       {stops.map(([pos, colour], i) => (
         <div className="row" key={i}>
-          <input type="color" className="swatch" value={colour} onChange={(e) => put(i, [pos, e.target.value])} aria-label={`Colour of stop ${i + 1}`} />
+          <ColourButton name={`Colour of stop ${i + 1}`} help="This stop's colour." value={colour} resetTo={stops.length === opened.current.length ? opened.current[i][1] : undefined} onChange={(c) => put(i, [pos, c])} hold={hold} />
           <NumberField value={pos * 100} digits={0} suffix="%" onCommit={(p) => put(i, [Math.min(1, Math.max(0, p / 100)), colour])} />
           <IconButton title="Remove this colour" disabled={stops.length <= 2} onClick={() => onChange(stops.filter((_, j) => j !== i))}>
             <TrashIcon />

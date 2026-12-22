@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampOffset, isHandleTarget } from "./move";
+import { clampOffset, fitOffset, isHandleTarget } from "./move";
 
 const base = { left: 300, top: 200, width: 400 }; // where the window sits with no offset
 const view = { width: 1000, height: 800 };
@@ -29,5 +29,19 @@ describe("isHandleTarget", () => {
     expect(isHandleTarget(el(["input"]))).toBe(false);
     expect(isHandleTarget(el(["label"]))).toBe(false);
     expect(isHandleTarget(null)).toBe(false);
+  });
+});
+
+describe("fitOffset: where a window opens again", () => {
+  const box = { ...base, height: 300 };
+  it("leaves a window that is all on screen where it was", () => {
+    expect(fitOffset(100, -50, box, view)).toEqual({ x: 100, y: -50 });
+  });
+  it("brings back one left partly outside, whole", () => {
+    expect(fitOffset(620, 560, box, view)).toEqual({ x: 1000 - 400 - 300, y: 800 - 300 - 200 });
+    expect(fitOffset(-620, -10, box, view)).toEqual({ x: -300, y: -10 });
+  });
+  it("shows the title bar of one larger than the screen", () => {
+    expect(fitOffset(50, 50, { left: 0, top: 0, width: 1200, height: 900 }, view)).toEqual({ x: 0, y: 0 });
   });
 });

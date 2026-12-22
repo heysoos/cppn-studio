@@ -14,6 +14,7 @@ import { LAYER, type Channel } from "../settings/layer";
 import { canvasRect } from "../render/scheduler";
 import { thumbAsk } from "../render/thumbs";
 import type { AmountSpec, ChoiceSpec, FlagSpec } from "../settings/spec";
+import { ColourButton } from "../palette/ColourPicker";
 import { newGestureId, useApp } from "../state/store";
 import { useUi } from "../actions";
 import { ColourAlphaChart } from "./ColourAlphaChart";
@@ -637,7 +638,7 @@ function EffectSettings({ layer, raw, effect, index, spec }: { layer: Layer; raw
       );
     if (setting?.kind === "choice") return <Setting spec={setting as ChoiceSpec<string>} value={value(p) as string} onChange={(v) => setParam(p.name, v)} />;
     if (setting?.kind === "flag") return <Setting spec={setting as FlagSpec} value={value(p) as boolean} onChange={(v) => setParam(p.name, v)} />;
-    if (p.kind === "colour") return <ColourParam param={p} value={value(p) as string} without={{ layer: layer.id, effect: effect.id }} onChange={(v, g) => setParam(p.name, v, g)} />;
+    if (p.kind === "colour") return <ColourParam key={`${layer.id}/${effect.id}/${p.name}`} param={p} value={value(p) as string} without={{ layer: layer.id, effect: effect.id }} onChange={(v, g) => setParam(p.name, v, g)} />;
     if (p.kind === "point") return <PointPad param={p} value={value(p) as number[]} raw={raw} layer={layer} upTo={upToStep(layer, index - 1)} onChange={(v, g) => setParam(p.name, v, g)} />;
     return null;
   };
@@ -740,7 +741,6 @@ function CurvesParam({ raw, layer, upTo, curves, onChange }: { raw: RawPicture |
 }
 
 function ColourParam({ param, value, without, onChange }: { param: EffectParam; value: string; without?: { layer: string; effect: string }; onChange: (v: string, gesture: string) => void }) {
-  const gesture = useRef(newGestureId());
   const mine = useRef<((hex: string, done: boolean) => void) | null>(null);
   const picking = useApp((s) => !!s.eyedropper && s.eyedropper.pick === mine.current);
   const setEyedropper = useApp((s) => s.setEyedropper);
@@ -759,10 +759,9 @@ function ColourParam({ param, value, without, onChange }: { param: EffectParam; 
     setEyedropper({ pick, cancel: () => onChange(before, g), without });
   };
   return (
-    <label
+    <div
       className="fx-colour"
-      {...helpAttrs(param.label, param.help, "Click picks a colour · Right-click resets")}
-      onPointerDown={() => (gesture.current = newGestureId())} // one visit to the picker is one undo step
+      {...helpAttrs(param.label, param.help, "Right-click resets")}
       onContextMenu={(e) => {
         e.preventDefault();
         if (value !== param.default) onChange(param.default as string, newGestureId());
@@ -775,17 +774,14 @@ function ColourParam({ param, value, without, onChange }: { param: EffectParam; 
           className="icon-button"
           data-active={picking || undefined}
           aria-pressed={picking}
-          onClick={(e) => {
-            e.preventDefault();
-            pickOnCanvas();
-          }}
+          onClick={pickOnCanvas}
           {...helpAttrs("Pick from canvas", "Hold the mouse down on the canvas and move: the colour follows it live, as it was before this effect.", "Release to keep · `Esc` cancels")}
         >
           <Icon name="eyedropper" />
         </button>
-        <input type="color" className="swatch" aria-label={param.label} value={value} onChange={(e) => onChange(e.target.value, gesture.current)} />
+        <ColourButton name={param.label} help={param.help} value={value} resetTo={param.default as string} onChange={onChange} />
       </span>
-    </label>
+    </div>
   );
 }
 

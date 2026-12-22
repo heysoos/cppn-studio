@@ -2,6 +2,27 @@
 
 ## 0.3.2 (not released yet)
 
+### Colours
+
+- **One colour window for every colour**: paint colours, gradient and palette stops, effect colours,
+  text fill and stroke, and a new document's background. Enter applies, Esc cancels, right-click on a
+  swatch resets.
+- **Hold Alt in the colour window for an eyedropper**: press and drag, and the colour follows the
+  pointer over the canvas or the app. Its eyedropper button picks anywhere on the screen where the
+  browser supports it.
+- **Eyedropper tool** (`I`): click or drag on the canvas sets the foreground colour, with Alt the
+  background colour.
+- Picking a colour from the canvas shows it beside the pointer, reads the document's background, and
+  keeps the last colour over transparent parts, where it used to turn black.
+- Typing a hex value shows it at once, and Enter in the field applies the window.
+- The colour window no longer dims the canvas, so colours are judged as they are.
+- Text colours take a hex with transparency (`#rrggbbaa`).
+- On white, black and grey the hue strip moves, and the hue you choose is kept.
+- Colours you apply join the **Recent** row, not only those you paint with.
+- Windows dragged partly off the screen open again whole.
+- Fixed: setting an effect's value and going back to its default left an undo step and lost what
+  could be redone.
+
 ### Moving layers
 
 - **Shift locks a move** to horizontal, vertical or 45°, with the Move tool and in the transform box.

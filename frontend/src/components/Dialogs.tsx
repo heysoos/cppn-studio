@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { confirmKey, useUi } from "../actions";
 import { pick, send } from "../net/socket";
 import { KeyText } from "../kit/keyText";
+import { ColourButton } from "../palette/ColourPicker";
 import { useApp } from "../state/store";
 import { Button, Dialog, NumberField, Segmented, Select, Toggle } from "./controls";
 
@@ -116,6 +117,9 @@ export function CanvasSizeDialog() {
   );
 }
 
+/** The background a new document starts with. */
+const paper = () => getComputedStyle(document.documentElement).getPropertyValue("--c-paper").trim();
+
 export function NewDocDialog() {
   const close = () => useUi.getState().open(null);
   const [unit, setUnit] = useState<"in" | "px">("in");
@@ -123,7 +127,7 @@ export function NewDocDialog() {
   const [height, setHeight] = useState(36);
   const [dpi, setDpi] = useState(300);
   const [transparent, setTransparent] = useState(true);
-  const [background, setBackground] = useState(() => getComputedStyle(document.documentElement).getPropertyValue("--c-paper").trim());
+  const [background, setBackground] = useState(paper);
   const px = (v: number) => Math.max(1, Math.round(unit === "in" ? v * dpi : v));
 
   const create = () => {
@@ -183,10 +187,10 @@ export function NewDocDialog() {
       </p>
       <Toggle label="Transparent background" checked={transparent} onChange={setTransparent} />
       {!transparent && (
-        <label className="field">
+        <div className="field">
           <span className="field-label">Background</span>
-          <input type="color" className="swatch" value={background} onChange={(e) => setBackground(e.target.value)} />
-        </label>
+          <ColourButton name="Background" help="The colour behind every layer of the new document." value={background} resetTo={paper()} onChange={setBackground} live />
+        </div>
       )}
     </Dialog>
   );

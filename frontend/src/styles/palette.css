@@ -457,7 +457,6 @@
   flex: none;
   border: 1px solid var(--c-line);
   border-radius: var(--r-1);
-  overflow: hidden;
 }
 .cp-new,
 .cp-old {
@@ -466,12 +465,75 @@
   padding: 0;
   border: 0;
 }
+.cp-new {
+  border-radius: var(--r-1) 0 0 var(--r-1);
+}
 .cp-old {
   cursor: pointer;
+  border-radius: 0 var(--r-1) var(--r-1) 0;
 }
 .pw-compact .pw-recent {
   margin-top: 0;
 }
 .pw-recent-none {
   color: var(--c-ink-faint);
+}
+
+.scrim-clear {
+  background: transparent;
+}
+.cp-hex-wrap {
+  position: relative;
+  min-width: 0;
+}
+.cp-hex-wrap .cp-hex {
+  width: 100%;
+}
+.cp-hex[aria-invalid] {
+  border-color: var(--c-danger);
+  outline-color: var(--c-danger);
+}
+.cp-hex-bad {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11px;
+  color: var(--c-danger);
+  pointer-events: none;
+}
+
+/* ---- the eyedropper ---- */
+.pw:focus {
+  outline: none;
+}
+/* while it is the pointer, everything under it is something to pick from */
+.scrim[data-picking] * {
+  cursor: inherit !important;
+}
+.cp-loupe {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px 0 4px;
+  background: var(--c-bench-2);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-1);
+  box-shadow: var(--shadow-pop);
+  font: 11px var(--font-ui);
+  color: var(--c-ink);
+  pointer-events: none;
+}
+.cp-loupe i {
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--c-line);
+  border-radius: 2px;
+}
+.cp-loupe[data-unread] {
+  color: var(--c-ink-faint);
+  border-style: dashed;
 }

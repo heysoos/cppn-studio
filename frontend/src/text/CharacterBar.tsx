@@ -25,9 +25,14 @@ export function CharacterBar() {
   });
   if (tool !== "text" && !editingId) return null;
   const change = (props: Partial<TextProps>, gesture?: string) => (layer ? setText(layer.id, props, gesture) : setDefaults(props));
+  // the next new text follows the paint colour until it is given one of its own
+  const hold = () => {
+    const { defaults: before } = useTextEdit.getState();
+    return () => useTextEdit.setState({ defaults: before });
+  };
   return (
     <div className="brush-bar char-bar" aria-label="Character">
-      <CharControls bar values={layer ? charValues(layer) : fallback} onChange={change} onTry={layer ? (p) => tryText(layer.id, p) : undefined} onReset={() => resetText(layer?.id ?? null)} />
+      <CharControls bar of={layer?.id} values={layer ? charValues(layer) : fallback} onChange={change} hold={layer ? undefined : hold} onTry={layer ? (p) => tryText(layer.id, p) : undefined} onReset={() => resetText(layer?.id ?? null)} />
     </div>
   );
 }
@@ -36,7 +41,7 @@ export function CharacterBar() {
 export function TextSettings({ layer }: { layer: TextLayer }) {
   return (
     <Section title="Type" help="The text's font and settings. Type on the canvas with the Type tool, `T`, or double-click the text." actions={<ResetCharButton onReset={() => resetText(layer.id)} />}>
-      <CharControls values={charValues(layer)} onChange={(props, gesture) => setText(layer.id, props, gesture)} onTry={(p) => tryText(layer.id, p)} />
+      <CharControls of={layer.id} values={charValues(layer)} onChange={(props, gesture) => setText(layer.id, props, gesture)} onTry={(p) => tryText(layer.id, p)} />
       <div className="row">
         <button type="button" className="button" onClick={() => convertText(layer)} {...helpAttrs(convertLabel(layer), convertHelp(layer), "Also on the layer's right-click menu")}>
           {convertLabel(layer)}
