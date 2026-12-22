@@ -85,7 +85,8 @@ export function LayerTab({ layer }: { layer: Layer }) {
       </div>
       {layer.kind === "text" && <TextSettings layer={layer} />}
 
-      <Section
+      {/* a group has no place of its own to set: moving it moves what it holds */}
+      {layer.kind !== "group" && <Section
         title="Position"
         actions={
           moved && (
@@ -105,7 +106,7 @@ export function LayerTab({ layer }: { layer: Layer }) {
           transform={t}
           onChange={(transform, g) => set({ transform }, g)}
         />
-      </Section>
+      </Section>}
 
       <Section
         title="Mask"
@@ -163,13 +164,13 @@ export function LayerTab({ layer }: { layer: Layer }) {
                 </Button>
               </>
             )}
-            <Button
+            {layer.kind !== "group" && <Button
               onClick={() => applyMask(layer.id)}
               help="Bakes the mask into the pixels and removes it. A CPPN becomes a pixel layer. Effects then act on the masked pixels."
             >
               <Icon name="apply" size={16} />
               Apply mask
-            </Button>
+            </Button>}
           </>
         ) : null}
       </Section>

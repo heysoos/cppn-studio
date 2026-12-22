@@ -811,7 +811,7 @@ export function CanvasView() {
         drag = { kind: "marquee", startX: at[0], startY: at[1], start: null, gesture: "" };
       } else if (marks(state.tool) && brushTarget(target, state.brush.on) === "locked") {
         // the eraser on a live layer: it has no pixels to erase until it is rasterized
-        state.notify(`${layer.name} is a live layer: Rasterize it to erase its pixels, or erase its mask.`, "info");
+        state.notify(isGroup(layer) ? `${layer.name} is a group: select a layer in it to erase, or erase its mask.` : `${layer.name} is a live layer: Rasterize it to erase its pixels, or erase its mask.`, "info");
         return;
       } else if (state.tool === "fill") {
         const at = toDoc(event);

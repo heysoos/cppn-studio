@@ -14,7 +14,7 @@ export function maskSources(layer: Layer, layers: Layer[]): { value: string; lab
   return [
     { value: "", label: "None" },
     { value: "image", label: maskSource(layer) === "image" ? "An image" : "An image…" },
-    { value: layer.id, label: "This layer" },
+    { value: layer.id, label: layer.kind === "group" ? "This group" : "This layer" },
     ...layers
       .filter((l) => l.id !== layer.id && !around.includes(l.id))
       .map((l) => ({ value: l.id, label: l.name }))
