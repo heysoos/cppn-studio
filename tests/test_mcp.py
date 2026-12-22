@@ -377,3 +377,15 @@ def test_nothing_sent_ends_the_server_or_its_document(tmp_path):
     assert [r["id"] for r in replies] == [1, None, None, None, None, {"a": [1]}, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     assert all(r["result"]["isError"] for r in replies if isinstance(r["id"], int) and 2 <= r["id"] <= 10)
     assert "321 x 200" in replies[-1]["result"]["content"][0]["text"]
+
+
+def test_weights_are_drawn_group_by_group(studio):
+    lid = _layer(studio)
+    set_groups = lambda groups: studio.call("apply", {"commands": [{"op": "set_net", "id": lid, "props": {"init_groups": groups}}]})
+    set_groups({"hidden": {"dist": "sparse", "k": 2}})
+    entry = {"dist": "sparse", "spread": 1.0, "per": "none", "nu": 3.0, "k": 2}
+    assert studio.session.doc.layers[0].net.init_groups == {"hidden": entry}
+    for bad in ({"biases": {"dist": "sparse"}}, {"middle": {}}, {"hidden": {"spread": -1}}, {"hidden": {"width": 1}}):
+        with pytest.raises(StudioError, match="init_groups"):
+            set_groups(bad)
+    assert studio.session.doc.layers[0].net.init_groups == {"hidden": entry}

@@ -48,6 +48,11 @@ SCHEMA_VERSION = 9  # 9: pixel layers are kind "pixels" (were kind "image" marke
 ACTIVATIONS = ("tanh", "sine", "mfn")
 FOURIER_MODES = ("classic", "gaussian", "uniform", "grid", "octaves")  # as in net/cppn.py
 INITS = ("classic", "normal", "orthogonal", "student_t", "sparse", "xavier", "kaiming")  # as in net/cppn.py
+WEIGHT_GROUPS = ("inputs", "latent", "hidden", "biases", "readout")  # NetworkSpec.init_groups; see net/groups.py
+GROUP_FIELDS = ("dist", "spread", "per", "nu", "k")
+GROUP_DISTS = ("uniform", "normal", "student_t", "sparse", "orthogonal")
+BIAS_DISTS = GROUP_DISTS[:3]  # the other two need a matrix
+GROUP_PER = ("none", "in", "avg")
 LAYER_ACTIVATIONS = ("none", "tanh", "sin", "cos", "abs", "sigmoid", "gauss", "gabor", "finer")
 OUTPUTS = ("rgb", "mono", "hsv", "oklab")
 GRADIENT_SPACES = ("rgb", "oklab")
@@ -362,6 +367,23 @@ def _validate_transform(t: Transform, what: str, fail) -> None:
         fail(f"{what} position and rotation must be finite numbers")
 
 
+def _validate_groups(groups, fail) -> None:
+    if not isinstance(groups, dict) or any(g not in WEIGHT_GROUPS for g in groups):
+        fail(f"init_groups must be an object whose keys are among {WEIGHT_GROUPS}")
+    for name, e in groups.items():
+        if not isinstance(e, dict) or set(e) != set(GROUP_FIELDS):
+            fail(f"init_groups: {name} needs exactly {', '.join(GROUP_FIELDS)}")
+        dists = BIAS_DISTS if name == "biases" else GROUP_DISTS
+        if e["dist"] not in dists:
+            fail(f"init_groups: {name}'s dist must be one of {dists}, got {e['dist']!r}")
+        if e["per"] not in GROUP_PER:
+            fail(f"init_groups: {name}'s per must be one of {GROUP_PER}, got {e['per']!r}")
+        if not _finite(e["spread"], e["nu"]) or e["spread"] < 0 or e["nu"] <= 0:
+            fail(f"init_groups: {name}'s spread must be a number of at least 0, its nu greater than 0")
+        if not _whole(e["k"], 1):
+            fail(f"init_groups: {name}'s k must be a whole number of at least 1")
+
+
 def _validate_net(spec: NetworkSpec, z: list[float], fail) -> None:
     if not spec.widths or any(not isinstance(w, int) or isinstance(w, bool) or w < 1 for w in spec.widths):
         fail("widths must be a non-empty list of positive whole numbers")
@@ -394,6 +416,7 @@ def _validate_net(spec: NetworkSpec, z: list[float], fail) -> None:
         fail("init_weight and init_nu must be numbers greater than 0, init_bias at least 0")
     if not isinstance(spec.init_k, int) or isinstance(spec.init_k, bool) or spec.init_k < 1:
         fail("init_k must be a whole number of at least 1")
+    _validate_groups(spec.init_groups, fail)
     if spec.activation in ("sine", "mfn") and (
         not _finite(spec.first_omega0, spec.hidden_omega0) or spec.first_omega0 <= 0 or spec.hidden_omega0 <= 0
     ):

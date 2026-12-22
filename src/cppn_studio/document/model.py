@@ -160,6 +160,12 @@ class NetworkSpec:
     init_bias: float = 0.5
     init_nu: float = 3.0
     init_k: int = 3
+    # tanh networks only: the groups of weights ("inputs" | "latent" | "hidden" | "biases" | "readout")
+    # drawn their own way, not as `init` has them (net/groups.py). Each entry has every setting: `dist`
+    # "uniform" | "normal" | "student_t" | "sparse" | "orthogonal", `spread` (the standard deviation,
+    # before `per`), `per` "none" | "in" | "avg" (divided by sqrt of the neuron's inputs, or of the mean of
+    # its layer's inputs and outputs), `nu` (student_t) and `k` (sparse).
+    init_groups: dict[str, dict] = field(default_factory=dict)
     seed: int = 0
 
 
