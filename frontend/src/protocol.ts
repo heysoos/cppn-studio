@@ -420,6 +420,11 @@ export type PlaceExampleMessage = { type: "place_example"; kind: string; above?:
 export type Preset = { name: string; builtin: boolean; net: Partial<Omit<NetworkSpec, "seed" | "image_inputs">>; z?: number[]; weights?: boolean };
 
 export type UndoInfo = { canUndo: boolean; canRedo: boolean; undoLabel: string | null; redoLabel: string | null };
+/** A step of the undo history. `op` is the command it began with, `layer` the name its layer had then
+ * ("2 layers" for several; null: none), `on` the same for two steps over the same layers. */
+export type Step = { id: number; label: string; op: string; layer: string | null; on: string | null };
+/** What changed in the history: of the steps from `first` on the first `keep` stay, then come `steps`. `at`: the one the document is at. */
+export type HistoryPatch = { first: number; keep: number; steps: Step[]; at: number };
 export type ProjectInfo = { path: string | null; name: string; dirty: boolean };
 
 export type StateMessage = {
@@ -436,6 +441,8 @@ export type StateMessage = {
   /** Layers whose training can be carried on, with the step it left off at. */
   trainStates?: Record<string, number>;
   undo: UndoInfo;
+  /** Only when the history changed. */
+  history?: HistoryPatch;
   project: ProjectInfo;
   recovery?: { name: string; savedAt: string };
 };
@@ -453,7 +460,9 @@ export type ServerMessage =
   | { type: "variations"; layer: string; mode: "seed" | "z" | "preset" | "init"; req: number; items: ({ seed: number; z: number[] } | null)[]; names?: string[] }
   | { type: "export_progress"; stage: "image" | "layers"; done: number; total: number }
   | { type: "export_done"; path: string }
-  | { type: "export_cancelled" };
+  | { type: "export_cancelled" }
+  /** Pictures of steps, as data URLs, by step id; sent while the History window is open. */
+  | { type: "step_pictures"; pictures: Record<string, string> };
 
 export type FrameHeader = {
   kind: "layer" | "mask" | "thumb" | "variation";

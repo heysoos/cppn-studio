@@ -22,6 +22,7 @@ import { helpAttrs } from "../kit/help";
 import { HelpBar, HoverScope } from "../kit/HoverScope";
 import { LayerTab } from "./LayerTab";
 import { NetworkTab } from "./NetworkTab";
+import { HistoryWindow } from "./History";
 import { TopBar } from "./TopBar";
 import { Toast } from "./Toast";
 import { TrainTab } from "./TrainTab";
@@ -312,6 +313,7 @@ export function App() {
       {dialog === "paint-fg" && <ColourWindow which="colour" onClose={() => useUi.getState().open(null)} />}
       {dialog === "paint-bg" && <ColourWindow which="background" onClose={() => useUi.getState().open(null)} />}
       {dialog === "paint-gradient" && <GradientWindow onClose={() => useUi.getState().open(null)} />}
+      <HistoryWindow />
       <AllEffectsHost />
       <ConfirmDialog />
       <RecoveryDialog />

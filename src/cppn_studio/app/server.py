@@ -7,6 +7,7 @@ thread; the event loop only receives messages, sets flags and forwards results.
 from __future__ import annotations
 
 import asyncio
+import base64
 import copy
 import io
 import json
@@ -44,6 +45,7 @@ from ..render.layer import RenderCancelled, RenderContext, render_layer, render_
 from ..render.progressive import render_progressive
 from . import dialogs
 from .places import Places
+from .history import StepPictures
 from .presets import PRESET_FIELDS, PresetError
 from .session import CommandError, Session, apply_net_props, mask_key
 from ..train.losses import vgg_weights_present
@@ -106,6 +108,9 @@ class Connection:
         self.closed = False
         self._going: deque[Future] = deque()  # what was sent from other threads and is not yet out, oldest first
         self.last_seq = 0  # the newest edit of this client's that the engine has applied
+        self.steps: tuple[list[dict], int] | None = None  # the history as this client has it: its steps, and the one it is at
+        self.wants_pictures = False  # its History window is open
+        self.pictured: dict[int, int] = {}  # the pictures of steps it has: step id -> the version drawn
 
     async def _send(self, payload) -> None:
         if self.closed:
@@ -162,6 +167,7 @@ class Engine:
         self._train_reported = 0.0
         self._events_sent = -1  # session.events_version last sent to train_conn
         self._train_told = None  # (layer, status) last sent to train_conn
+        self.pictures = StepPictures(session)  # of the steps in the history, for the History window
         self._dirty_told = False  # whether the last state sent called the project unsaved
 
     # --------------------------------------------------------------- helpers
@@ -204,7 +210,45 @@ class Engine:
         """The whole state, stamped with the newest edit of this client's it includes, so the client
         can ignore a state that is older than edits it is already showing."""
         self._dirty_told = self.session.dirty
-        return {"type": "state", **self.session.state(), **extra, "ack": conn.last_seq}
+        history = self._history(conn)
+        return {"type": "state", **self.session.state(), **extra, **({"history": history} if history else {}), "ack": conn.last_seq}
+
+    def _history(self, conn: Connection) -> dict | None:
+        """What has changed in the history since this client was last told: its steps from `first` on, the
+        first `keep` of them, then `steps`. None when nothing has. Every state it makes must be sent."""
+        steps, at = self.session.history()
+        had, was_at = conn.steps or ([], None)
+        conn.steps = steps, at
+        if had == steps and was_at == at:
+            return None
+        start = next((n for n, row in enumerate(had) if row["id"] == steps[0]["id"]), len(had))
+        keep = 0
+        for old, new in zip(had[start:], steps):
+            if old != new:
+                break
+            keep += 1
+        return {"first": steps[0]["id"], "keep": keep, "steps": steps[keep:], "at": at}
+
+    def draw_step_picture(self) -> bool:
+        """Spare work for the worker: draw one picture for the History windows that are open, and say
+        whether there may be more to draw. Never while a run is going."""
+        with self._connections_lock:
+            windows = [c for c in self.connections if c.wants_pictures and not c.closed]
+        trainer = self.session.trainer
+        if not windows or (trainer is not None and trainer.status == "running"):
+            self.pictures.rest()
+            return False
+        try:
+            more = self.pictures.draw_next(lambda: self.worker.waiting > 0)
+        except Exception as e:
+            self._log_error("history picture", e)
+            more = True  # that step is left without one
+        for conn in windows:
+            new = {i: (version, data) for i, (version, data) in self.pictures.kept.items() if data and conn.pictured.get(i) != version}
+            conn.pictured = {i: version for i, (version, _) in self.pictures.kept.items()}
+            if new:
+                conn.send({"type": "step_pictures", "pictures": {i: "data:image/webp;base64," + base64.b64encode(data).decode("ascii") for i, (_, data) in new.items()}})
+        return more
 
     def _layer(self, layer_id):
         for layer in self.session.doc.layers:
@@ -307,6 +351,12 @@ class Engine:
             self._run(conn, s.undo, what="undo")
         elif kind == "redo":
             self._run(conn, s.redo, what="redo")
+        elif kind == "jump":  # to a step picked in the history
+            step = int(msg["step"])
+            self._run(conn, lambda: s.jump(step), what="jump")
+        elif kind == "step_pictures":  # the History window opened or closed
+            conn.wants_pictures = bool(msg.get("on"))
+            self.worker.submit(lambda: None, priority=BACKGROUND)  # what it needs is drawn once there is nothing else to do
         elif kind == "new":
             self._run(conn, lambda: s.new(msg["width"], msg["height"], msg["dpi"], msg.get("background")), shown=True, what="new")
         elif kind == "open":
@@ -712,6 +762,8 @@ def create_app(session: Session, static_dir: Path | None, picker=None, mads_per_
     async def lifespan(app: FastAPI):
         yield
         worker.stop()
+
+    worker.spare = engine.draw_step_picture
 
     app = FastAPI(title="CPPN Studio", lifespan=lifespan, docs_url=None, redoc_url=None)
     app.add_middleware(LocalOnly)
