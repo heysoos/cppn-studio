@@ -50,12 +50,13 @@ from .presets import PRESET_FIELDS, PresetError
 from .session import CommandError, Session, apply_net_props, mask_key
 from ..train.losses import vgg_weights_present
 from ..text.routes import add_font_routes
-from .worker import BACKGROUND, FAST, RENDER, Worker
+from .worker import BACKGROUND, EXPORT, FAST, RENDER, Worker
 
 INIT_FIELDS = ("init", "init_weight", "init_bias", "init_nu", "init_k", "init_groups")  # what a starting-weights preview may change
 
 TRAIN_SLICE_S = 0.04  # a slice of training with nothing waiting; an edit or a picture ends it at the next step
 TRAIN_STATUS_EVERY_S = 0.2
+MERGE_STATUS_EVERY_S = 0.5
 IN_FLIGHT = 2  # messages on their way to a window while the engine works on
 
 USER_ERRORS = (CommandError, ProjectError, DocumentError, ValueError, OSError)
@@ -322,7 +323,13 @@ class Engine:
             def run_cmd():
                 if isinstance(msg.get("seq"), int):
                     conn.last_seq = max(conn.last_seq, msg["seq"])
-                created = s.apply(msg["cmd"], msg.get("gesture"))
+                s.notes.clear()
+                s.on_merge = self._merge_status(conn)
+                try:
+                    created = s.apply(msg["cmd"], msg.get("gesture"))
+                finally:
+                    for note in s.notes:
+                        conn.send({"type": "notice", "message": note, "kind": "info"})
                 if s.events_version != self._events_sent:  # the run's event log gained a change
                     self._train_status()
                 return {"created": created} if created else None
@@ -395,6 +402,20 @@ class Engine:
             self.worker.submit(lambda: s.set_watch_grads(on), priority=FAST)
         else:
             self._quiet_error(conn, "message", ValueError(f"unknown message type {kind!r}"))
+
+    def _merge_status(self, conn: Connection):
+        """What a merge of many tiles calls between them: pictures that wait are drawn (the canvas can still
+        be moved about), and the window is told how far it is. Edits wait for the merge to end."""
+        told = time.perf_counter()
+
+        def between(done: int, total: int) -> None:
+            nonlocal told
+            self.worker.run_waiting(edits=False)
+            if time.perf_counter() - told >= MERGE_STATUS_EVERY_S:
+                told = time.perf_counter()
+                conn.send({"type": "notice", "message": f"Merging… {round(100 * done / total)}%", "kind": "info"})
+
+        return between
 
     # --------------------------------------------------------------- training
 
@@ -704,7 +725,7 @@ class Engine:
                 self._log_error("export", e)
                 conn.send({"type": "error", "message": message})
 
-        self.worker.submit(job)
+        self.worker.submit(job, priority=EXPORT)
 
 
 LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})

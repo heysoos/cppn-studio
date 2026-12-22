@@ -31,6 +31,20 @@
 - Fixed: setting an effect's value and going back to its default left an undo step and lost what
   could be redone.
 
+### Merging layers
+
+- **Merge** (`Ctrl+E`) makes one pixel layer of the selected layers, or of one layer and the one below it.
+  **Merge visible** (`Ctrl+Shift+E`) does so with everything showing, and **Stamp visible**
+  (`Ctrl+Alt+Shift+E`) puts that on top as a new layer and keeps the originals. All three are in a
+  layer's right-click menu.
+- Effects, masks, opacity, clipping and blending are baked in. Layers that share a blend mode keep it where
+  the picture needs it. When no single layer can look the same, a note says that the picture changed.
+- While a merge runs, the layers going into it cannot be changed, and layers cannot be reordered; the others
+  can be edited. An export asked for meanwhile is of the merged picture.
+- One undo brings every merged layer back, with its weights, training and restore points.
+- **Export is now `Ctrl+Alt+Shift+S`**; it was `Ctrl+E`.
+- Fixed: undoing a delete, Rasterize or a new seed lost a network's kept original.
+
 ### Moving layers
 
 - **Shift locks a move** to horizontal, vertical or 45°, with the Move tool and in the transform box.

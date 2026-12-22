@@ -1,4 +1,4 @@
-// The layer row's right-click menu: grouped as in Photoshop (mask | clip, rasterize | delete), every item
+// The layer row's right-click menu: grouped as in Photoshop (mask | clip, rasterize | merge | delete), every item
 // with an icon, Delete layer last and in the danger colour.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -15,9 +15,9 @@ function items(html: string): string[] {
 }
 
 describe("the layer row menu", () => {
-  it("groups the mask items, then clip and rasterize, then Delete layer alone", () => {
-    expect(items(menu(masked))).toEqual(["Paint mask", "Show mask", "Apply mask", "Delete mask", "—", "Clip", "Rasterize", "—", "Delete layer"]);
-    expect(items(menu(cppn("a")))).toEqual(["Add mask", "—", "Clip", "Rasterize", "—", "Delete layer"]);
+  it("groups the mask items, then clip and rasterize, then the merges, then Delete layer alone", () => {
+    expect(items(menu(masked))).toEqual(["Paint mask", "Show mask", "Apply mask", "Delete mask", "—", "Clip", "Rasterize", "—", "Merge", "Merge visible", "Stamp visible", "—", "Delete layer"]);
+    expect(items(menu(cppn("a")))).toEqual(["Add mask", "—", "Clip", "Rasterize", "—", "Merge", "Merge visible", "Stamp visible", "—", "Delete layer"]);
   });
 
   it("names the clip it releases", () => {

@@ -87,6 +87,8 @@ export type AppState = {
   exporting: ExportState;
 
   lastSeq: number;
+  /** The last merge sent: its command, and the layers it takes away. */
+  merging: { seq: number; ids: string[] } | null;
   /** A layer the engine made whose reply came behind newer edits: selected when they land. */
   madeLate: { id: string; picks: number } | null;
   /** How many times the user has chosen what is selected (a press that begins a drag counts). */
@@ -207,6 +209,19 @@ function copiesAgain(state: AppState, msg: StateMessage): string[] {
   return [...copies.keys()].filter((id) => back.has(id));
 }
 
+/** Each merge the engine has answered, oldest first: the result, the layers that went into it, and what was
+ * selected and soloed before. */
+let merges: { result: string; gone: string[]; selected: string[]; solo: string[] }[] = [];
+
+/** Layer ids across the merges that came or went between two documents: a merge undone gives its result's
+ * place to what was there before it, one done (again) gives the place of what went into it to the result. */
+function acrossMerges(ids: string[], before: Set<string>, now: Set<string>, was: "selected" | "solo"): string[] {
+  let out = ids;
+  for (const m of [...merges].reverse()) if (m.gone.every((id) => now.has(id) && !before.has(id))) out = out.flatMap((id) => (id === m.result ? m[was] : [id]));
+  for (const m of merges) if (m.gone.every((id) => before.has(id) && !now.has(id))) out = out.map((id) => (m.gone.includes(id) ? m.result : id));
+  return out.filter((id, i) => out.indexOf(id) === i);
+}
+
 /** The selected layers that are still there; a copy that is gone (undone, refused) gives its place to its source. */
 function stillSelected(selected: string[], ids: Set<string>): string[] {
   const kept = selected.map((id) => {
@@ -232,16 +247,23 @@ function applyState(state: AppState, msg: StateMessage): Partial<AppState> {
   // A reply to an older edit: newer local edits are still in flight, and applying it would snap them back.
   // What it made is still selected once the newer edits land (a stroke right after its new pixel layer).
   // (A copy the page named was selected when it was made.)
-  const made = msg.created && copies.has(msg.created) ? undefined : msg.created;
+  // Layers gone for one that was there before: a merge.
+  const now = new Set(msg.doc.layers.map((l) => l.id));
+  const gone = (state.doc?.layers ?? []).filter((l) => !now.has(l.id)).map((l) => l.id);
+  const merged = !!msg.created && gone.length > 0 && !!state.doc?.layers.some((l) => l.id === msg.created);
+  const made = msg.created && copies.has(msg.created) && !merged ? undefined : msg.created;
   // `picks`: the user's selections when it was asked for. One made since is left alone.
   const asked = (msg.ack === undefined ? undefined : sentAt.get(msg.ack)) ?? state.picks;
   if (msg.ack !== undefined) for (const seq of sentAt.keys()) if (seq <= msg.ack) sentAt.delete(seq);
   if (msg.ack !== undefined && msg.ack < state.lastSeq) return made ? { madeLate: { id: made, picks: asked } } : {};
-  const ids = new Set(msg.doc.layers.map((l) => l.id));
+  // an earlier merge of one of these layers was undone, and with this edit it cannot come back
+  if (merged) merges = [...merges.filter((m) => !m.gone.some((id) => gone.includes(id))), { result: msg.created!, gone, selected: state.selectedIds, solo: state.solo }];
+  const had = new Set(state.doc?.layers.map((l) => l.id));
+  const ids = now;
   const late = made ? { id: made, picks: asked } : state.madeLate;
   const created = late && ids.has(late.id) ? late.id : undefined;
   const again = copiesAgain(state, msg);
-  let selectedIds = stillSelected(state.selectedIds, ids);
+  let selectedIds = stillSelected(acrossMerges(state.selectedIds, had, ids, "selected"), ids);
   if (msg.select && ids.has(msg.select)) selectedIds = [msg.select];
   else if (created && late!.picks === state.picks) selectedIds = [created];
   else if (again.length && redoAt === state.picks) selectedIds = again;
@@ -263,7 +285,8 @@ function applyState(state: AppState, msg: StateMessage): Partial<AppState> {
     selectedId,
     selectedIds,
     // a deleted layer leaves the solo; a new one joins it, so what was just made can be seen
-    solo: soloAfter(state.solo, ids, created ? [created] : again),
+    solo: soloAfter(acrossMerges(state.solo, had, ids, "solo"), ids, created ? [created] : again),
+    ...(state.message?.kind === "info" && state.message.text.startsWith(MERGING) ? { message: null } : {}),
     madeLate: null,
     needsFit: state.needsFit || replaced,
     selectedEffect: effectAfter(state.selectedEffect, msg),
@@ -276,6 +299,30 @@ function applyState(state: AppState, msg: StateMessage): Partial<AppState> {
 function effectAfter(selected: Record<string, string>, msg: StateMessage): Record<string, string> {
   const owner = msg.created ? msg.doc.layers.find((l) => (l.effects ?? []).some((e) => e.id === msg.created)) : undefined;
   return owner ? { ...selected, [owner.id]: msg.created! } : selected;
+}
+
+/** What a merge that takes a while says; the engine adds how far it is. Gone once it is done. */
+export const MERGING = "Merging…";
+
+/** The layers each merge asked for here takes away, oldest first: how the canvas tells them from a layer painted on meanwhile. */
+export const mergeGroups: string[][] = [];
+
+/** Whether a merge is under way: until its reply is in, the document here is the one from before it. */
+export const isMerging = ({ merging, lastSeq, lastAck }: AppState): boolean => !!merging && merging.seq <= lastSeq && lastAck < merging.seq;
+
+/** Whether a command names one of these layers: as the one it changes, goes above or reads from. */
+function names(value: unknown, ids: string[]): boolean {
+  if (!value || typeof value !== "object") return false;
+  return Object.entries(value).some(([key, v]) => (typeof v === "string" ? (key === "id" || key === "above" || key === "layer") && ids.includes(v) : names(v, ids)));
+}
+
+/** Whether the merge under way keeps these layers from being worked on, saying so. What is done to them
+ * would be lost: the result is drawn from them as they were, and only one of their ids is left after it. */
+export function heldByMerge(ids: (string | null | undefined)[]): boolean {
+  const state = useApp.getState();
+  if (!isMerging(state) || !ids.some((id) => !!id && state.merging!.ids.includes(id))) return false;
+  state.notify(MERGING, "info");
+  return true;
 }
 
 function soloAfter(solo: string[], ids: Set<string>, created: string[]): string[] {
@@ -328,14 +375,16 @@ export const useApp = create<AppState>()((set, get) => ({
   tool: "move",
   transforming: false,
   transformEdit: null,
-  setTransforming: (on) =>
+  setTransforming: (on) => {
+    if (on && heldByMerge(get().selectedIds)) return;
     set((state) => {
       if (!on) return { transforming: false, transformEdit: null, tool: state.transformEdit?.tool ?? state.tool };
       // with a tool that marks the canvas, a press would paint, fill or select instead of grabbing the box
       const aside = BOX_TOOLS.has(state.tool) ? undefined : (state.transformEdit?.tool ?? state.tool);
       const starts = selectedLayers(state).map((l) => ({ id: l.id, transform: { ...l.transform } }));
       return { transforming: true, tool: aside ? "move" : state.tool, transformEdit: { gesture: newGestureId(), starts, tool: aside } };
-    }),
+    });
+  },
   cancelTransform: () => {
     const edit = get().transformEdit;
     // the same gesture, back where it began: the engine keeps no undo step for it
@@ -348,6 +397,7 @@ export const useApp = create<AppState>()((set, get) => ({
   exporting: null,
 
   lastSeq: 0,
+  merging: null,
   madeLate: null,
   picks: 0,
   keepSelection: () => set((state) => ({ picks: state.picks + 1 })),
@@ -417,6 +467,8 @@ export const useApp = create<AppState>()((set, get) => ({
     if (!first.doc) return;
     // a setting changed on one of several selected layers is changed on all of them, as one undo step
     const cmds = fanOut(cmd, first.selectedIds, first.doc.layers);
+    // places in the list are other places once layers are gone from it
+    if (isMerging(first) && first.merging!.ids.length && cmds.some((c) => c.op === "move_layer" || names(c, first.merging!.ids))) return first.notify(MERGING, "info");
     // a selection goes with its layer's pixels when the layer is moved, scaled or turned, in the same undo step
     const after = cmds.reduce(applyLocal, first.doc);
     const followed = cmd.op === "set_selection" ? first.selection : selectionAfterDoc(first.selection, first.doc, after, first.selectedId);
