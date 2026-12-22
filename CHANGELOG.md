@@ -37,8 +37,8 @@
   **Merge visible** (`Ctrl+Shift+E`) does so with everything showing, and **Stamp visible**
   (`Ctrl+Alt+Shift+E`) puts that on top as a new layer and keeps the originals. All three are in a
   layer's right-click menu.
-- Effects, masks, opacity, clipping and blending are baked in. When a flat layer cannot look the same, a
-  note says that the picture changed.
+- Effects, masks, opacity, clipping and blending are baked in. Layers that share a blend mode keep it where
+  the picture needs it. When no single layer can look the same, a note says that the picture changed.
 - One undo brings every merged layer back, with its weights, training and restore points.
 - **Export is now `Ctrl+Alt+Shift+S`**; it was `Ctrl+E`.
 - Fixed: undoing a delete, Rasterize or a new seed lost a network's kept original.
