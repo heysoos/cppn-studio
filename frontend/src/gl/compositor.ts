@@ -594,6 +594,57 @@ export class Compositor {
   }
 
   /**
+   * A private copy, on the graphics card, of the document as `view` shows it: straight alpha, with the
+   * strokes under way but no mask wash, background or checkerboard. For the eyedropper: `at` reads one
+   * pixel (device pixels from the top left) without drawing anything. It is composited afresh, as the
+   * canvas's own buffer does not outlast the frame, on targets of its own, so nothing the next frame
+   * reuses is touched. `other`: the document is not the one on the canvas, so it is drawn without
+   * strokes or mask view, and the effect pictures the canvas keeps are set aside. Free it when done.
+   */
+  copyShown(doc: Doc, view: View, other = false): { at: (x: number, y: number) => Uint8Array; free: () => void } {
+    const gl = this.gl;
+    const [width, height] = [Math.max(1, this.canvas.width), Math.max(1, this.canvas.height)];
+    const window: Window = { cx: view.cx, cy: view.cy, halfX: view.width / 2 / view.zoom, halfY: view.height / 2 / view.zoom };
+    const held = { targets: this.targets, clipTargets: this.clipTargets, readback: this.readback, last: this.last, kept: this.kept, onScreen: this.onScreen, size: this.size, window: this.window, short: this.short, overlay: this.overlay, maskOnly: this.maskOnly };
+    const bound = { fbo: gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null, viewport: gl.getParameter(gl.VIEWPORT) as Int32Array, program: gl.getParameter(gl.CURRENT_PROGRAM) as WebGLProgram | null, unit: gl.getParameter(gl.ACTIVE_TEXTURE) as number };
+    const effected = other ? [...this.effected] : [];
+    if (other) this.effected.clear();
+    Object.assign(this, { targets: [], clipTargets: [], readback: null, last: null, kept: null, size: { width: 0, height: 0 }, overlay: null, maskOnly: other ? null : held.maskOnly });
+    const copy = this.makeTarget(width, height, false);
+    try {
+      const composite = this.composite(doc, window, width, height, !other);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, copy.fbo);
+      gl.viewport(0, 0, width, height);
+      this.present(doc, window, composite, view.dpr, null);
+    } finally {
+      for (const t of [...this.targets, ...this.clipTargets]) this.dropTarget(t);
+      if (other) for (const id of [...this.effected.keys()]) this.dropEffected(id);
+      for (const [id, kept] of effected) this.effected.set(id, kept);
+      Object.assign(this, held);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, bound.fbo);
+      gl.viewport(bound.viewport[0], bound.viewport[1], bound.viewport[2], bound.viewport[3]);
+      gl.useProgram(bound.program);
+      gl.activeTexture(bound.unit);
+    }
+    let live = true;
+    return {
+      at: (x, y) => {
+        const px = new Uint8Array(4);
+        if (!live || x < 0 || y < 0 || x >= width || y >= height) return px;
+        const fbo = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, copy.fbo);
+        gl.readPixels(Math.floor(x), height - 1 - Math.floor(y), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); // rows run bottom up
+        gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+        return px;
+      },
+      free: () => {
+        if (live) this.dropTarget(copy);
+        live = false;
+      },
+    };
+  }
+
+  /**
    * The straight-alpha composite of `region` as RGBA8 rows from the top: the same thing the
    * engine's composite_region returns, for parity checks.
    */

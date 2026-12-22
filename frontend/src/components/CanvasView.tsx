@@ -3,7 +3,7 @@
 import { isSoloing, soloDoc, beforeEffect } from "../solo";
 import { shownDoc } from "../targetView";
 import { useEffect, useRef } from "react";
-import { Compositor, type Chrome } from "../gl/compositor";
+import { Compositor, parseHex, type Chrome } from "../gl/compositor";
 import { describe as describeTarget, isTextEntry } from "../input/keys";
 import { onFrame, onMessage, send } from "../net/socket";
 import type { Command, Doc, Frame, Layer, Region } from "../protocol";
@@ -22,6 +22,8 @@ import { contentExtent, cursorFor, grabAt, handles, inside as insideBox, layerBo
 const PICK_REACH = 4;
 /** How far (screen pixels) an Alt-drag goes before it makes its copy: a click makes none. */
 const COPY_AFTER = 3;
+import { LoupeChip } from "../palette/ColourPicker";
+import { overBackground, setCanvasReader, showLoupe, type CanvasReader } from "../palette/eyedropper";
 import { copySource, marks, newGestureId, paints, selectedLayer, selectedLayers, useApp, type Brush, type Eyedropper } from "../state/store";
 import { strokeCommand } from "../state/brush";
 import { dragMode, fillCommand, fillStops, snapAngle, marqueeLabel, marqueeOutlines, marqueeResult, paintSelection, selectionBounds, type Selection, type SelectionOp } from "../state/selection";
@@ -432,6 +434,7 @@ export function CanvasView() {
       if (!frame.header.final && frame.header.region && !passServes(compositor.shown(frame.header.layer), frame.header.key ?? "", frame.header.region, doc, currentView())) return;
       timings.add({ what: "frame", layer: frame.header.layer, kind: "layer", n: frame.header.width * frame.header.height, note: frame.header.final ? "final" : "pass" });
       timings.time("upload", () => compositor.setLayerFrame(frame, doc), { layer: frame.header.layer, kind: "layer" });
+      pictures += 1;
       checkLanded();
       invalidate();
     });
@@ -444,6 +447,7 @@ export function CanvasView() {
       if (!doc || !settles("mask", frame)) return;
       timings.add({ what: "frame", layer: frame.header.layer, kind: "mask", n: frame.header.width * frame.header.height, note: frame.header.final ? "final" : "pass" });
       timings.time("upload", () => compositor.setMaskFrame(frame, doc), { layer: frame.header.layer, kind: "mask" });
+      pictures += 1;
       invalidate();
     });
 
@@ -477,6 +481,7 @@ export function CanvasView() {
       endHold = null;
     };
     const unsubscribe = useApp.subscribe((state, previous) => {
+      if (state.doc !== previous.doc || state.solo !== previous.solo || state.targetView !== previous.targetView) pictures += 1;
       // the transform box closing (Esc, Enter), or the dragged layers going, ends the drag
       if (movesLayers(drag) && ((drag.box && !state.transforming) || (state.doc !== previous.doc && !drag.starts.some((s) => state.doc?.layers.some((l) => l.id === s.id))))) endDrag();
       // an undo or redo in the middle of a marquee drag ends the drag: it would build on the selection undone
@@ -507,6 +512,7 @@ export function CanvasView() {
         const p = picking;
         picking = null;
         drag = null;
+        endPick();
         p.cancel?.();
         release();
       }
@@ -531,17 +537,60 @@ export function CanvasView() {
     let shiftHeld = false;
     let altHeld = false;
     let picking: Eyedropper | null = null;
-    /** The colour under the pointer, as the canvas shows it (less the effect being picked for). */
-    const sampleAt = (event: PointerEvent, without?: Eyedropper["without"]): string => {
-      const state = useApp.getState();
-      const doc = state.doc!;
-      // an effect's eyedropper reads its layer as the effect receives it; Alt reads what is on screen
-      const shown = without ? beforeEffect(doc, without) : isSoloing(doc, state.solo) ? soloDoc(doc, state.solo) : shownDoc(doc, state.targetView);
-      const [x, y] = toDoc(event);
-      const h = 0.5 / state.viewport.zoom;
-      const px = compositor.readComposite(shown, { x0: x - h, y0: y - h, x1: x + h, y1: y + h, width: 1, height: 1 });
-      invalidate(); // reading back rebuilt the screen's targets
-      return "#" + Array.from(px.subarray(0, 3), (v) => v.toString(16).padStart(2, "0")).join("");
+    // Reading colours: a copy of what the canvas shows is made at the press and its pixels read from
+    // then on. It is made again when the view changes, and, following live, when the picture does.
+    let reading: { live: boolean; without?: Eyedropper["without"]; doc: Doc | null; copy: ReturnType<Compositor["copyShown"]> | null; of: string } | null = null;
+    let pictures = 0; // counts the changes to what the canvas draws from
+    const reader: CanvasReader = {
+      begin: (live, without) => {
+        reader.end();
+        reading = { live, without, doc: useApp.getState().doc, copy: null, of: "" };
+      },
+      read: (clientX, clientY) => {
+        const state = useApp.getState();
+        if (!reading || !state.doc) return null;
+        const view = currentView();
+        const of = JSON.stringify([view, glCanvas.width, glCanvas.height, reading.live && pictures]);
+        if (!reading.copy || reading.of !== of) {
+          reading.copy?.free();
+          const doc = (reading.live ? state.doc : reading.doc) ?? state.doc;
+          // an effect's eyedropper reads its layer as the effect receives it; any other reads what is on screen
+          const shown = reading.without ? beforeEffect(doc, reading.without) : compositor.maskOnly ? doc : isSoloing(doc, state.solo) ? soloDoc(doc, state.solo) : shownDoc(doc, state.targetView);
+          reading.copy = compositor.copyShown(shown, view, !!reading.without);
+          reading.of = of;
+        }
+        const { canvas: page } = state.doc;
+        const [x, y] = toDoc({ clientX, clientY });
+        if (Math.abs(x) >= page.width_px / page.height_px || Math.abs(y) >= 1) return null; // beside the document
+        const rect = wrap.getBoundingClientRect();
+        const px = reading.copy.at(((clientX - rect.left) * glCanvas.width) / rect.width, ((clientY - rect.top) * glCanvas.height) / rect.height);
+        return overBackground(px, page.background && !reading.without && !compositor.maskOnly ? parseHex(page.background) : null);
+      },
+      end: () => {
+        reading?.copy?.free();
+        reading = null;
+      },
+    };
+    setCanvasReader(reader);
+    /** One read of a pick on the canvas: a colour goes to `p`, and the chip by the pointer shows it. */
+    let pickAt: { x: number; y: number } | null = null;
+    let pickFrame = 0;
+    let picked: string | null = null;
+    const readPick = (p: Eyedropper, done: boolean) => {
+      cancelAnimationFrame(pickFrame);
+      pickFrame = 0;
+      if (!pickAt) return;
+      const hex = reader.read(pickAt.x, pickAt.y);
+      if (hex) picked = hex;
+      if (picked && (hex || done)) p.pick(picked, done);
+      showLoupe({ ...pickAt, hex: picked, read: !!hex });
+    };
+    const endPick = () => {
+      cancelAnimationFrame(pickFrame);
+      pickFrame = 0;
+      pickAt = picked = null;
+      reader.end();
+      showLoupe(null);
     };
     /** The topmost shown layer with pixels under the pointer, read off each layer's own composite. */
     const layerUnderPointer = (event: PointerEvent): string | null => {
@@ -656,7 +705,9 @@ export function CanvasView() {
       if (dropper && !panning) {
         picking = dropper;
         drag = { kind: "pick", startX: 0, startY: 0, start: null, gesture: "" };
-        dropper.pick(sampleAt(event, dropper.without), false);
+        reader.begin(!dropper.without, dropper.without);
+        pickAt = { x: event.clientX, y: event.clientY };
+        readPick(dropper, false);
         release();
         endHold = state.holdGesture();
         return;
@@ -782,7 +833,8 @@ export function CanvasView() {
         return;
       }
       if (drag.kind === "pick") {
-        picking?.pick(sampleAt(event, picking.without), false);
+        pickAt = { x: event.clientX, y: event.clientY };
+        if (!pickFrame) pickFrame = requestAnimationFrame(() => picking && readPick(picking, false)); // one read a frame
         return;
       }
       if (draft && (drag.kind === "marquee" || drag.kind === "fill")) {
@@ -819,7 +871,9 @@ export function CanvasView() {
         const p = picking;
         picking = null; // cleared first: the eyedropper going away below is not an Esc
         drag = null;
-        p?.pick(sampleAt(event, p.without), true);
+        pickAt = { x: event.clientX, y: event.clientY };
+        if (p) readPick(p, true);
+        endPick();
         if (p && useApp.getState().eyedropper === p) useApp.getState().setEyedropper(null);
         wrap.releasePointerCapture(event.pointerId);
         release();
@@ -1015,6 +1069,8 @@ export function CanvasView() {
     invalidate();
     pump();
     return () => {
+      endPick();
+      setCanvasReader(null);
       offLayer();
       offMask();
       unsubscribe();
@@ -1049,6 +1105,7 @@ export function CanvasView() {
       <canvas ref={overlayRef} className="canvas-overlay" />
       <canvas ref={antsRef} className="canvas-overlay" />
       <TextOverlay />
+      <LoupeChip />
     </div>
   );
 }

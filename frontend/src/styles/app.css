@@ -656,6 +656,10 @@ input[type="range"]::-moz-range-thumb {
   filter: brightness(1.15);
 }
 
+button.swatch {
+  cursor: pointer;
+}
+
 .swatch {
   width: 28px;
   height: 22px;
@@ -918,15 +922,6 @@ input[type="range"]::-moz-range-thumb {
   border: 1px solid var(--c-line);
   border-radius: var(--r-1);
   box-shadow: 0 0 0 1px var(--c-bench-2);
-  cursor: pointer;
-}
-
-.colour-swatch input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
   cursor: pointer;
 }
 

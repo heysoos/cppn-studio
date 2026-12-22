@@ -270,6 +270,7 @@
 
 .text-swatch {
   position: relative;
+  padding: 0;
   width: 22px;
   height: 22px;
 }

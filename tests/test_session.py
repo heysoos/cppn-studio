@@ -588,3 +588,77 @@ def test_a_gesture_that_leaves_no_step_leaves_what_could_be_redone(session):
     session.undo()
     move(0.1, "i")  # a real edit still clears it
     assert not session.state()["undo"]["canRedo"]
+
+
+def _with_redo(session, kind, params=None):
+    """A layer with an effect, a step before it to undo, and one that can be redone; and the effect's setter."""
+    base = _first(session)
+    session.apply({"op": "set_layer", "id": base.id, "props": {"opacity": 0.8}})
+    fx = session.apply({"op": "add_effect", "id": base.id, "kind": kind, "params": params or {}})
+    session.apply({"op": "set_layer", "id": base.id, "props": {"opacity": 0.5}})
+    session.undo()
+    return fx, lambda values, g: session.apply({"op": "set_effect", "id": base.id, "effect": fx, "props": {"params": values}}, g)
+
+
+@pytest.mark.parametrize(
+    ("kind", "on_the_way", "default"),
+    [
+        ("colour_to_alpha", {"colour": "#123456"}, {"colour": "#ffffff"}),  # a colour picked and cancelled
+        ("colour_to_alpha", {"range": 0.7}, None),  # a slider dragged back to where it stood
+        ("mirror", {"centre": [0.3, 0.2]}, None),  # a point: a tuple in the spec, a list in the document
+    ],
+)
+def test_an_effect_setting_never_set_and_back_at_its_default_leaves_no_step(session, kind, on_the_way, default):
+    from cppn_studio.effects import registry
+
+    fx, put = _with_redo(session, kind)
+    spec = registry.effects()[kind].SPEC
+    if default is None:
+        default = {p.name: list(p.default) if isinstance(p.default, tuple) else p.default for p in spec.params if p.name in on_the_way}
+    assert default and default != on_the_way
+    before = session.state()["undo"]
+    put(on_the_way, "g")
+    assert not session.state()["undo"]["canRedo"]
+    put(default, "g")
+    assert session.state()["undo"] == before and before["canRedo"]
+    assert session.doc.layers[0].effects[0].params == default  # what was sent is stored as ever
+    session.redo()
+    assert session.doc.layers[0].opacity == 0.5
+    session.undo()
+    session.undo()
+    assert session.doc.layers[0].effects == []
+    session.undo()
+    assert session.doc.layers[0].opacity == 1
+    session.redo()
+    session.redo()
+    assert [e.id for e in session.doc.layers[0].effects] == [fx]
+
+
+def test_an_effect_gesture_that_changes_something_keeps_its_step(session):
+    base = _first(session)
+    fx, put = _with_redo(session, "colour_to_alpha")
+    for colour in ("#111111", "#ffffff", "#222222"):  # by way of the default
+        put({"colour": colour}, "g")
+    assert not session.state()["undo"]["canRedo"]
+    session.undo()
+    assert session.doc.layers[0].effects[0].params.get("colour", "#ffffff") == "#ffffff"
+    # away from a value that was set, to the default: a change
+    put({"colour": "#333333"}, "h")
+    put({"colour": "#ffffff"}, "i")
+    session.undo()
+    assert session.doc.layers[0].effects[0].params == {"colour": "#333333"}
+    # an effect added and left at its defaults in one gesture is still a step
+    made = session.apply({"op": "add_effect", "id": base.id, "kind": "colour_to_alpha"}, "j")
+    session.apply({"op": "set_effect", "id": base.id, "effect": made, "props": {"params": {"colour": "#ffffff"}}}, "j")
+    session.undo()
+    assert [e.id for e in session.doc.layers[0].effects] == [fx]
+
+
+def test_settings_of_an_effect_not_known_here_compare_as_they_are():
+    from cppn_studio.app.session import _same_picture
+
+    doc = lambda kind, params: {"canvas": {}, "layers": [{"id": "a", "effects": [{"id": "e", "kind": kind, "enabled": True, "params": params}]}]}
+    assert not _same_picture(doc("from_later", {}), doc("from_later", {"colour": "#ffffff"}))
+    assert not _same_picture(doc("colour_to_alpha", {}), doc("colour_to_alpha", {"from_later": 1}))
+    assert _same_picture(doc("colour_to_alpha", {}), doc("colour_to_alpha", {"colour": "#ffffff"}))
+    assert not _same_picture(doc("colour_to_alpha", {}), {**doc("colour_to_alpha", {}), "canvas": {"dpi": 1}})

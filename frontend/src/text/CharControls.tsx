@@ -8,6 +8,7 @@ import { helpAttrs, clickKeys } from "../kit/help";
 import { useFold } from "../kit/fold";
 import { newGestureId, useApp } from "../state/store";
 import { Select, Slider } from "../components/controls";
+import { ColourButton } from "../palette/ColourPicker";
 import { AlignIcon, ChevronIcon, FaceStyleIcon, SnapBackIcon, StrokePositionIcon } from "../components/icons";
 import { CHAR_ROWS, CHAR_SETTINGS } from "./charSettings";
 import { closestStyle, cssFamily, faceFailed, loadFontList, readyFace, regularFace, rememberFont, resolveFace, searchFamilies, useFonts, type Family } from "./fonts";
@@ -244,24 +245,6 @@ function StylePicker({ font, style, onChange }: { font: string; style: string; o
 /** Points to a tenth, as the field shows them. */
 const tenth = (x: number) => Math.max(0.1, Math.round(x * 10) / 10);
 
-/** A colour swatch; one pick (however long the picker is dragged) is one undo step. */
-function Swatch({ name, help, value, resetTo, onChange }: { name: string; help: string; value: string; resetTo: string; onChange: (value: string, gesture?: string) => void }) {
-  const gesture = useRef("");
-  return (
-    <label
-      className="colour-swatch text-swatch"
-      style={{ background: value.slice(0, 7) }}
-      {...helpAttrs(name, help, "Click to choose · Right-click resets")}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        if (value !== resetTo) onChange(resetTo);
-      }}
-    >
-      <input type="color" aria-label={name} value={value.slice(0, 7)} onFocus={() => (gesture.current = newGestureId())} onClick={() => (gesture.current = newGestureId())} onChange={(e) => onChange(e.target.value, gesture.current)} />
-    </label>
-  );
-}
-
 const ALIGNS: { value: TextAlign; label: string; help: string }[] = [
   { value: "left", label: "Left", help: "Lines start at the left." },
   { value: "center", label: "Centre", help: "Lines centred." },
@@ -391,7 +374,7 @@ export function ResetCharButton({ onReset }: { onReset: () => void }) {
 
 /** Every type setting. `bar`: one row over the canvas with the rare ones folded under More;
  * otherwise the Layer tab's grid, two icon-labelled settings to a row. */
-export function CharControls({ values: v, onChange, onTry, onReset, bar }: { values: CharValues; onChange: CharChange; onTry?: CharTry; onReset?: () => void; bar?: boolean }) {
+export function CharControls({ of, values: v, onChange, onTry, onReset, bar }: { /** the layer they are for; none: the next new text */ of?: string; values: CharValues; onChange: CharChange; onTry?: CharTry; onReset?: () => void; bar?: boolean }) {
   const [more, toggleMore] = useFold("Type more", true);
   const autoLeading = v.size * AUTO_LEADING;
   const S = CHAR_SETTINGS;
@@ -418,8 +401,8 @@ export function CharControls({ values: v, onChange, onTry, onReset, bar }: { val
     baseline: <Slider {...meter("baseline")} value={v.baseline} min={-500} max={500} digits={1} suffix=" pt" resetTo={0} onChange={(x, g) => onChange({ baseline: x }, g)} />,
     stroke_width: <Slider {...meter("stroke_width")} value={v.stroke_width} min={0} max={200} digits={1} suffix=" px" resetTo={0} onChange={(x, g) => onChange({ stroke_width: x }, g)} />,
   };
-  const fill = <Swatch name="Colour" help="The colour of the letters." value={v.color} resetTo={TEXT_DEFAULTS.color} onChange={(c, g) => onChange({ color: c }, g)} />;
-  const stroke = <Swatch name="Stroke colour" help="The colour of the outline." value={v.stroke_color} resetTo={TEXT_DEFAULTS.stroke_color} onChange={(c, g) => onChange({ stroke_color: c }, g)} />;
+  const fill = <ColourButton key={`${of}/color`} className="colour-swatch text-swatch" name="Colour" help="The colour of the letters." value={v.color} resetTo={TEXT_DEFAULTS.color} onChange={(c, g) => onChange({ color: c }, g)} />;
+  const stroke = <ColourButton key={`${of}/stroke_color`} className="colour-swatch text-swatch" name="Stroke colour" help="The colour of the outline." value={v.stroke_color} resetTo={TEXT_DEFAULTS.stroke_color} onChange={(c, g) => onChange({ stroke_color: c }, g)} />;
   const colours = (
     <span className="text-colours">
       {fill}

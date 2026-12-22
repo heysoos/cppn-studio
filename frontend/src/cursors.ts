@@ -19,9 +19,13 @@ const MOVE_CURSOR = outlined(MOVE_SHAPE, [2, 1.5], "default");
 export const COPY_SHAPE = "M2 1.5v8.6l2.1-2 1.4 3.1 1.2-.5-1.4-3h2.9ZM7.5 5v8.6l2.1-2 1.4 3.1 1.2-.5-1.4-3h2.9Z";
 const COPY_CURSOR = outlined(COPY_SHAPE, [2, 1.5], "copy");
 
+/** The eyedropper, its tip at the bottom left. */
+export const EYEDROPPER_SHAPE = "M10.5 2.5a1.8 1.8 0 0 1 2.6 2.6l-1.6 1.6.8.8-1.1 1.1-3.8-3.8 1.1-1.1.8.8zM8.3 5.9 3.6 10.6 3 13l2.4-.6 4.7-4.7";
+export const EYEDROPPER_CURSOR = outlined(EYEDROPPER_SHAPE, [3, 13], "crosshair");
+
 /** The cursor to put on the canvas, or "" to leave it to the stylesheet. `alt`: Alt is held. */
 export function toolCursor(tool: Tool, eyedropper: boolean, alt = false): string {
-  if (eyedropper) return "copy";
+  if (eyedropper) return EYEDROPPER_CURSOR;
   if (tool === "fill") return "var(--cursor-fill)";
   if (tool === "move") return alt ? COPY_CURSOR : MOVE_CURSOR;
   if (tool === "brush" || tool === "eraser" || tool === "marquee") return "crosshair";

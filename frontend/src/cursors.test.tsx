@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MoveIcon } from "./components/icons";
-import { COPY_SHAPE, MOVE_SHAPE, toolCursor } from "./cursors";
+import { COPY_SHAPE, EYEDROPPER_CURSOR, MOVE_SHAPE, toolCursor } from "./cursors";
 import type { Tool } from "./state/store";
 
 describe("the canvas cursor", () => {
@@ -12,7 +12,7 @@ describe("the canvas cursor", () => {
   });
 
   it("the eyedropper wins", () => {
-    expect(toolCursor("fill", true)).toBe("copy");
+    expect(toolCursor("fill", true)).toBe(EYEDROPPER_CURSOR);
   });
 
   it("every tool that draws on the canvas picks its cursor distinctly from fill", () => {
@@ -33,6 +33,6 @@ describe("the Move tool", () => {
   it("shows two arrows while Alt would drag a copy; no other tool does", () => {
     expect(toolCursor("move", false, true)).toContain(encodeURIComponent(COPY_SHAPE));
     expect(toolCursor("marquee", false, true)).toBe("crosshair");
-    expect(toolCursor("move", true, true)).toBe("copy"); // the eyedropper still wins
+    expect(toolCursor("move", true, true)).toBe(EYEDROPPER_CURSOR); // the eyedropper still wins
   });
 });

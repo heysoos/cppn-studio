@@ -198,6 +198,31 @@ class _Entry:
     redo: list = field(default_factory=list)
 
 
+def _same_picture(a: dict, b: dict) -> bool:
+    """Whether two documents (as JSON) are the same, an effect setting at its default being the same
+    as one never set. Defaults are looked up only for effects that differ, once all else is equal."""
+    if a == b:
+        return True
+    if len(a["layers"]) != len(b["layers"]) or {**a, "layers": None} != {**b, "layers": None}:
+        return False
+    differ = []
+    for old, new in zip(a["layers"], b["layers"]):
+        if old == new:
+            continue
+        before, after = old.get("effects") or [], new.get("effects") or []
+        if len(before) != len(after) or {**old, "effects": None} != {**new, "effects": None}:
+            return False
+        differ += [(e, f) for e, f in zip(before, after) if e != f]
+    for e, f in differ:
+        mod = effect_registry.effects().get(e["kind"])
+        if mod is None or {**e, "params": None} != {**f, "params": None}:
+            return False
+        defaults = {p.name: list(p.default) if isinstance(p.default, tuple) else p.default for p in mod.SPEC.params}
+        if {**defaults, **e["params"]} != {**defaults, **f["params"]}:
+            return False
+    return True
+
+
 def _b64(t: torch.Tensor) -> str:
     return base64.b64encode(t.detach().float().cpu().contiguous().numpy().tobytes()).decode()
 
@@ -640,7 +665,7 @@ class Session(TextOps):
                 for states in kept:
                     for i in states.keys() - there:
                         del states[i]
-            if ended == began and not last.before_weights and not last.before_training:
+            if _same_picture(began, ended) and not last.before_weights and not last.before_training:
                 self._undo.pop()  # the gesture ended where it began (a cancelled transform): nothing to undo
                 self._redo[:] = last.redo  # and nothing it took the place of
                 self.dirty = True
