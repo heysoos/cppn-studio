@@ -1629,10 +1629,10 @@ class Session(TextOps):
                 # stretched or flipped, or a frame that is: a round dab on the canvas is an ellipse on the
                 # raster, so the stroke is drawn on the canvas and read back through the layer's placement
                 hit = self._stroke_through(placed, layer.frame, (h, w), aspect, points, size, feather, tip, flow, seed)
-                layer.asset = assets.add_array(brush.paint_rgba(rgba, [], 0.0, feather, opacity, colour, erase, self.device, clip=clip, hit=hit or False))
+                layer.asset = assets.add_array(brush.paint_rgba(rgba, [], 0.0, feather, opacity, colour, erase, self.device, clip=clip, hit=hit or False), parent=layer.asset)
                 return ("Erase" if erase else "Paint"), None, {}
             pixels, radius = to_pixels(points, layer.asset, layer.transform, frame=layer.frame)
-            layer.asset = assets.add_array(brush.paint_rgba(rgba, pixels, radius, feather, opacity, colour, erase, self.device, tip, flow, seed, clip))
+            layer.asset = assets.add_array(brush.paint_rgba(rgba, pixels, radius, feather, opacity, colour, erase, self.device, tip, flow, seed, clip), parent=layer.asset)
             return ("Erase" if erase else "Paint"), None, {}
 
         spread = size / 2 * (1.0 + 2.0 * (tip.scatter if tip else 0.0)) + 1e-3
@@ -1644,11 +1644,11 @@ class Session(TextOps):
         placed = _placed(transforms)
         if _similar(*transforms) and not _shows_turn(tip, placed):
             pixels, radius = to_pixels(points, mask.asset, *transforms)
-            mask.asset = assets.add_array(brush.paint_grey(grey, pixels, radius, feather, opacity, value, self.device, tip, flow, seed, clip))
+            mask.asset = assets.add_array(brush.paint_grey(grey, pixels, radius, feather, opacity, value, self.device, tip, flow, seed, clip), parent=mask.asset)
         else:
             # a round dab on the canvas is an ellipse on a stretched mask's raster: drawn on the canvas, read back
             hit = self._stroke_through(placed, None, grey.shape, aspect, points, size, feather, tip, flow, seed)
-            mask.asset = assets.add_array(brush.paint_grey(grey, [], 0.0, feather, opacity, value, self.device, clip=clip, hit=hit or False))
+            mask.asset = assets.add_array(brush.paint_grey(grey, [], 0.0, feather, opacity, value, self.device, clip=clip, hit=hit or False), parent=mask.asset)
         return "Paint mask", None, {}
 
     def _canvas_mask(self, doc, layer, grey: np.ndarray, linked: bool, fill: float) -> Mask:
@@ -1884,7 +1884,7 @@ class Session(TextOps):
             h, w = grey.shape
             colours = marquee.fill_colours(fill, w, h, aspect, transforms, self.device)
             cover = self._canvas_cover(chosen, w, h, aspect, transforms)
-            layer.mask.asset = self.ctx.assets.add_array(marquee.fill_grey(grey, colours, cover, opacity))
+            layer.mask.asset = self.ctx.assets.add_array(marquee.fill_grey(grey, colours, cover, opacity), parent=layer.mask.asset)
             return "Fill mask", None, {}
         if not is_pixels(layer):
             raise CommandError(f"{layer.name} is a live layer: Rasterize it first, or fill a new layer above")
@@ -1892,7 +1892,7 @@ class Session(TextOps):
         rgba = self._reach(doc, layer, (marquee.bounds(chosen) if chosen else None) or (-math.inf, -math.inf, math.inf, math.inf))
         h, w = rgba.shape[:2]
         colours = marquee.fill_colours(fill, w, h, aspect, (layer.transform,), self.device, layer.frame)
-        layer.asset = self.ctx.assets.add_array(marquee.fill_rgba(rgba, colours, self._on_canvas(chosen, layer, w, h, aspect), opacity))
+        layer.asset = self.ctx.assets.add_array(marquee.fill_rgba(rgba, colours, self._on_canvas(chosen, layer, w, h, aspect), opacity), parent=layer.asset)
         return "Fill", None, {}
 
     def _op_clear(self, doc, cmd):
@@ -1906,12 +1906,12 @@ class Session(TextOps):
         if on == "mask" or live:  # a live layer has no pixels to remove: it is hidden there by its mask
             grey, transforms = self._mask_pixels(doc, layer, marquee.bounds(chosen))
             cover = self._canvas_cover(chosen, grey.shape[1], grey.shape[0], aspect, transforms)
-            layer.mask.asset = self.ctx.assets.add_array(marquee.clear_grey(grey, cover))
+            layer.mask.asset = self.ctx.assets.add_array(marquee.clear_grey(grey, cover), parent=layer.mask.asset)
             return "Clear mask", None, {}
         # on the layer's own raster, where it is: a clear never needs more pixels (as a fill may), so a
         # moved layer keeps its place, and what hangs off the canvas stays
         rgba = self._own_pixels(layer)
-        layer.asset = self.ctx.assets.add_array(marquee.clear_rgba(rgba, self._on_canvas(chosen, layer, rgba.shape[1], rgba.shape[0], aspect)))
+        layer.asset = self.ctx.assets.add_array(marquee.clear_rgba(rgba, self._on_canvas(chosen, layer, rgba.shape[1], rgba.shape[0], aspect)), parent=layer.asset)
         return "Clear", None, {}
 
     def _on_canvas(self, chosen, layer, w: int, h: int, aspect: float) -> np.ndarray:

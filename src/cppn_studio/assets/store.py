@@ -126,38 +126,50 @@ def decode_image(path: Path) -> tuple[np.ndarray, bool]:
         return _to_rgba(np.asarray(img.convert("RGBA" if had_alpha else "RGB")))[0], had_alpha
 
 
-def _halve(arr: np.ndarray) -> np.ndarray:
+HALVE_ROWS = 64  # rows of the smaller raster worked out at once
+
+
+def _halve(arr: np.ndarray, like: tuple[np.ndarray, np.ndarray] | None = None) -> np.ndarray:
     """Box-filter down by 2 (alpha-weighted so transparent pixels do not bleed colour).
 
-    Works in strips of rows so a print-size image never needs a full floating-point copy.
+    Works in strips of rows so a print-size image never needs a full floating-point copy. `like` is
+    another raster of the same shape and depth, and that one halved: a strip whose pixels are the same in
+    both is copied from it. A strip depends on nothing but its own pixels, so the result is the same.
     """
     h, w = arr.shape[:2]
     if h == 1 and w == 1:
         return arr
     fy, fx = (2 if h > 1 else 1), (2 if w > 1 else 1)
     oh, ow = (h + fy - 1) // fy, (w + fx - 1) // fx
-    full = np.float32(np.iinfo(arr.dtype).max)
     out = np.empty((oh, ow, 4), arr.dtype)
-    rows = 64
-    for o0 in range(0, oh, rows):
-        o1 = min(oh, o0 + rows)
-        strip = arr[o0 * fy : o1 * fy]
-        pad_h, pad_w = (o1 - o0) * fy - strip.shape[0], ow * fx - w
-        if pad_h or pad_w:
-            strip = np.pad(strip, ((0, pad_h), (0, pad_w), (0, 0)), mode="edge")
-        # the pixels of each block, as one slice per position in the block: adding slices is many
-        # times faster than averaging over the block axes of a reshaped array
-        parts = [strip[i::fy, j::fx].astype(np.float32) for i in range(fy) for j in range(fx)]
-        alpha_sum = sum(part[..., 3] for part in parts)
-        plain = sum(part[..., :3] for part in parts) / len(parts)
-        if float(alpha_sum.min()) >= full * len(parts):  # opaque, as every painted mask is: a plain average
-            rgb = plain
+    for o0 in range(0, oh, HALVE_ROWS):
+        o1 = min(oh, o0 + HALVE_ROWS)
+        if like is not None and np.array_equal(arr[o0 * fy : o1 * fy], like[0][o0 * fy : o1 * fy]):
+            out[o0:o1] = like[1][o0:o1]
         else:
-            weighted = sum(part[..., :3] * part[..., 3:4] for part in parts)
-            rgb = np.where(alpha_sum[..., None] > 0, weighted / np.maximum(alpha_sum[..., None], 1e-12), plain)
-        out[o0:o1, :, :3] = np.rint(rgb)
-        out[o0:o1, :, 3] = np.rint(alpha_sum / len(parts))
+            _halve_rows(arr, out, o0, o1, fy, fx)
     return out
+
+
+def _halve_rows(arr: np.ndarray, out: np.ndarray, o0: int, o1: int, fy: int, fx: int) -> None:
+    """Fill rows o0 to o1 of `out` with `arr` halved, in blocks of fy x fx pixels."""
+    full = np.float32(np.iinfo(arr.dtype).max)
+    strip = arr[o0 * fy : o1 * fy]
+    pad_h, pad_w = (o1 - o0) * fy - strip.shape[0], out.shape[1] * fx - arr.shape[1]
+    if pad_h or pad_w:
+        strip = np.pad(strip, ((0, pad_h), (0, pad_w), (0, 0)), mode="edge")
+    # the pixels of each block, as one slice per position in the block: adding slices is many
+    # times faster than averaging over the block axes of a reshaped array
+    parts = [strip[i::fy, j::fx].astype(np.float32) for i in range(fy) for j in range(fx)]
+    alpha_sum = sum(part[..., 3] for part in parts)
+    plain = sum(part[..., :3] for part in parts) / len(parts)
+    if float(alpha_sum.min()) >= full * len(parts):  # opaque, as every painted mask is: a plain average
+        rgb = plain
+    else:
+        weighted = sum(part[..., :3] * part[..., 3:4] for part in parts)
+        rgb = np.where(alpha_sum[..., None] > 0, weighted / np.maximum(alpha_sum[..., None], 1e-12), plain)
+    out[o0:o1, :, :3] = np.rint(rgb)
+    out[o0:o1, :, 3] = np.rint(alpha_sum / len(parts))
 
 
 _ID = re.compile("[0-9a-f]{16}")
@@ -186,6 +198,7 @@ class AssetStore:
         self._alpha: dict[str, bool] = {}
         self._mean_grey: dict[str, float] = {}
         self._content: dict[str, tuple | None] = {}
+        self._parents: dict[str, str] = {}  # made rasters: the one each was edited from
 
     def add_bytes(self, data: bytes, ext: str, asset_id: str | None = None) -> str:
         """Store a file's bytes. `asset_id` keeps the id the file was stored under before (a raster
@@ -199,10 +212,11 @@ class AssetStore:
             self._paths[asset_id] = path
         return asset_id
 
-    def add_array(self, arr: np.ndarray) -> str:
+    def add_array(self, arr: np.ndarray, parent: str | None = None) -> str:
         """Store an (H, W) grey or (H, W, 4) RGBA uint8 raster the app made (a painted mask or layer).
 
-        It is usable at once: its PNG is written on another thread, and path() waits for it."""
+        It is usable at once: its PNG is written on another thread, and path() waits for it. `parent`
+        is the raster it was edited from: its coarser levels serve wherever the two are the same."""
         arr = np.ascontiguousarray(arr)
         digest = hashlib.sha256(f"{arr.dtype.str}{arr.shape}".encode("ascii"))
         digest.update(memoryview(arr).cast("B"))
@@ -215,6 +229,8 @@ class AssetStore:
             self._paths[asset_id] = path
         if (asset_id, 0) not in self._images:
             self._images[(asset_id, 0)], self._alpha[asset_id] = _to_rgba(arr)  # no need to decode what was just made
+        if parent is not None and parent != asset_id:
+            self._parents.setdefault(asset_id, parent)
         return asset_id
 
     def flush(self) -> None:
@@ -244,6 +260,7 @@ class AssetStore:
         self._alpha.pop(asset_id, None)
         self._mean_grey.pop(asset_id, None)
         self._content.pop(asset_id, None)
+        self._parents.pop(asset_id, None)
         for key in [k for k in self._images if k[0] == asset_id]:
             del self._images[key]
 
@@ -259,8 +276,21 @@ class AssetStore:
                 self._alpha[asset_id] = had_alpha
                 self._images[key] = arr
             else:
-                self._images[key] = _halve(self.image(asset_id, level - 1))
+                finer = self.image(asset_id, level - 1)
+                self._images[key] = _halve(finer, self._like(asset_id, level, finer))
         return self._images[key]
+
+    def _like(self, asset_id: str, level: int, finer: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None:
+        """The nearest raster this one was edited from, by way of others or not, that has `level` in
+        memory and the same shape: its level above and that level. What differs is found by comparing
+        the pixels (_halve), so nothing rests on what an edit says it touched."""
+        seen = {asset_id}
+        while (asset_id := self._parents.get(asset_id)) is not None and asset_id not in seen:
+            seen.add(asset_id)
+            above, made = self._images.get((asset_id, level - 1)), self._images.get((asset_id, level))
+            if above is not None and made is not None and above.shape == finer.shape and above.dtype == finer.dtype:
+                return above, made
+        return None
 
     def size(self, asset_id: str) -> tuple[int, int]:
         h, w = self.image(asset_id).shape[:2]
