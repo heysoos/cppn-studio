@@ -193,12 +193,12 @@ class _Entry:
     # layer id -> its restore points (NetRegistry.marks) on each side of the step
     before_marks: dict = field(default_factory=dict)
     after_marks: dict = field(default_factory=dict)
+    # layer id -> its kept original, on the side of the step the document is not on
+    originals: dict = field(default_factory=dict, kw_only=True)
     # the layers a gesture's commands named, so a sweep over several gets a plural label
     layer_ids: set = field(default_factory=set)
     # while this is the last step: what could be redone before it, for a gesture that ends where it began
     redo: list = field(default_factory=list)
-    # layer id -> its kept original, on the side of the step the document is not on
-    originals: dict = field(default_factory=dict)
 
 
 def _same_picture(a: dict, b: dict) -> bool:
