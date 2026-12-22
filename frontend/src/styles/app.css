@@ -1567,16 +1567,17 @@ input[type="range"]::-moz-range-thumb {
   gap: var(--s-1);
 }
 
+/* the picture with its facts beside it, or under it where the panel is too narrow for them */
 .placement {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--s-1) var(--s-3);
   align-items: center;
   padding: var(--s-1) 0;
 }
 
 .placement .caption {
-  grid-column: 1 / -1;
+  flex-basis: 100%;
 }
 
 .placement-canvas {
@@ -1648,6 +1649,16 @@ input[type="range"]::-moz-range-thumb {
   margin: 0;
   font-size: var(--fs-small);
   font-variant-numeric: tabular-nums;
+}
+
+.placement-facts dt,
+.placement-facts dd {
+  white-space: nowrap;
+}
+
+.placement-facts dd[data-name] {
+  white-space: normal; /* a layer's name can be any length */
+  overflow-wrap: anywhere;
 }
 
 .placement-facts dt {
@@ -2316,7 +2327,7 @@ input[type="range"]::-moz-range-thumb {
 .vignette-preview {
   border: 1px solid var(--c-line-soft);
   border-radius: var(--r-1);
-  background-color: var(--c-well);
+  background-color: var(--c-fades);
 }
 
 /* a part of the status bar that opens something */

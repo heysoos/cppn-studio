@@ -59,7 +59,7 @@ describe("the charts on a card", () => {
 
 describe("reading a chart at the pointer", () => {
   it("gives a histogram's level and both shares", () => {
-    const c = { type: "histogram", of: "red", target: [0.5, 0.5, 0, 0], layer: [0.25, 0.25, 0.25, 0.25] } as const;
+    const c = { type: "histogram", of: "red", target: [0.5, 0.5, 0.5, 0.5], layer: [0.25, 0.25, 0.25, 0.25] } as const; // level: the blur leaves it be
     expect(readingAt({ ...c, target: [...c.target], layer: [...c.layer] }, 0)).toMatchObject({ index: 0, at: "0.13", target: "50%", layer: "25%" });
     expect(readingAt({ ...c, target: [...c.target], layer: [...c.layer] }, 2)!.index).toBe(3); // past the end stays on it
   });
@@ -76,6 +76,18 @@ describe("reading a chart at the pointer", () => {
     const c = { type: "weights", target: [0.5, 0.5], layer: [0, 1], reach: 2 } as const;
     expect(readingAt({ ...c, target: [...c.target], layer: [...c.layer] }, 0)!.at).toBe("−1.0");
     expect(readingAt({ ...c, target: [...c.target], layer: [...c.layer] }, 1)!.at).toBe("1.0");
+  });
+  it("reads the curve that is drawn, which the blur lifts beside a spike", () => {
+    const spike = [0, 0, 0, 1, 0, 0, 0, 0];
+    const c = { type: "histogram", of: "red", target: spike, layer: spike } as const;
+    const { up } = mirrorShapes(spike, spike, 100, 50, 40);
+    for (let i = 0; i < 8; i++) {
+      const height = 50 - up[i * 4][1]; // four points a bin
+      const read = readingAt({ ...c, target: [...spike], layer: [...spike] }, i / 7)!.target;
+      expect(read === "0.0%", `bin ${i}: ${read}, ${height} px high`).toBe(height === 0);
+    }
+    const weights = readingAt({ type: "weights", target: spike, layer: spike, reach: 1 }, 2 / 7)!;
+    expect(weights.target).not.toBe("0.0%");
   });
   it("never rounds a small share to nothing", () => {
     expect([share(0), share(0.0001), share(0.031), share(0.5)]).toEqual(["0.0%", "<0.1%", "3.1%", "50%"]);

@@ -79,7 +79,7 @@ export function chartWords(c: GoalChartData): ChartWords {
 }
 
 const signed = (v: number) => (v < 0 ? "−" : "") + Math.abs(v).toFixed(Math.abs(v) < 0.995 ? 2 : 1);
-export const share = (v: number) => (v > 0 && v < 0.0005 ? "<0.1%" : `${(v * 100).toFixed(v < 0.0995 ? 1 : 0)}%`);
+export const share = (v: number) => (v > 1e-7 && v < 0.0005 ? "<0.1%" : `${(v * 100).toFixed(v < 0.0995 ? 1 : 0)}%`);
 const largestChange = (values: number[]) => (Math.max(0, ...values) > 0 ? `up to ${share(Math.max(...values))}` : "no change yet");
 
 /** What a chart says at the pointer: where it is on the axis, and each side's value there. */
@@ -87,6 +87,7 @@ export type Reading = { index: number; count: number; at: string; target?: strin
 
 /** The value nearest `f`, 0 to 1 along the axis. A chart of several channels takes the channel's own. */
 export function readingAt(c: Exclude<GoalChartData, { type: "channels" }>, f: number): Reading | null {
+  if (c.type === "histogram" || c.type === "weights") c = { ...c, target: softBins(c.target), layer: softBins(c.layer) }; // the curve drawn, not the bins under it
   const line = c.type === "layers" ? c.values : c.type === "style" ? (c.gaps ?? []) : c.layer;
   const count = line.length;
   if (!count) return null;

@@ -130,6 +130,38 @@ def test_a_style_goal_charts_both_palettes(session, monkeypatch):
     assert chart["target"][0] == "#000000" and chart["target"][-1] == "#ffffff"  # darkest to lightest
 
 
+@pytest.fixture
+def clear_square(session, monkeypatch):
+    """A Style goal on a layer that is a grey square in the middle of nothing."""
+    monkeypatch.setattr(L, "vgg_weights_present", lambda: False)
+    other = session.apply({"op": "add_image", "asset": session.import_asset(_square(255), "square.png")["id"]})
+    return {"id": "g", "kind": "style", "source": "layer", "layer": other}
+
+
+def test_the_main_colours_count_empty_parts_as_the_run_does(session, clear_square):
+    layer = session.doc.layers[0].id
+    session.apply({"op": "set_train", "id": layer, "props": {"objectives": [clear_square]}})
+    chart = session.objective_chart(layer, "g")
+    assert chart["target"][:4] == ["#000000"] * 4 and chart["target"][-1] != "#000000"  # five sixths are empty: black, as compared
+    assert chart["tones"][0]["target"][0] > 0.7  # and the histogram above it says so too
+
+
+def test_the_main_colours_are_the_ones_colour_lets_through(session, monkeypatch):
+    monkeypatch.setattr(L, "vgg_weights_present", lambda: False)
+    chart = _goal(session, kind="style", asset=session.halves, fit="stretch", style_colour=0.0)
+    assert all(c[1:3] == c[3:5] == c[5:7] for c in chart["target"] + chart["layer"])  # none: greys
+
+
+def test_a_chart_follows_a_target_network_whose_weights_change(session):
+    layer = session.doc.layers[0].id
+    other = session.apply({"op": "add_cppn", "seed": 21, "preset": "tiny"})
+    session.apply({"op": "set_layer", "id": other, "props": {"target": True}})
+    session.apply({"op": "set_train", "id": layer, "props": {"objectives": [{"id": "g", "kind": "spectral", "source": "layers"}]}})
+    before = session.objective_chart(layer, "g")["target"]
+    session.apply({"op": "scale_weights", "id": other, "column": 1, "factor": 4.0})
+    assert session.objective_chart(layer, "g")["target"] != before
+
+
 def test_style_gaps_are_shares_from_same_to_far(session):
     from cppn_studio.train.trainer import style_gaps
 

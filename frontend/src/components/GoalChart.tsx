@@ -20,7 +20,8 @@ import {
   type GoalChartData,
   type Reading,
 } from "../kit/goalChart";
-import { othersKey } from "../training";
+import { keepAsking } from "../kit/keepAsking";
+import { chartKey } from "../training";
 
 const BAR_H = 50;
 const MIRROR_H = 64;
@@ -30,24 +31,21 @@ const TOP = 3;
 const PANEL_GAP = 8; // between a colour goal's channel panels
 const READ = "Point to read values";
 
-const EDGE_HELP =
-  "How many pixels sit at each edge strength, flat to sharp: the target against the layer now. Structure compares edges and local contrast, not tones.";
+const EDGE_HELP = "How many pixels sit at each edge strength, flat to sharp. Structure compares edges and contrast, not tones.";
 
 const HELP: Record<GoalChartData["type"], string> = {
-  histogram:
-    "How many pixels sit at each level: the target against the layer now. Matching shapes mean matching tones.",
-  channels:
-    "How many pixels sit at each level of each channel: the target against the layer now. Matching shapes mean matching colours.",
+  histogram: "How many pixels sit at each level, target against layer. Matching shapes mean matching tones.",
+  channels: "How many pixels sit at each level of each channel, target against layer. Matching shapes mean matching colours.",
   profile: "The average from the middle of the canvas (0%) past its edges (100%) to the corners: asked for against now.",
-  spectrum: "How strong the detail is at each size: the target against the layer now. Only what is between the handles counts.",
+  spectrum: "How strong the detail is at each size, target against layer. Only what is between the handles counts.",
   style: "How far the texture is from the target's at each size: 0 the same, 1 far. A size turned to 0 is dimmed.",
   weights: "How many weights have each value: the anchor's above, the layer's now below. A mirror image has not moved.",
   layers: "How far each layer's weights have moved from the anchor, as a share of their size. Strength holds them back.",
 };
 /** A histogram on a goal that compares something else: what it is there for. */
 const TONES_HELP: Partial<Record<Objective["kind"], string>> = {
-  style: "How many pixels sit at each level, the target against the layer now: how much of its colouring has come across.",
-  spectral: "How many pixels sit at each level, the target against the layer now. For reference: this goal compares detail, not tones.",
+  style: "How many pixels sit at each level, target against layer: how much of the colouring has come across.",
+  spectral: "How many pixels sit at each level, target against layer. For reference: Detail does not compare tones.",
 };
 
 /** The last chart each goal had, so coming back to the section draws it at once (then asks again). */
@@ -57,45 +55,48 @@ export const rememberChart = (layerId: string, goalId: string, data: GoalChartDa
 /** The chart's numbers from the engine, asked again whenever the goal, its target or the layer changes, and every second or
  * so while the layer trains; or the engine's reason for having none (no target marked, a layer that is gone). */
 function useGoalChart(layerId: string, o: Objective): { data: GoalChartData | null; none: string | null } {
-  const key = useApp((s) =>
-    JSON.stringify([
-      o,
-      s.doc!.canvas.width_px,
-      s.doc!.canvas.height_px,
-      s.anchors[layerId],
-      s.renderKeys[layerId],
-      othersKey(s.doc!, s.renderKeys, s.maskKeys, layerId),
-    ]),
-  );
+  const key = useApp((s) => chartKey(s, layerId, o));
   const training = useApp(
     (s) => s.training?.layer === layerId && s.training.status === "running",
   );
   const [data, setData] = useState<GoalChartData | null>(() => lastCharts.get(`${layerId}/${o.id}`) ?? null);
   const [none, setNone] = useState<string | null>(null);
   useEffect(() => {
-    let live = true;
     const got = (d: GoalChartData | null, why: string | null = null) => {
       rememberChart(layerId, o.id, d);
       setData(d);
       setNone(why);
     };
+    let stop = () => {};
     let busy = false;
-    const ask = () => {
+    const ask = (wait: number) => {
       if (busy) return; // the engine is still answering the last one
       busy = true;
-      fetch(`/api/layers/${layerId}/chart/${o.id}`)
-        .then(async (r) => {
+      stop = keepAsking(
+        async () => {
+          const r = await fetch(`/api/layers/${layerId}/chart/${o.id}`);
           const answer = await r.json();
-          if (live) got(r.ok ? answer : null, r.ok ? null : (answer.message ?? null));
-        })
-        .catch(() => live && got(null))
-        .finally(() => (busy = false));
+          if (!r.ok) throw { why: answer.message ?? null };
+          return answer as GoalChartData;
+        },
+        (d) => {
+          busy = false;
+          got(d);
+        },
+        (e) => {
+          const { why } = e as { why?: string | null };
+          if (why) got(null, why); // the engine's own answer; after a request that got lost the last chart stays
+          if (!training) return;
+          stop(); // the next asking is on its way anyway
+          busy = false;
+        },
+        wait,
+      );
     };
-    const t = setTimeout(ask, 150);
-    const again = training ? setInterval(ask, 1200) : 0;
+    ask(150);
+    const again = training ? setInterval(() => ask(0), 1200) : 0;
     return () => {
-      live = false;
-      clearTimeout(t);
+      stop();
       if (again) clearInterval(again);
     };
   }, [layerId, o.id, key, training]);
@@ -164,6 +165,9 @@ function Frame({ caption, side, help, name = caption, w, h, onAt, children }: { 
   );
 }
 
+/** The middle of a label `text` long, moved in just far enough to stay whole in a chart `w` wide. */
+const within = (x: number, text: string, w: number) => Math.max(text.length * 2.8, Math.min(w - text.length * 2.8, x));
+
 const MID = (MIRROR_H - FOOT) / 2 + 1;
 const closed = (w: number) => `L${w} ${MID}L0 ${MID}Z`;
 
@@ -186,7 +190,7 @@ function Channels({ data, w, help }: { data: Extract<GoalChartData, { type: "cha
             <path className="goal-chart-chan-layer" d={smoothPath(down) + closed(p.w)} />
             <line className="goal-chart-base" x1={0} x2={p.w} y1={MID} y2={MID} />
             {p === over && at && <Mark x={(at.index / (at.count - 1)) * p.w} h={MIRROR_H} />}
-            <text className={p === over && at ? "goal-chart-at" : undefined} x={p.w / 2} y={MIRROR_H - 3} textAnchor="middle">
+            <text className={p === over && at ? "goal-chart-at" : undefined} x={p === over && at ? within(p.x + p.w / 2, `${p.label} ${at.at}`, w) - p.x : p.w / 2} y={MIRROR_H - 3} textAnchor="middle">
               {p === over && at ? `${p.label} ${at.at}` : p.label}
             </text>
           </g>

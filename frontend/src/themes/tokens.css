@@ -35,6 +35,9 @@
   --c-event-layer: var(--c-series-3);
   --c-event-target: var(--c-series-5);
   --c-event-canvas: var(--c-ink-dim);
+  /* a vignette's picture: what stays is light and what fades dark, whatever the theme */
+  --c-stays: #e6e6e6;
+  --c-fades: #1b1b1b;
   --checker: repeating-conic-gradient(var(--c-check-a) 0% 25%, var(--c-check-b) 0% 50%) 0 0 / 8px 8px;
   /* The colour wheel, for hue pictures. */
   /* OKLab: even-looking hues, a lighter middle where the wheel is brightest */

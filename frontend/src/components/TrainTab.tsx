@@ -16,11 +16,13 @@ import { Rail } from "./Rail";
 import { useWidth } from "../kit/useWidth";
 import { lrPlan, type LrInput } from "../kit/lr";
 import { coarseSize, trainingGrid } from "../kit/coarse";
-import { maxPoints, othersKey, shownPoints, storedPoints } from "../training";
+import { aimKey, maxPoints, othersKey, shownPoints, storedPoints } from "../training";
 import { fromDoc, shapeFrom, type Frac, type Patches } from "../patches";
 import { PatchStrip, usePatches } from "./PatchStrip";
 import { GoalChart } from "./GoalChart";
 import { TEXTURE_SIZES } from "../kit/goalChart";
+import { fitBox } from "../kit/fitBox";
+import { keepAsking, usePicture } from "../kit/keepAsking";
 import { GradChart } from "./GradChart";
 import { KeepColourFixed, RatesLink, RatesMark } from "./RatesLink";
 import { gridDots, recallSamples, rememberSamples, samplingHint, type Samples } from "../kit/samples";
@@ -37,17 +39,6 @@ export const OTHER_ICONS = [FadeIcon, FalloffIcon, () => <AnchorIcon />];
 const METHOD_ICONS: Record<GoalMethod, () => JSX.Element> = { pixels: PixelsIcon, style: StyleIcon, detail: DetailIcon };
 // a goal tile's corner badge; the anchor has its own mark on the other corner
 const BADGE_ICONS: Record<Exclude<GoalBadge, "anchor">, () => JSX.Element> = { ...SOURCE_ICONS, style: StyleIcon, detail: DetailIcon, vignette: FadeIcon, falloff: FalloffIcon };
-
-/** What the original's picture changes with: the kept weights and the effects (colour ones included) it is trained through. */
-function useOriginalVersion(layerId: string): string | null {
-  return useApp((s) => {
-    if (!s.anchors[layerId]) return null;
-    const l = s.doc?.layers.find((x) => x.id === layerId);
-    const fx = l && l.effects_on ? l.effects.filter((e) => e.enabled).map((e) => [e.kind, e.params]) : [];
-    const through = l && l.kind === "cppn" ? (l.train ?? DEFAULT_TRAIN).through_effects : true;
-    return `${s.anchors[layerId]}-${hashKey(JSON.stringify([fx, through]))}`;
-  });
-}
 
 const SERIES = 6;
 
@@ -424,27 +415,29 @@ function LossChart({ history, objectives, events, height }: { history: HistoryRo
   );
 }
 
+/** The engine's answer to an address, or an error. */
+async function answered<T>(url: string): Promise<T> {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${r.status}`);
+  return r.json();
+}
+
 const assetSizes = new Map<string, { width: number; height: number }>();
 
 /** The target image's own size in pixels (asked from the engine once per image). */
 function useAssetSize(asset: string | null): { width: number; height: number } | null {
   const [size, setSize] = useState(asset ? (assetSizes.get(asset) ?? null) : null);
   useEffect(() => {
-    let live = true;
     setSize(asset ? (assetSizes.get(asset) ?? null) : null);
-    if (asset && !assetSizes.has(asset)) {
-      fetch(`/api/assets/${asset}/info`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((info) => {
-          if (!info) return;
-          assetSizes.set(asset, info);
-          if (live) setSize(info);
-        })
-        .catch(() => {});
-    }
-    return () => {
-      live = false;
-    };
+    if (!asset || assetSizes.has(asset)) return;
+    return keepAsking(
+      () => answered<{ width: number; height: number }>(`/api/assets/${asset}/info`),
+      (info) => {
+        assetSizes.set(asset, info);
+        setSize(info);
+      },
+      () => {},
+    );
   }, [asset]);
   return size;
 }
@@ -465,8 +458,8 @@ function useGoalBox() {
   });
   const aspect = canvas.width_px / canvas.height_px;
   const { w: gridW, h: gridH } = trainingGrid(resolution, aspect);
-  const boxW = Math.min(132, Math.max(40, Math.round(76 * aspect)));
-  return { canvas, gridW, gridH, boxW, boxH: Math.round(boxW / aspect) };
+  const box = fitBox(aspect, 132, 76);
+  return { canvas, gridW, gridH, boxW: box.w, boxH: box.h };
 }
 
 /** A Style goal's target as it is compared: enlarged by Scale, its colour turned down by Colour. */
@@ -489,7 +482,7 @@ function Placement({ objective: o, onReplace, size: texture }: { objective: Obje
   return (
     <div className="placement" {...helpAttrs("Placement", `The frame is your canvas. The image ${FIT_TEXT[o.fit]}.`)}>
       <button type="button" className="placement-canvas" style={{ width: boxW, height: boxH }} onClick={onReplace} title="Choose a different image">
-        <img src={`/api/assets/${o.asset}/thumb?size=256`} alt="Target on the canvas" style={{ objectFit: FIT_CSS[o.fit], ...styleLook(o) }} />
+        <EnginePicture src={`/api/assets/${o.asset}/thumb?size=256`} style={{ objectFit: FIT_CSS[o.fit], ...styleLook(o) }} />
         <TexturePatch size={texture} boxW={boxW} boxH={boxH} gridW={gridW} />
       </button>
       <dl className="placement-facts">
@@ -508,23 +501,12 @@ function Placement({ objective: o, onReplace, size: texture }: { objective: Obje
   );
 }
 
-/** A picture from the engine. While a new one is on its way the last one stays, so dragging a slider
- * never blanks it; where the engine has none, `empty` says so. */
-function EnginePicture({ src, empty, style }: { src: string; empty?: string; style?: CSSProperties }) {
-  const [shown, setShown] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [wanted, setWanted] = useState(src);
-  useEffect(() => {
-    const t = setTimeout(() => setWanted(src), 150); // a drag asks once it pauses
-    return () => clearTimeout(t);
-  }, [src]);
-  const arrived = () => {
-    setShown(wanted);
-    setFailed(false);
-  };
+/** A picture from the engine; where the engine has none, `empty` says so. */
+function EnginePicture({ src, empty, style, className }: { src: string; empty?: string; style?: CSSProperties; className?: string }) {
+  const { url, failed } = usePicture(src);
   return (
     <>
-      {[...new Set([shown, wanted])].map((url) => url && !(failed && url === shown) && <img key={url} src={url} alt="" style={{ ...style, ...(url !== shown && { opacity: 0 }) }} onLoad={url === wanted ? arrived : undefined} onError={() => setFailed(true)} />)}
+      {url && <img className={className} src={url} data-src={src} alt="" style={style} />}
       {failed && empty && <span className="goal-pic-empty">{empty}</span>}
     </>
   );
@@ -542,23 +524,24 @@ function GoalPicture({ layerId, objective: o, size }: { layerId: string; objecti
   const falloff = o.kind === "spectral" && o.source === "image";
   const targets = layers.filter((l) => l.target && l.id !== layerId);
   const pixels = o.kind === "image";
+  const raw = pixels ? "" : " Its colours are compared at full strength, see-through or not.";
   const [name, help] =
     o.kind === "anchor"
       ? ["Original", "The picture the anchor's weights make. The goal compares the weights, not the pictures."]
       : original
-        ? ["Original", kept ? "This layer's own picture from before training, which this goal holds it to." : "This layer as it is now: it is kept as the original when training starts."]
+        ? ["Original", kept ? `This layer's own picture from before training.${raw}` : `This layer as it is now, kept when training starts.${raw}`]
         : o.source === "vignette"
           ? ["Vignette", "Light is where the channels stay, dark where they fade. The network learns the fade."]
           : falloff
-            ? ["Example", "Noise with this falloff, to judge it by. Only how much detail there is at each size is aimed for, not this picture."]
-            : ["Target", pixels ? "The target as it is now. Where it is empty, Outside target decides." : "The target as it is now. Its empty parts are compared as black."];
+            ? ["Example", "Noise with this falloff, to judge it by. Only how much detail it has at each size is aimed for."]
+            : ["Target", pixels ? "The target as it is now. Where it is empty, Outside target decides." : "The target as it is now. Empty parts are compared as black, faint parts at full strength."];
   return (
     <div className="placement" {...helpAttrs(name, help)}>
       {o.source === "vignette" ? (
         <VignettePreview size={o.size} softness={o.softness} />
       ) : (
         <div className="goal-pic" style={{ width: boxW, height: boxH }}>
-          <EnginePicture src={src} empty="No target" style={styleLook(o)} />
+          <EnginePicture src={src} empty={boxW > 56 && boxH > 20 ? "No target" : ""} style={styleLook(o)} />
           <TexturePatch size={size} boxW={boxW} boxH={boxH} gridW={gridW} />
         </div>
       )}
@@ -567,7 +550,7 @@ function GoalPicture({ layerId, objective: o, size }: { layerId: string; objecti
           {o.source === "layers" && (
             <>
               <dt>Target</dt>
-              <dd>{targets.length === 1 ? targets[0].name : targets.length ? `${targets.length} layers` : "none marked"}</dd>
+              <dd data-name>{targets.length === 1 ? targets[0].name : targets.length ? `${targets.length} layers` : "none marked"}</dd>
             </>
           )}
           {original && (
@@ -611,7 +594,7 @@ function GoalPicture({ layerId, objective: o, size }: { layerId: string; objecti
 /** Which of the layer's outputs this objective trains, each chip in its output's colour. Two
  * objectives with different outputs can aim at different things. Right-click: all of them. */
 function ChannelChips({ channels, hasAlpha, onChange }: { channels: string; hasAlpha: boolean; onChange: (channels: string) => void }) {
-  const help = "The outputs of this layer that this goal trains. Give two goals different outputs to aim them at different things: colour at one picture, transparency at another. Right-click: all of them.";
+  const help = "The outputs this goal trains. Two goals with different outputs can aim them at different pictures.";
   return (
     <Block label="Trains" help={help}>
       <Choice
@@ -628,14 +611,12 @@ function ChannelChips({ channels, hasAlpha, onChange }: { channels: string; hasA
 
 /** The vignette as it lies on the canvas: light where the layer stays, dark where it fades away. */
 function VignettePreview({ size, softness }: { size: number; softness: number }) {
-  const canvas = useApp((s) => s.doc!.canvas);
-  const aspect = canvas.width_px / canvas.height_px;
-  const width = Math.min(132, Math.max(40, Math.round(76 * aspect)));
+  const { boxW, boxH } = useGoalBox();
   const inner = Math.round(size * (1 - softness) * 100);
   return (
     <div
       className="vignette-preview"
-      style={{ width, height: Math.round(width / aspect), backgroundImage: `radial-gradient(ellipse closest-side, var(--c-ink) ${inner}%, var(--c-well) ${Math.max(inner + 1, Math.round(size * 100))}%)` }}
+      style={{ width: boxW, height: boxH, backgroundImage: `radial-gradient(ellipse closest-side, var(--c-stays) ${inner}%, var(--c-fades) ${Math.max(inner + 1, Math.round(size * 100))}%)` }}
       title="The frame is your canvas"
     />
   );
@@ -647,7 +628,7 @@ function AimPreview({ layerId, objective: o }: { layerId: string; objective: Obj
   const canvas = useApp((s) => s.doc!.canvas);
   const aspect = canvas.width_px / canvas.height_px;
   const src = useAimSrc(layerId, o, 240);
-  const help = o.outside === "fade" ? "What this layer is trained toward: the target, fading out around its outline. The checks show where it is asked to be see-through; grey is where it keeps its own colours." : "What this layer is trained toward: the target, and see-through wherever the checks show.";
+  const help = "What this layer is trained toward: see-through where the checks show, its own colours where it is grey.";
   return (
     <div className="kit-fade-row">
       <CheckedPicture src={src} aspect={aspect} width={aspect >= 1 ? 120 : Math.round(120 * aspect)} help={help} />
@@ -658,31 +639,24 @@ function AimPreview({ layerId, objective: o }: { layerId: string; objective: Obj
 
 /** The aim picture's address. `outside` asks for it as that Outside choice would make it, "plain" for
  * the target itself, see-through only where it is empty; the version part changes with anything that
- * changes the picture: the objective, the canvas, the other layers and the original (until one is kept,
- * the layer as it is now). */
+ * changes the picture (aimKey). */
 function useAimSrc(layerId: string, o: Objective, size: number, outside: Objective["outside"] | "plain" = o.outside): string {
-  const original = useOriginalVersion(layerId);
-  const key = useApp((s) => {
-    const own = o.source === "original" || o.kind === "anchor";
-    const place = own ? s.doc!.layers.find((l) => l.id === layerId)?.transform : 0;
-    return JSON.stringify([o.source, o.asset, o.fit, o.layer, outside, outside === "fade" ? [o.feather, o.edge] : 0, o.channels, o.kind === "spectral" && [o.spectrum, o.beta], s.doc!.canvas.width_px, s.doc!.canvas.height_px, own && [original ?? s.renderKeys[layerId], place], othersKey(s.doc!, s.renderKeys, s.maskKeys, layerId)]);
-  });
+  const key = useApp((s) => aimKey(s, layerId, o, outside));
   return `/api/layers/${layerId}/aim/${o.id}?size=${size}&${outside === "plain" ? "plain=1" : `outside=${outside}`}&v=${hashKey(key)}`;
 }
 
 /** The Outside choices, each drawn on the real target: the layer's own colours, see-through, fading. */
-function outsideOptions(srcs: Record<Objective["outside"], string>) {
+function outsideOptions(urls: Record<Objective["outside"], string | null>) {
   const ground = { free: "var(--c-well)", clear: "var(--checker)", fade: "var(--checker)" } as const;
-  return OBJECTIVE.outside.options.map((op) => ({ ...op, picture: `url("${srcs[op.value]}") center / contain no-repeat, ${ground[op.value]}` }));
+  return OBJECTIVE.outside.options.map((op) => ({ ...op, picture: `${urls[op.value] ? `url("${urls[op.value]}") center / contain no-repeat, ` : ""}${ground[op.value]}` }));
 }
 
 /** The Compare choices, each drawn from the real target: its colours, its brightness, its structure. */
-function compareOptions(src: string) {
+function compareOptions(url: string | null) {
   const filter = { mse: undefined, luma: "grayscale(1)", ssim: "url(#kit-structure)" } as const;
   return OBJECTIVE.metric.options.map((op) => ({
     ...op,
-    // keyed by its address: a picture that failed once (asked mid-undo, say) is hidden only until the next one
-    icon: <img key={src} className="kit-icon-img" src={src} alt="" style={{ filter: filter[op.value] }} onError={(e) => (e.currentTarget.style.visibility = "hidden")} />,
+    icon: url ? <img className="kit-icon-img" src={url} alt="" style={{ filter: filter[op.value] }} /> : <i className="kit-icon-img" />,
   }));
 }
 
@@ -705,28 +679,27 @@ function StructureFilter() {
 
 /** The target shrunk as Detail shrinks both pictures before comparing them, then drawn back up:
  * what is finer than this is left to the layer. */
-function DetailPicture({ src, detail }: { src: string; detail: number }) {
+function DetailPicture({ url, detail }: { url: string | null; detail: number }) {
   const canvas = useApp((s) => s.doc!.canvas);
   const resolution = useApp((s) => {
     const layer = s.doc!.layers.find((l) => l.id === s.selectedId);
     return layer?.kind === "cppn" ? (layer.train?.resolution ?? DEFAULT_TRAIN.resolution) : DEFAULT_TRAIN.resolution;
   });
   const aspect = canvas.width_px / canvas.height_px;
-  const W = aspect >= 1 ? 56 : Math.max(12, Math.round(42 * aspect));
-  const H = Math.max(12, Math.round(W / aspect));
+  const { w: W, h: H } = fitBox(aspect, aspect >= 1 ? 56 : 42, aspect >= 1 ? 56 : 42);
   const ref = useRef<HTMLCanvasElement>(null);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   useEffect(() => {
-    const t = setTimeout(() => {
-      const next = new Image();
-      next.onload = () => setImg(next);
-      next.src = src;
-    }, 150);
-    return () => clearTimeout(t);
-  }, [src]);
+    if (!url) return setImg(null);
+    const next = new Image();
+    next.onload = () => setImg(next);
+    next.src = url;
+    return () => void (next.onload = null);
+  }, [url]);
   useEffect(() => {
     const view = ref.current;
-    if (!view || !img) return;
+    if (!view) return;
+    if (!img) return void view.getContext("2d")!.clearRect(0, 0, view.width, view.height); // nothing to show, not the last target
     const dpr = window.devicePixelRatio || 1;
     view.width = Math.round(W * dpr);
     view.height = Math.round(H * dpr);
@@ -852,11 +825,11 @@ function GoalTiles({ objectives, layerId, chosen, onChoose, onRemove, onAdd, dis
 /** The small picture on a goal's tile: what it trains toward. */
 function GoalThumb({ o, layerId }: { o: Objective; layerId: string }) {
   const src = useAimSrc(layerId, o, 96, "plain");
-  if (o.source === "vignette") return <i className="kit-goal-thumb" style={{ background: `radial-gradient(ellipse closest-side, var(--c-ink) ${Math.round(o.size * (1 - o.softness) * 100)}%, var(--c-well) ${Math.round(o.size * 100)}%)` }} />;
-  if (aimsAtFile(o)) return <i className="kit-goal-thumb" style={{ background: `center / cover no-repeat url(/api/assets/${o.asset}/thumb?size=64)` }} />;
+  if (o.source === "vignette") return <i className="kit-goal-thumb" style={{ background: `radial-gradient(ellipse closest-side, var(--c-stays) ${Math.round(o.size * (1 - o.softness) * 100)}%, var(--c-fades) ${Math.round(o.size * 100)}%)` }} />;
+  const file = aimsAtFile(o);
   return (
-    <i className="kit-goal-thumb kit-goal-thumb-engine">
-      <EnginePicture src={src} />
+    <i className={`kit-goal-thumb${file ? "" : " kit-goal-thumb-engine"}`}>
+      <EnginePicture src={file ? `/api/assets/${o.asset}/thumb?size=64` : src} />
     </i>
   );
 }
@@ -871,11 +844,16 @@ function GoalSettings({ objective: o, index, value, layerId, hasAlpha, onChange,
   const colours = o.kind === "image" ? trainedChannels(o.channels, hasAlpha).replace("a", "").length : 3;
   const fromFile = aimsAtFile(o);
   // the target as it is, and as each Outside choice would make it: the pictures on the choices
+  const pixels = o.kind === "image"; // the only goals with such choices
   const targetSrc = useAimSrc(layerId, o, 96, "clear");
   const fadeSrc = useAimSrc(layerId, o, 96, "fade");
+  const target = usePicture(pixels ? targetSrc : null).url;
+  const faded = usePicture(pixels && o.source !== "vignette" && trainedChannels(o.channels, hasAlpha).includes("a") ? fadeSrc : null).url;
   // the colours compared: a dark target is not see-through, whatever is asked of the layer's transparency
   const plainSrc = useAimSrc(layerId, o, 96, "plain");
-  const coloursSrc = fromFile || o.source === "vignette" ? targetSrc : plainSrc;
+  const asAsked = fromFile || o.source === "vignette";
+  const plain = usePicture(pixels && !asAsked ? plainSrc : null).url;
+  const compared = asAsked ? target : plain;
   const replace = async () => {
     const asset = await chooseImage();
     if (asset) onChange({ asset: asset.id });
@@ -943,7 +921,7 @@ function GoalSettings({ objective: o, index, value, layerId, hasAlpha, onChange,
           {o.kind === "image" && <ChannelChips channels={o.channels} hasAlpha={hasAlpha} onChange={(channels) => onChange({ channels })} />}
           {o.kind === "image" && o.source !== "vignette" && trainedChannels(o.channels, hasAlpha).includes("a") && (
             <>
-              <Setting spec={OBJECTIVE.outside} value={o.outside} options={outsideOptions({ free: targetSrc, clear: targetSrc, fade: fadeSrc })} onChange={(outside) => onChange({ outside })} />
+              <Setting spec={OBJECTIVE.outside} value={o.outside} options={outsideOptions({ free: target, clear: target, fade: faded })} onChange={(outside) => onChange({ outside })} />
               {o.outside === "fade" && <AimPreview layerId={layerId} objective={o} />}
               {o.outside === "fade" && (
                 <>
@@ -957,13 +935,13 @@ function GoalSettings({ objective: o, index, value, layerId, hasAlpha, onChange,
           {o.kind === "image" && (
             <div className="kit-with-pic">
               <Setting spec={OBJECTIVE.detail} value={o.detail} onChange={(detail, g) => onChange({ detail }, g)} />
-              <DetailPicture src={coloursSrc} detail={o.detail} />
+              <DetailPicture url={compared} detail={o.detail} />
             </div>
           )}
           {o.kind === "image" && colours === 3 && (
             <>
               <StructureFilter />
-              <Setting spec={OBJECTIVE.metric} value={o.metric} options={compareOptions(coloursSrc)} onChange={(metric) => onChange({ metric })} />
+              <Setting spec={OBJECTIVE.metric} value={o.metric} options={compareOptions(compared)} onChange={(metric) => onChange({ metric })} />
               {o.metric !== "ssim" && <Setting spec={OBJECTIVE.match_contrast} value={o.match_contrast} onChange={(match_contrast) => onChange({ match_contrast })} />}
             </>
           )}
@@ -1462,7 +1440,9 @@ function SamplingView({ layer, spec, src, boxes, hot, draw }: { layer: CPPNLayer
   const others = useApp((s) => othersKey(s.doc!, s.renderKeys, s.maskKeys, layer.id));
   const aspect = canvas.width_px / canvas.height_px;
   const masked = spec.mask_aware && !!layer.mask;
-  const maskKey = hashKey(JSON.stringify([layer.mask, layer.transform]));
+  const maskKey = useApp((s) => hashKey(JSON.stringify([layer.mask, layer.transform, s.maskKeys[layer.id]])));
+  const picture = usePicture(src).url;
+  const hides = usePicture(masked ? `/api/layers/${layer.id}/mask?size=256&v=${maskKey}` : null).url;
   const key = JSON.stringify([spec.resolution, spec.sampling, spec.emphasis, spec.points, spec.mask_aware, spec.objectives, layer.mask, layer.transform, layer.net.output, canvas.width_px, canvas.height_px, others]);
   const [samples, setSamples] = useState<Samples | null>(() => recallSamples(layer.id));
   // Scattered points are drawn afresh every step: while this layer trains, the picture keeps
@@ -1470,26 +1450,31 @@ function SamplingView({ layer, spec, src, boxes, hot, draw }: { layer: CPPNLayer
   const moving = useApp((s) => s.training?.layer === layer.id && s.training.status === "running") && spec.sampling === "scatter";
   useEffect(() => setSamples(recallSamples(layer.id)), [layer.id]); // another layer: its own last samples, not this one's
   useEffect(() => {
-    let live = true;
+    let stop = () => {};
     let busy = false;
-    const ask = () => {
+    const ask = (wait: number) => {
       if (busy) return; // the engine is still answering the last one
       busy = true;
-      fetch(`/api/layers/${layer.id}/samples?most=600`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((got) => {
-          if (!live) return;
-          if (got) rememberSamples(layer.id, got);
+      stop = keepAsking(
+        () => answered<Samples>(`/api/layers/${layer.id}/samples?most=600`),
+        (got) => {
+          busy = false;
+          rememberSamples(layer.id, got);
           setSamples(got);
-        })
-        .catch(() => live && setSamples(null))
-        .finally(() => (busy = false));
+        },
+        () => {
+          setSamples(null);
+          if (!moving) return;
+          stop(); // the next asking is on its way anyway
+          busy = false;
+        },
+        wait,
+      );
     };
-    const t = setTimeout(ask, 200);
-    const again = moving ? setInterval(ask, 500) : 0;
+    ask(200);
+    const again = moving ? setInterval(() => ask(0), 500) : 0;
     return () => {
-      live = false;
-      clearTimeout(t);
+      stop();
       if (again) clearInterval(again);
     };
   }, [layer.id, key, moving]);
@@ -1505,15 +1490,15 @@ function SamplingView({ layer, spec, src, boxes, hot, draw }: { layer: CPPNLayer
   const patchy = spec.sampling === "patches"; // the patches are what to look at: the grid's dots would only hide them
   const drawn = dots.map(([x, y], i) => <circle key={i} cx={x * w} cy={y * H} r={r} />);
   const [x0, y0, x1, y1] = s.box;
-  const help = "Where each training step compares the layer with its targets, drawn over the first picture goal. Resolution sets how many pixels, Area where they go, Position noise how much they move, and the mask option hides what the mask hides.";
+  const help = "Where each training step compares the layer with its targets, drawn over the first picture goal.";
   return (
     <div ref={ref} className="kit-samples-wrap">
       <div className="kit-samples" style={{ width: w, height: H }} data-drawing={drawOn || undefined} {...pointer} {...helpAttrs("Sampling", help)}>
         <svg width={w} height={H}>
-          {src && <image href={src} width={w} height={H} preserveAspectRatio="none" />}
+          {picture && <image href={picture} width={w} height={H} preserveAspectRatio="none" />}
           {masked && (
             <mask id={id} maskUnits="userSpaceOnUse" x={0} y={0} width={w} height={H}>
-              <image href={`/api/layers/${layer.id}/mask?size=256&v=${maskKey}`} width={w} height={H} preserveAspectRatio="none" />
+              {hides && <image href={hides} width={w} height={H} preserveAspectRatio="none" />}
             </mask>
           )}
           {s.sampling === "area" && <rect className="kit-samples-box" x={x0 * w} y={y0 * H} width={(x1 - x0) * w} height={(y1 - y0) * H} />}

@@ -1,5 +1,5 @@
 // What the rest of the UI needs to know about the training run, beyond the Train tab.
-import type { Doc, TrainStatus } from "./protocol";
+import { DEFAULT_TRAIN, type Doc, type Objective, type TrainStatus } from "./protocol";
 
 type Run = Pick<TrainStatus, "layer" | "status"> | null;
 
@@ -19,6 +19,43 @@ export function othersKey(doc: Doc, renderKeys: Record<string, string | undefine
     doc.layers.findIndex((l) => l.id === layerId),
     others.map((l) => [l.id, renderKeys[l.id] ?? null, maskKeys[l.id] ?? null, l.visible, l.opacity, l.blend, l.target, l.clip, l.effects_on ? l.effects.filter((e) => e.enabled) : [], l.mask?.invert ?? null]),
   ]);
+}
+
+/** What of the app's state the engine's pictures are drawn from. */
+export type Looks = { doc: Doc | null; anchors: Record<string, number | string | undefined>; renderKeys: Record<string, string | undefined>; maskKeys: Record<string, string | null | undefined> };
+
+/** The effects a layer is trained through. */
+function throughEffects(s: Looks, layerId: string) {
+  const l = s.doc?.layers.find((x) => x.id === layerId);
+  if (!l) return null;
+  return [l.effects_on ? l.effects.filter((e) => e.enabled).map((e) => [e.kind, e.params]) : [], l.kind === "cppn" ? (l.train ?? DEFAULT_TRAIN).through_effects : true];
+}
+
+/** Changes when the layer's original would look different: the weights kept (until any are, the ones it has now) and
+ * every setting they are drawn through now, as the engine's `_source_key` lists them. */
+function originalKey(s: Looks, layerId: string) {
+  const l = s.doc?.layers.find((x) => x.id === layerId);
+  return [s.anchors[layerId] ?? ["now", s.renderKeys[layerId]], l?.kind === "cppn" && [l.net, l.z], l?.transform, throughEffects(s, layerId)];
+}
+
+/** Changes with everything a goal's aim picture is drawn from: the goal, the canvas, and what its source shows.
+ * `outside`: as another Outside choice would make it, or "plain" for the target itself. */
+export function aimKey(s: Looks, layerId: string, o: Objective, outside: Objective["outside"] | "plain"): string {
+  const { width_px, height_px } = s.doc!.canvas;
+  return JSON.stringify([
+    o.kind, o.source, o.asset, o.fit, o.layer, o.channels, outside,
+    outside === "fade" && [o.feather, o.edge],
+    o.source === "vignette" && [o.size, o.softness],
+    o.kind === "spectral" && [o.spectrum, o.beta],
+    width_px, height_px,
+    (o.source === "original" || o.kind === "anchor") && originalKey(s, layerId),
+    othersKey(s.doc!, s.renderKeys, s.maskKeys, layerId), // an original can read their pictures too
+  ]);
+}
+
+/** Changes with everything a goal's chart is drawn from: its aim, all its settings, and the layer as it is now. */
+export function chartKey(s: Looks, layerId: string, o: Objective): string {
+  return JSON.stringify([o, aimKey(s, layerId, o, "plain"), s.renderKeys[layerId], throughEffects(s, layerId)]);
 }
 
 /** The most points a step may be asked for: the engine refuses more. */

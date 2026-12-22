@@ -835,6 +835,12 @@ class Session(TextOps):
         charts = getattr(self, "_charts", None)
         if charts is None or charts.layer_id != layer_id:
             charts = self._charts = Trainer(layer_id, self.ctx)
+        # its targets are kept by their settings; what those leave out (another network's weights, what a mask or an
+        # image input reads from another layer) shows in the layers' picture keys
+        looks = [self.picture_key(l) for l in self.doc.layers if l.id != layer_id]
+        if getattr(charts, "looks", None) != looks:
+            charts._targets.clear()
+            charts.looks = looks
         if charts._vgg is None and self.trainer is not None and self.trainer._vgg is not None:
             charts._vgg = self.trainer._vgg
         try:

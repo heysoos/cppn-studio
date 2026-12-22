@@ -19,6 +19,9 @@
   one too, and now says why.
 - Fixed: looking at an Original goal's chart before training kept the original there and then, so
   edits made before the first run were not in it.
+- Fixed: Outside, Compare and Detail pictures no longer keep an old target or stay empty after one failed
+  request, and pictures and charts follow every setting they are drawn from.
+- The vignette's picture reads the same in the light theme: light stays, dark fades.
 - Fixed: with In colour on, Detail's chart showed a difference where there was none.
 
 ## 0.3.1 (not released yet)

@@ -429,13 +429,16 @@ svg [data-lit] {
 }
 
 /* a target drawn by the engine, over the checks where it is empty */
-.kit-goal-thumb-engine {
+.kit-goal-thumb {
   position: relative;
   overflow: hidden;
+}
+
+.kit-goal-thumb-engine {
   background: var(--checker);
 }
 
-.kit-goal-thumb-engine img {
+.kit-goal-thumb img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -592,11 +595,19 @@ svg [data-lit] {
 }
 
 .kit-goal-settings {
+  container-type: inline-size;
   margin: 0 0 4px;
   padding: 0 8px 8px;
   border: 1px solid var(--c-line-soft);
   border-radius: var(--r-2);
   background: var(--c-bench);
+}
+
+/* at the narrowest panel the choices under pictures are set narrower, so none is cut short */
+@container (max-width: 260px) {
+  .kit-tiles span {
+    font-stretch: 84%;
+  }
 }
 
 .kit-goal-head {
@@ -1012,10 +1023,6 @@ path.net-wire-band {
   inset: 0;
   width: 100%;
   height: 100%;
-}
-
-.kit-checked-next {
-  opacity: 0; /* loading; it takes over once it has arrived */
 }
 
 .kit-checked-empty {

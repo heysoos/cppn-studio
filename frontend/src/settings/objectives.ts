@@ -27,7 +27,7 @@ const KINDS: Record<Kind, { category: Category; help: string; anchorHelp?: strin
   style: {
     category: "texture",
     help: "Matches texture and colour, not layout: which features an image network (VGG19) sees occurring together.",
-    anchorHelp: "A style loss (Gram matrices of VGG features, Gatys et al. 2016) against this layer's own picture from before training. Keeps texture and colour, not positions, so the layout can change.",
+    anchorHelp: "Keeps the texture and colour this layer had before training, not positions, so the layout can change.",
   },
   spectral: {
     category: "texture",
@@ -165,14 +165,14 @@ export type GoalMethod = "pixels" | "style" | "detail";
 
 export const SOURCES: Record<GoalSource, { label: string; one: string; help: string }> = {
   image: { label: "Image", one: "Image", help: "An image file." },
-  layers: { label: "Targets", one: "Target", help: "The layers marked as target, as arranged on the canvas." },
+  layers: { label: "Targets", one: "Target", help: "The layers marked as target, as arranged." },
   layer: { label: "Layer", one: "Layer", help: "Another layer as it looks now, shown or not." },
-  original: { label: "Original", one: "Original", help: "This layer's own picture from before training: keeps what it had." },
+  original: { label: "Original", one: "Original", help: "This layer's own picture from before training." },
 };
 
 export const METHODS: Record<GoalMethod, { label: string; kind: "image" | "style" | "spectral"; help: string }> = {
   pixels: { label: "Pixels", kind: "image", help: "Pixel by pixel: where things are matters." },
-  style: { label: "Style", kind: "style", help: "Texture and colour, not layout: copies the look of brushwork and grain." },
+  style: { label: "Style", kind: "style", help: "Texture and colour, not layout: the look of brushwork and grain." },
   detail: { label: "Detail", kind: "spectral", help: "How busy or smooth at each scale, not where: the power spectrum." },
 };
 

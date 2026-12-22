@@ -694,13 +694,13 @@ class Trainer:
                 tones = [] if o.spectrum == "slope" else tone_histograms(picture()[..., :3], made[..., :3], o.spectrum_colour)
                 return {"type": "spectrum", "target": both[:n], "layer": both[n:], "band": [o.band_low, o.band_high], "tones": tones}
             if o.kind == "style":
-                image = picture()
+                # both as the loss sees them: whole pictures, empty parts black, faint ones at full strength
+                theirs, mine = L.with_colour(picture()[..., :3], o.style_colour), L.with_colour(made[..., :3], o.style_colour)
                 gaps = None
                 if L.vgg_weights_present():
                     grams = self._target(o, width, height)
-                    gaps = style_gaps([L.gram(f) for f in self._vgg(L.with_colour(made[..., :3], o.style_colour))], grams)
-                return {"type": "style", "target": palette(image[..., :3], image[..., 3] > COVERED), "layer": palette(made[..., :3]), "gaps": gaps,
-                        "tones": tone_histograms(L.with_colour(image[..., :3], o.style_colour), L.with_colour(made[..., :3], o.style_colour), o.style_colour > 0)}
+                    gaps = style_gaps([L.gram(f) for f in self._vgg(mine)], grams)
+                return {"type": "style", "target": palette(theirs), "layer": palette(mine), "gaps": gaps, "tones": tone_histograms(theirs, mine, o.style_colour > 0)}
             target = self._target(o, width, height)
             chosen = [c for c in (o.channels or "rgba") if c != "a" or layer.net.alpha]
             colours = [i for i, c in enumerate("rgb") if c in chosen]
@@ -1312,12 +1312,10 @@ def radial_profile(values: torch.Tensor) -> list[float]:
     return out
 
 
-def palette(rgb: torch.Tensor, where: torch.Tensor | None = None) -> list[str]:
+def palette(rgb: torch.Tensor) -> list[str]:
     """PALETTE colours, darkest to lightest: the pixels sorted by brightness, in equal shares, each
     share's mean colour as "#rrggbb"."""
-    px = rgb.reshape(-1, 3) if where is None else rgb[where]
-    if px.shape[0] == 0:
-        return ["#808080"] * PALETTE
+    px = rgb.reshape(-1, 3)
     px = px[torch.argsort(L.luma(px))]
     means = torch.stack([part.mean(0) for part in torch.tensor_split(px, PALETTE)])  # read from the graphics card once
     return ["#%02x%02x%02x" % tuple(round(c * 255) for c in mean) for mean in means.clamp(0, 1).tolist()]
