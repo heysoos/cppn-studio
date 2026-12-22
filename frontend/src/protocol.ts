@@ -108,6 +108,8 @@ type LayerBase = {
   /** Effects on the layer's pixels, applied in order, and the layer's fx switch for all of them. */
   effects: Effect[];
   effects_on: boolean;
+  /** The id of the group it is in; missing when in none. */
+  group?: string;
 };
 
 /** One setting of an effect, as the engine describes it. */
@@ -372,7 +374,11 @@ export type TextScript = "none" | "sub" | "super";
 export type TextAlign = "left" | "center" | "right" | "justify";
 export type StrokePosition = "outside" | "center" | "inside";
 export type TextLayer = LayerBase & TextProps & { kind: "text"; /** Renamed by hand: the name no longer follows the text. */ named: boolean };
-export type Layer = CPPNLayer | ImageLayer | TextLayer;
+/** A group of layers. Its members lie directly below it in the document's list, in one unbroken run (layers/tree.ts).
+ *  `blend`: "pass_through", or any layer's mode. `transform` places nothing but its effects: moving a group moves
+ *  what it holds, and this along with them (layers/placing.ts). */
+export type GroupLayer = LayerBase & { kind: "group"; /** In the Layers panel: saved, not an undo step. */ folded: boolean };
+export type Layer = CPPNLayer | ImageLayer | TextLayer | GroupLayer;
 
 export type Canvas = { width_px: number; height_px: number; dpi: number; background: string | null };
 /** `selection` is the marquee's: part of the document so that changing it is an undo step. */
@@ -381,6 +387,9 @@ export type Region = { x0: number; y0: number; x1: number; y1: number; width: nu
 
 /** [a, b, c, d, e, f]: x' = a x + c y + e, y' = b x + d y + f */
 export type Affine = [number, number, number, number, number, number];
+
+/** A copy to make: `copy` names it, `above` is the layer it goes above, `members` names the copies of what a group holds. */
+export type CopyAsked = { id: string; copy?: string; above?: string; members?: Record<string, string> };
 
 export type Command =
   | { op: "set_layer"; id: string; props: Partial<Omit<LayerBase, "id" | "mask" | "transform">> & { transform?: Partial<Transform> } }
@@ -410,7 +419,7 @@ export type Command =
   /** `copy` names the copy, `above` the layer it goes above (default: the one copied). */
   | { op: "duplicate_layer"; id: string; copy?: string; above?: string }
   /** Made in turn, as one edit: what these layers read of each other, the copies read of the copies. */
-  | { op: "duplicate_layers"; copies: { id: string; copy?: string; above?: string }[] }
+  | { op: "duplicate_layers"; copies: CopyAsked[] }
   | { op: "rasterize_layer"; id: string }
   /** Into one pixel layer, which keeps the bottom one's id; a single id merges into the layer below. */
   | { op: "merge_layers"; ids: string[] }

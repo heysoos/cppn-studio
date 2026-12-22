@@ -127,5 +127,5 @@ export const shortLabel = (step: Step): string => (step.op === "open" ? step.lab
 
 /** Whether going from one step to a later one passes a duplication, whose copies are then selected again. */
 export function passesCopies(steps: Step[], from: number, to: number): boolean {
-  return steps.slice(from + 1, to + 1).some((s) => s.label.startsWith("Duplicate layer"));
+  return steps.slice(from + 1, to + 1).some((s) => /^Duplicate (layer|group)/.test(s.label));
 }

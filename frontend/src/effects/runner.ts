@@ -40,8 +40,6 @@ uniform vec2 uSize;
 out vec2 vPx;
 void main() { gl_Position = vec4(aPos, 0.0, 1.0); vPx = (aPos * 0.5 + 0.5) * uSize; }`;
 
-/** Free targets kept for reuse, of any size; more than this and the oldest are deleted. */
-const KEEP_FREE = 4;
 /** Lookup tables (curves) kept, by their key; more than this and the oldest are deleted. */
 const KEEP_LUTS = 8;
 /** Lookup tables are bound from this texture unit up: 0 and 1 are uIn and uOrig. */
@@ -56,6 +54,8 @@ export class EffectRunner {
   private readonly leased = new Map<WebGLTexture, Target>();
   private readonly float: boolean;
   private readonly broken = new Set<string>();
+  /** Free targets kept for reuse, of any size; more than this and the oldest are deleted. */
+  keepFree = 4;
   private readonly luts = new Map<string, WebGLTexture>();
   /** Kinds whose shader failed to compile or link, left out of every run. */
   get failed(): ReadonlySet<string> {
@@ -101,7 +101,7 @@ export class EffectRunner {
     if (!t) return;
     this.leased.delete(tex);
     this.free.push(t);
-    while (this.free.length > KEEP_FREE) {
+    while (this.free.length > this.keepFree) {
       const old = this.free.shift()!;
       this.gl.deleteFramebuffer(old.fbo);
       this.gl.deleteTexture(old.tex);

@@ -2,11 +2,14 @@
 import { create } from "zustand";
 import { brushTarget } from "./layers/kinds";
 import { showingArtwork, toMerge } from "./layers/merge";
+import { placeHeld, putBack, takeHold } from "./layers/placing";
+import { isGroup, MAX_NESTING, orderOf } from "./layers/tree";
 import { planCopies, type Copy } from "./multi";
 import { pick, send, uploadAsset } from "./net/socket";
 import { showClearing } from "./render/clearing";
 import { canvasRect } from "./render/scheduler";
 import { chosen, MERGING, newGestureId, noteRedo, selectedLayer, selectedLayers, useApp, type AppState, type Tool } from "./state/store";
+import { applyLocal, groupName } from "./state/applyCmd";
 import type { Selection } from "./state/selection";
 import { commitText } from "./text/session";
 import type { Command } from "./protocol";
@@ -128,7 +131,7 @@ export function undo(): void {
   const state = useApp.getState();
   if (!state.transforming) return send({ type: "undo" });
   const edit = state.transformEdit;
-  for (const start of edit?.starts ?? []) state.sendCmd({ op: "set_layer", id: start.id, props: { transform: start.transform } }, edit!.gesture);
+  for (const cmd of edit ? putBack(edit.held) : []) state.sendCmd(cmd, edit!.gesture);
 }
 
 /** Redo: nothing to redo inside a free transform. */
@@ -150,7 +153,7 @@ export function copyLayers(ids: string[], gesture: string): Copy[] {
   const made = planCopies(doc?.layers ?? [], ids, () => `copy-${newGestureId()}`);
   if (!made.length) return made;
   useApp.setState((state) => chosen(state, ids)); // the copies take the selection over from their sources
-  sendCmd({ op: "duplicate_layers", copies: made.map(({ source, copy, above }) => ({ id: source, copy, above })) }, gesture);
+  sendCmd({ op: "duplicate_layers", copies: made.map(({ source, ...copy }) => ({ id: source, ...copy })) }, gesture);
   return made;
 }
 
@@ -281,7 +284,8 @@ export function mergeSelected(): void {
   const layers = state.doc!.layers;
   if (!ids.every((id) => layers.some((l) => l.id === id))) return;
   const taken = toMerge(layers, ids);
-  if (!taken.length) return state.notify(ids.length > 1 ? "Select two or more visible layers to merge." : "No visible layer below to merge into.", "info");
+  const one = ids.length === 1 && isGroup(layers.find((l) => l.id === ids[0]));
+  if (!taken.length) return state.notify(one ? "Nothing in this group shows." : ids.length > 1 ? "Select two or more visible layers to merge." : "No visible layer below to merge into.", "info");
   if (state.maskView && taken.includes(state.maskView)) state.setMaskView(null);
   sendMerge({ op: "merge_layers", ids });
 }
@@ -310,7 +314,8 @@ export function deleteSelected(): void {
   const state = useApp.getState();
   if (state.transforming) return; // greyed out during a free transform, as in Photoshop
   const step = newGestureId();
-  for (const layer of selectedLayers(state)) state.sendCmd({ op: "remove_layer", id: layer.id }, step);
+  // a group goes with all it holds
+  for (const layer of orderOf(state.doc?.layers ?? []).roots(state.selectedIds)) state.sendCmd({ op: "remove_layer", id: layer.id }, step);
 }
 
 /** Move the selected layers by a number of the document's pixels (arrow keys). */
@@ -318,5 +323,25 @@ export function nudgeSelected(dx: number, dy: number, gesture: string): void {
   const state = useApp.getState();
   if (!state.doc) return;
   const k = 2 / state.doc.canvas.height_px; // the canvas is 2 units tall
-  for (const layer of selectedLayers(state)) state.sendCmd({ op: "set_layer", id: layer.id, props: { transform: { tx: layer.transform.tx + dx * k, ty: layer.transform.ty + dy * k } } }, gesture);
+  for (const cmd of placeHeld(takeHold(state.doc, state.selectedIds), { kind: "move", dx: dx * k, dy: dy * k })) state.sendCmd(cmd, gesture);
+}
+
+/** Ctrl+G, or the folder button: the selected layers in a new group, which is selected. An empty one when none is. */
+export function groupSelected(): void {
+  const state = useApp.getState();
+  if (!state.doc || state.transforming || state.gestures) return; // greyed out during a free transform, as in Photoshop
+  commitText(); // an empty new text goes away
+  const { doc, selectedIds, sendCmd, notify } = useApp.getState();
+  const cmd: Command = { op: "group", ids: orderOf(doc!.layers).roots(selectedIds).map((l) => l.id), id: `group-${newGestureId()}`, name: groupName(doc!.layers) };
+  if (applyLocal(doc!, cmd) === doc) return notify(`Groups nest at most ${MAX_NESTING} deep.`, "info");
+  sendCmd(cmd);
+}
+
+/** Ctrl+Shift+G: what the selected groups hold, in their place. */
+export function ungroupSelected(): void {
+  const state = useApp.getState();
+  if (!state.doc || state.transforming || state.gestures) return;
+  const groups = orderOf(state.doc.layers).roots(state.selectedIds).filter(isGroup);
+  const step = newGestureId();
+  for (const group of groups) state.sendCmd({ op: "ungroup", id: group.id }, groups.length > 1 ? step : undefined);
 }

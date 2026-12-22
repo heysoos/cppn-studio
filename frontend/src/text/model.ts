@@ -1,5 +1,6 @@
 // Text layers in the UI's copy of the document: their defaults, their names, and the local
 // (optimistic) side of add_text and set_text. The engine's twin is text/ops.py.
+import { insert } from "../layers/tree";
 import type { Command, Doc, Layer, TextLayer, TextProps } from "../protocol";
 
 export const TEXT_DEFAULTS: TextProps = {
@@ -65,10 +66,7 @@ export function applyTextCmd(doc: Doc, cmd: Extract<Command, { op: "add_text" | 
       },
       cmd.props,
     );
-    const at = cmd.above ? doc.layers.findIndex((l) => l.id === cmd.above) + 1 : doc.layers.length;
-    const layers = [...doc.layers];
-    layers.splice(at > 0 ? at : doc.layers.length, 0, layer);
-    return { ...doc, layers };
+    return insert(doc, [layer], { above: cmd.above });
   }
   let hit = false;
   const layers = doc.layers.map((l) => {

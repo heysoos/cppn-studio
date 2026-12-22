@@ -1,5 +1,5 @@
 // Keyboard shortcuts. Typing in a field never triggers one.
-import { chooseTool, clearInside, copySelected, cutSelected, deleteSelected, duplicateSelected, mergeSelected, mergeVisible, newProject, nudgeSelected, openExport, openProject, redo, saveProject, saveProjectAs, stampVisible, undo, useUi } from "../actions";
+import { chooseTool, clearInside, copySelected, cutSelected, deleteSelected, duplicateSelected, groupSelected, mergeSelected, mergeVisible, newProject, nudgeSelected, openExport, openProject, redo, saveProject, saveProjectAs, stampVisible, undo, ungroupSelected, useUi } from "../actions";
 import { pasteSoon } from "./clipboard";
 import { brushTarget } from "../layers/kinds";
 import { brushKey, colourKey, type Brush } from "../state/brush";
@@ -46,7 +46,7 @@ export function onShortcut(event: KeyboardEvent): void {
   const ui = useUi.getState();
   const state = useApp.getState();
   const focused = describe(event.target);
-  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && ["j", "e"].includes(event.key.toLowerCase())) event.preventDefault(); // never the browser's downloads or search
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && ["j", "e", "g"].includes(event.key.toLowerCase())) event.preventDefault(); // never the browser's downloads, search or find
   if ((focused && isTextEntry(focused)) || ui.dialog || ui.confirm || state.recovery || !state.doc) return;
   const mod = event.ctrlKey || event.metaKey;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
@@ -61,6 +61,8 @@ export function onShortcut(event: KeyboardEvent): void {
     if (!event.repeat) stampVisible();
   } else if (mod && key === "e" && !event.altKey) {
     if (!event.repeat) (event.shiftKey ? mergeVisible : mergeSelected)(); // a held key merges once
+  } else if (mod && key === "g" && !event.altKey) {
+    if (!event.repeat) (event.shiftKey ? ungroupSelected : groupSelected)();
   } else if (mod && key === "z") (event.shiftKey ? redo : undo)();
   else if (mod && key === "y") redo();
   else if (mod && key === "s") void (event.shiftKey ? saveProjectAs : saveProject)();

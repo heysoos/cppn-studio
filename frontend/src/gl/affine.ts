@@ -62,9 +62,10 @@ export function apply(m: Affine, x: number, y: number): [number, number] {
 /** Document point -> the sample space of the layer's mask. A layer without one is given one that goes
  * with it by the first stroke on its mask, shown before the engine has made it. */
 export function maskAffine(layer: Layer): Affine {
-  if (!layer.mask) return localAffine(layer.transform);
+  if (!layer.mask) return layer.kind === "group" ? IDENTITY : localAffine(layer.transform);
   const own = localAffine(layer.mask.transform);
-  return layer.mask.linked ? compose(own, localAffine(layer.transform)) : own;
+  // a group's own placement is for its effects: its mask is placed by itself, and moved with what it holds
+  return layer.mask.linked && layer.kind !== "group" ? compose(own, localAffine(layer.transform)) : own;
 }
 
 /**

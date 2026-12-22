@@ -1,6 +1,7 @@
 // Optimistic application of a command to the local document, so edits show before the engine answers.
 // Commands whose result only the engine knows (new ids, seeds, weights) are left for its reply.
-import { DEFAULT_TRAIN, type Command, type Doc, type Layer, type NetChanges, type NetworkSpec } from "../protocol";
+import { groupLayers, groupOf, insert, isGroup, isLowest, move, moveTo, Order, PASS_THROUGH, remove, ungroup } from "../layers/tree";
+import { DEFAULT_TRAIN, type Command, type CopyAsked, type Doc, type Layer, type NetChanges, type NetworkSpec } from "../protocol";
 import { applyTextCmd } from "../text/model";
 import { withChanges } from "../weights/groups";
 
@@ -16,22 +17,28 @@ function mapLayer(doc: Doc, id: string, fn: (layer: Layer) => Layer): Doc {
 
 /** Copies the page has named are there at once, so they can be dragged off their layers. As the
  * engine does (_duplicate in session.py): what they read of each other they read of the copies. */
-function withCopies(doc: Doc, wanted: { id: string; copy?: string; above?: string }[]): Doc {
-  const layers = [...doc.layers];
+function withCopies(doc: Doc, wanted: CopyAsked[]): Doc {
+  let next = doc;
   const made = new Map<string, string>();
-  for (const { id, copy, above } of wanted) {
-    const source = layers.find((l) => l.id === id);
-    const at = layers.findIndex((l) => l.id === (above ?? id));
-    if (!copy || !source || at < 0 || layers.some((l) => l.id === copy)) return doc;
-    made.set(id, copy);
+  for (const { id, copy, above, members } of wanted) {
+    const order = new Order(next.layers);
+    const source = order.byId.get(id);
+    const fresh = new Set(made.values());
+    if (!copy || !source || order.byId.has(copy) || !order.byId.has(above ?? id)) return doc;
+    const named = new Map(Object.entries({ ...members, [id]: copy }));
+    const block = order.block(source).filter((l) => l === source || !fresh.has(l.id)); // a copy already put in this group is not copied along
+    if (block.some((l) => !named.has(l.id) || order.byId.has(named.get(l.id)!))) return doc;
+    const copies = block.map((l) => ({ ...l, id: named.get(l.id)!, ...(l !== source && { group: named.get(groupOf(l)) }) }));
+    const top = copies.pop()!;
     // a clip flag left on the bottom layer would clip the copy to it
-    layers.splice(at + 1, 0, { ...source, id: copy, name: `${source.name} copy`, clip: source.clip && source !== layers[0] });
+    next = insert(next, [{ ...top, name: `${source.name} copy`, clip: source.clip && !isLowest(next.layers, source) }], { above: above ?? id }, copies);
+    for (const l of block) made.set(l.id, named.get(l.id)!);
   }
   const names = new Set(made.values());
   const read = <T extends { layer?: string | null }>(from: T): T => (from.layer && made.has(from.layer) ? { ...from, layer: made.get(from.layer) } : from);
   return {
-    ...doc,
-    layers: layers.map((l) => {
+    ...next,
+    layers: next.layers.map((l) => {
       if (!names.has(l.id)) return l;
       const mask = l.mask && read(l.mask);
       if (l.kind !== "cppn") return { ...l, mask };
@@ -43,6 +50,27 @@ function withCopies(doc: Doc, wanted: { id: string; copy?: string; above?: strin
 function withNetChanges(net: NetworkSpec, { init_groups, ...props }: NetChanges): NetworkSpec {
   const next = { ...net, ...props, ...("init" in props && { init_groups: {} }) }; // a draw sets every group
   return init_groups === undefined ? next : { ...next, init_groups: withChanges(next, init_groups) };
+}
+
+/** What every layer made here starts with. */
+const newLayer = (id: string, name: string) => ({
+  id,
+  name,
+  visible: true,
+  opacity: 1,
+  blend: "normal",
+  transform: { tx: 0, ty: 0, rotation: 0, scale_x: 1, scale_y: 1 },
+  mask: null,
+  target: false,
+  clip: false,
+  effects: [],
+  effects_on: true,
+});
+
+/** The name of a new group: the first number no group's name has reached. */
+export function groupName(layers: readonly Layer[]): string {
+  const numbers = layers.filter(isGroup).map((l) => Number(/^Group (\d+)$/.exec(l.name)?.[1] ?? 0));
+  return `Group ${Math.max(0, ...numbers) + 1}`;
 }
 
 export function applyLocal(doc: Doc, cmd: Command): Doc {
@@ -75,14 +103,29 @@ export function applyLocal(doc: Doc, cmd: Command): Doc {
     case "duplicate_layers":
       return withCopies(doc, cmd.copies);
     case "remove_layer":
-      return { ...doc, layers: doc.layers.filter((layer) => layer.id !== cmd.id) };
-    case "move_layer": {
-      const from = doc.layers.findIndex((layer) => layer.id === cmd.id);
-      if (from < 0 || cmd.index < 0 || cmd.index >= doc.layers.length) return doc;
-      const layers = doc.layers.slice();
-      const [moved] = layers.splice(from, 1);
-      layers.splice(cmd.index, 0, moved);
-      return { ...doc, layers };
+      return remove(doc, cmd.id);
+    case "move_layer":
+      return moveTo(doc, cmd.id, cmd.index);
+    case "move_layers":
+      return move(doc, cmd.ids, cmd);
+    case "group": {
+      if (!cmd.id || doc.layers.some((l) => l.id === cmd.id)) return doc;
+      return groupLayers(doc, cmd.ids, { ...newLayer(cmd.id, cmd.name ?? groupName(doc.layers)), kind: "group", blend: PASS_THROUGH, folded: false }, cmd);
+    }
+    case "ungroup":
+      return ungroup(doc, cmd.id);
+    case "fold_group":
+      return mapLayer(doc, cmd.id, (layer) => (isGroup(layer) ? { ...layer, folded: cmd.folded } : layer));
+    case "place_layers": {
+      const { layers, masks = {} } = cmd;
+      return {
+        ...doc,
+        layers: doc.layers.map((l) => {
+          const [own, of] = [layers[l.id], masks[l.id]];
+          if (!own && !(of && l.mask)) return l;
+          return { ...l, transform: own ? { ...l.transform, ...own } : l.transform, mask: of && l.mask ? { ...l.mask, transform: { ...l.mask.transform, ...of } } : l.mask };
+        }),
+      };
     }
     case "set_effect":
       return mapLayer(doc, cmd.id, (layer) => ({
@@ -107,25 +150,7 @@ export function applyLocal(doc: Doc, cmd: Command): Doc {
     case "add_pixels": {
       // a clear layer the size of the canvas, as the engine makes it: the first stroke on it is drawn at once
       if (!cmd.id || doc.layers.some((l) => l.id === cmd.id)) return doc;
-      const layer: Layer = {
-        id: cmd.id,
-        name: `Pixels ${doc.layers.length + 1}`,
-        kind: "pixels",
-        asset: "",
-        visible: true,
-        opacity: 1,
-        blend: "normal",
-        transform: { tx: 0, ty: 0, rotation: 0, scale_x: 1, scale_y: 1 },
-        mask: null,
-        target: false,
-        clip: false,
-        effects: [],
-        effects_on: true,
-      };
-      const at = cmd.above ? doc.layers.findIndex((l) => l.id === cmd.above) + 1 : 0;
-      const layers = [...doc.layers];
-      layers.splice(at > 0 ? at : doc.layers.length, 0, layer);
-      return { ...doc, layers };
+      return insert(doc, [{ ...newLayer(cmd.id, `Pixels ${doc.layers.length + 1}`), kind: "pixels", asset: "" }], { above: cmd.above });
     }
     case "set_canvas":
       return { ...doc, canvas: { ...doc.canvas, ...cmd.props } };

@@ -1,15 +1,16 @@
 // Composites cached layer rasters on the GPU. Nothing here talks to the engine: opacity, blend,
 // masks, order, effects and in-flight transforms are all resolved from what is cached.
-import { layerGroups } from "../targetView";
+import { reachesOf, unitsOf, type Node, type ShownDoc, type Unit } from "../layers/stack";
+import { blendOf, isGroup } from "../layers/tree";
 import type { Affine, Doc, EffectSpec, Frame, Layer, Region, Transform } from "../protocol";
-import { canvasRect, fillsGaps, hidesBelow, isFresh, keepWhole, paddedRegion, showWhole, wantedRegion, type Cached, type View } from "../render/scheduler";
+import { canvasRect, fillsGaps, hidesBelow, isFresh, keepWhole, MIN_DENSITY_RATIO, paddedRegion, PADDING, showWhole, wantedRegion, type Cached, type View } from "../render/scheduler";
 import { compose, covers, IDENTITY, imageOf, invert, layerLookup, layerSpace, localAffine, maskAffine, maskAfter, maskLookup, maskSpace, near, pictureAfter, placementNow, regionUv, toMat3, type Rendered } from "./affine";
 import { EffectFailed, EffectRunner, effectKey, planPasses } from "../effects/runner";
 import { effectsFollow, layerReach, shortSide } from "../effects/space";
 import { engineLayer, placementOf } from "../render/placements";
 import { ahead, answered, trimmed, type Marked } from "../render/strokes";
 import { lookOf, planFrame, same, type Signature } from "./reuse";
-import { BLEND_INDEX, GRID_VERTEX, LAYER_FRAGMENT, MARK_FRAGMENT, PRESENT_FRAGMENT, SOURCE_FRAGMENT, VERTEX } from "./shaders";
+import { BLEND_INDEX, GRID_VERTEX, LAYER_FRAGMENT, MARK_FRAGMENT, MIX_FRAGMENT, PREMULTIPLY_FRAGMENT, PRESENT_FRAGMENT, SOURCE_FRAGMENT, VERTEX } from "./shaders";
 
 /** The part of the document being drawn: its centre and half its width and height. */
 type Window = { cx: number; cy: number; halfX: number; halfY: number };
@@ -27,6 +28,17 @@ interface Raster extends Rendered, Marked<Raster> {
   frozen?: boolean;
 }
 type Target = { fbo: WebGLFramebuffer; tex: WebGLTexture };
+/** The pixels something is drawn on: the screen's, or those of a group drawn wider than the view for its effects
+ *  (rows from the top, as the effects take them: `halfY` is then negative). */
+type Grid = { window: Window; width: number; height: number };
+/** Where one stack of units is drawn: a target to draw on that is not `used`, and what to do with one no longer read. */
+type Level = { spare: (used: Target) => Target; done: (target: Target) => void };
+/** What a group holds, drawn: straight colour on the pixels of the grid it was asked for on, or, after its effects,
+ *  premultiplied over `region`. `drawn`: the part of the document it is right on. */
+type GroupPicture = { tex: WebGLTexture; of: Signature; bytes: number; region?: Region; drawn?: Region };
+
+/** How much of the graphics card the pictures of groups may take from one frame to the next. */
+const GROUP_BYTES = 256 * 2 ** 20;
 type RGB = [number, number, number];
 export type Chrome = { well: RGB; checkA: RGB; checkB: RGB };
 
@@ -92,6 +104,15 @@ export type Mark = {
   colours?: HTMLCanvasElement;
 };
 
+/** Whether a group's picture, right on `drawn` and made over `region`, still serves a view that sees `seen` and would
+ *  now be made over `wanted`: it reaches all of that, about as sharp. */
+function serves(drawn: Region, region: Region, seen: Region, wanted: Region): boolean {
+  const eps = 1e-9;
+  const reaches = drawn.x0 <= seen.x0 + eps && drawn.y0 <= seen.y0 + eps && drawn.x1 >= seen.x1 - eps && drawn.y1 >= seen.y1 - eps;
+  const density = (r: Region) => r.width / (r.x1 - r.x0);
+  return reaches && density(region) >= density(wanted) * MIN_DENSITY_RATIO;
+}
+
 export class Compositor {
   private readonly gl: WebGL2RenderingContext;
   private readonly layerProgram: Program;
@@ -111,7 +132,13 @@ export class Compositor {
   private readonly floatTargets: boolean;
   private readonly white: WebGLTexture;
   private targets: Target[] = [];
-  private clipTargets: Target[] = [];
+  private readonly mixProgram: Program;
+  private readonly premultiplyProgram: Program;
+  /** One clear pixel: what the first layer of a stack is drawn over. */
+  private readonly nothing: Target;
+  private grid: Grid = { window: this.window, width: 1, height: 1 };
+  /** The groups' pictures, by their node's key, the one used last at the end. */
+  private groupPictures = new Map<string, GroupPicture>();
   /** Set to a layer id to draw that layer's mask, in grey, in place of the picture. */
   maskOnly: string | null = null;
   /** Set to a layer id to draw that layer whole, tinted red where its mask hides it. */
@@ -144,6 +171,8 @@ export class Compositor {
     this.markProgram = new Program(gl, MARK_FRAGMENT, GRID_VERTEX);
     this.effects = new EffectRunner(gl);
     this.presentProgram = new Program(gl, PRESENT_FRAGMENT);
+    this.mixProgram = new Program(gl, MIX_FRAGMENT);
+    this.premultiplyProgram = new Program(gl, PREMULTIPLY_FRAGMENT, GRID_VERTEX);
 
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
@@ -156,6 +185,7 @@ export class Compositor {
     gl.disable(gl.DEPTH_TEST);
 
     this.white = this.texture(1, 1, gl.R8, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array([255]));
+    this.nothing = { fbo: null as unknown as WebGLFramebuffer, tex: this.texture(1, 1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)) };
   }
 
   // ----------------------------------------------------------------- rasters
@@ -282,6 +312,10 @@ export class Compositor {
       const layer = live.get(id);
       if (!layer || !layer.visible || layer.opacity <= 0) this.dropEffected(id);
     }
+    for (const key of [...this.groupPictures.keys()]) {
+      const group = live.get(key.replace("#", ""));
+      if (!isGroup(group) || !group.visible || group.opacity <= 0) this.dropGroupPicture(key);
+    }
     for (const id of [...this.masks.keys()]) {
       const layer = live.get(id);
       if (!layer || !this.maskOf(layer)) this.forget(this.masks, id);
@@ -372,7 +406,7 @@ export class Compositor {
     const mask = kind === "mask";
     const [map, wholes] = mask ? [this.masks, this.wholeMasks] : [this.layers, this.wholeLayers];
     const old = mask ? this.maskOf(layer) : map.get(layer.id);
-    const reach = mask ? 0 : layerReach(layer, this.effectCatalogue);
+    const reach = reachesOf(doc.layers, this.effectCatalogue)[kind][layer.id] ?? 0;
     const placed = old && near(old.toLocal, mask ? maskSpace(layer, old) : layerSpace(layer, old));
     // a rough picture has fewer pixels than its region says
     const serves = placed && isFresh({ key: "", region: { ...old.region, width: old.width, height: old.height } }, "", doc, view, reach);
@@ -493,8 +527,6 @@ export class Compositor {
     if (this.size.width === width && this.size.height === height && this.targets.length === 3) return;
     this.last = this.kept = null;
     this.targets.forEach((t) => this.dropTarget(t));
-    this.clipTargets.forEach((t) => this.dropTarget(t));
-    this.clipTargets = [this.makeTarget(width, height, this.floatTargets), this.makeTarget(width, height, this.floatTargets)];
     this.dropTarget(this.readback);
     this.readback = null;
     // two to draw back and forth between, and one that holds what is kept from frame to frame
@@ -512,13 +544,19 @@ export class Compositor {
   /** What `layerSource` reads, for either program: the raster and the stroke. */
   private bindSource(p: Program, layer: Layer, raster: Raster, live: boolean, lookup: Affine): void {
     const gl = this.gl;
-    const stroke = this.strokeOn(layer, live);
-    gl.uniform2f(p.loc("uCenter"), this.window.cx, this.window.cy);
-    gl.uniform2f(p.loc("uHalf"), this.window.halfX, this.window.halfY);
+    this.bindStroke(p, layer, live);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, raster.tex);
     gl.uniform1i(p.loc("uLayer"), 1);
     gl.uniformMatrix3fv(p.loc("uUvDoc"), false, toMat3(invert(lookup)));
+  }
+
+  /** The stroke being drawn on a layer's pixels or its mask, if one is. */
+  private bindStroke(p: Program, layer: Layer, live: boolean): void {
+    const gl = this.gl;
+    const stroke = this.strokeOn(layer, live);
+    gl.uniform2f(p.loc("uScreenCenter"), this.window.cx, this.window.cy);
+    gl.uniform2f(p.loc("uScreenHalf"), this.window.halfX, this.window.halfY);
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D, stroke ? this.strokeTex : this.white);
     gl.uniform1i(p.loc("uStroke"), 4);
@@ -535,6 +573,7 @@ export class Compositor {
     if (catalogue === this.effectCatalogue) return;
     this.effectCatalogue = catalogue;
     this.effects.setCatalogue(catalogue);
+    for (const key of [...this.groupPictures.keys()]) this.dropGroupPicture(key);
     for (const id of [...this.effected.keys()]) this.dropEffected(id);
   }
 
@@ -599,33 +638,24 @@ export class Compositor {
     }
   }
 
-  private drawLayer(layer: Layer, raster: Raster, backdrop: WebGLTexture, clip: WebGLTexture | null = null, maskOnly = false, live = false): void {
+  /** The pixels drawn on from here: the program's view of them, and the target. */
+  private aim(p: Program, target: Target): void {
     const gl = this.gl;
-    const p = this.layerProgram;
-    const lookup = layerLookup(layer, raster);
-    const fx = maskOnly ? null : this.effectsFor(layer, raster, live, lookup);
-    this.bindSource(p, layer, raster, live, lookup);
-    if (fx) {
-      gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, fx.tex);
-    }
-    gl.uniform1i(p.loc("uFromEffects"), fx ? 1 : 0);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, backdrop);
+    const { window, width, height } = this.grid;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
+    gl.viewport(0, 0, width, height);
+    gl.useProgram(p.program);
+    gl.uniform2f(p.loc("uCenter"), window.cx, window.cy);
+    gl.uniform2f(p.loc("uHalf"), window.halfX, window.halfY);
+  }
+
+  /** What `maskShown` reads: a layer's or a group's own mask. */
+  private bindMask(p: Program, layer: Layer): void {
+    const gl = this.gl;
     const mask = this.maskOf(layer);
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, mask ? mask.tex : this.white);
-
-    gl.activeTexture(gl.TEXTURE3);
-    gl.bindTexture(gl.TEXTURE_2D, clip ?? this.white);
-
-    gl.uniform1i(p.loc("uBackdrop"), 0);
     gl.uniform1i(p.loc("uMask"), 2);
-    gl.uniform1i(p.loc("uClip"), 3);
-    gl.uniform1i(p.loc("uHasClip"), clip ? 1 : 0);
-    gl.uniform1i(p.loc("uMaskOnly"), maskOnly ? 1 : 0);
-    gl.uniform1i(p.loc("uMaskOverlay"), live && this.overlay === layer.id ? 1 : 0);
-    gl.uniformMatrix3fv(p.loc("uLayerUv"), false, toMat3(fx ? fx.lookup : lookup));
     gl.uniform1i(p.loc("uHasMask"), mask ? 1 : 0);
     if (mask) {
       const look = maskLookup(layer, mask);
@@ -633,14 +663,6 @@ export class Compositor {
       gl.uniform1i(p.loc("uMaskInvert"), look.invert ? 1 : 0); // mask rasters arrive un-inverted
       gl.uniform1f(p.loc("uMaskEdge"), mask.edge ?? 0);
     }
-    // where the raster (and mask) on show do not reach, the kept whole pictures stand in
-    const whole = this.wholeLayers.get(layer.id);
-    const wholeOn = !fx && !!whole && fillsGaps(raster, whole);
-    gl.activeTexture(gl.TEXTURE7);
-    gl.bindTexture(gl.TEXTURE_2D, wholeOn ? whole!.tex : this.white);
-    gl.uniform1i(p.loc("uWhole"), 7);
-    gl.uniform1i(p.loc("uHasWhole"), wholeOn ? 1 : 0);
-    if (wholeOn) gl.uniformMatrix3fv(p.loc("uWholeUv"), false, toMat3(layerLookup(layer, whole!)));
     const wholeMask = mask ? this.wholeMasks.get(layer.id) : undefined;
     const wholeMaskOn = !!mask && !!wholeMask && fillsGaps(mask, wholeMask);
     gl.activeTexture(gl.TEXTURE8);
@@ -648,21 +670,267 @@ export class Compositor {
     gl.uniform1i(p.loc("uWholeMask"), 8);
     gl.uniform1i(p.loc("uHasWholeMask"), wholeMaskOn ? 1 : 0);
     if (wholeMaskOn) gl.uniformMatrix3fv(p.loc("uWholeMaskUv"), false, toMat3(maskLookup(layer, wholeMask!).uv));
+  }
+
+  /** One layer over a backdrop: from its raster, or, for a group, the picture of what it holds (null: its mask alone). */
+  private drawLayer(layer: Layer, from: Raster | GroupPicture | null, target: Target, backdrop: WebGLTexture, clip: WebGLTexture | null = null, maskOnly = false, live = false): void {
+    const gl = this.gl;
+    const p = this.layerProgram;
+    const raster = from && "key" in from ? from : null;
+    const group = raster ? null : (from as GroupPicture | null);
+    const lookup = raster ? layerLookup(layer, raster) : IDENTITY;
+    const fx = raster && !maskOnly ? this.effectsFor(layer, raster, live, lookup) : null;
+    this.aim(p, target);
+    if (raster) this.bindSource(p, layer, raster, live, lookup);
+    else this.bindStroke(p, layer, live);
+    if (fx || !raster) {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, fx?.tex ?? group?.tex ?? this.white);
+      gl.uniform1i(p.loc("uLayer"), 1);
+    }
+    gl.uniform1i(p.loc("uFromEffects"), fx || group?.region ? 1 : 0);
+    gl.uniform1i(p.loc("uOfGroup"), group && !group.region ? 1 : 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, backdrop);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, clip ?? this.white);
+
+    gl.uniform1i(p.loc("uBackdrop"), 0);
+    gl.uniform1i(p.loc("uClip"), 3);
+    gl.uniform1i(p.loc("uHasClip"), clip ? 1 : 0);
+    gl.uniform1i(p.loc("uMaskOnly"), maskOnly ? 1 : 0);
+    gl.uniform1i(p.loc("uMaskOverlay"), live && this.overlay === layer.id ? 1 : 0);
+    gl.uniformMatrix3fv(p.loc("uLayerUv"), false, toMat3(fx ? fx.lookup : group?.region ? regionUv(group.region) : lookup));
+    this.bindMask(p, layer);
+    // where the raster (and mask) on show do not reach, the kept whole pictures stand in
+    const whole = this.wholeLayers.get(layer.id);
+    const wholeOn = !fx && !!raster && !!whole && fillsGaps(raster, whole);
+    gl.activeTexture(gl.TEXTURE7);
+    gl.bindTexture(gl.TEXTURE_2D, wholeOn ? whole!.tex : this.white);
+    gl.uniform1i(p.loc("uWhole"), 7);
+    gl.uniform1i(p.loc("uHasWhole"), wholeOn ? 1 : 0);
+    if (wholeOn) gl.uniformMatrix3fv(p.loc("uWholeUv"), false, toMat3(layerLookup(layer, whole!)));
     gl.uniform1f(p.loc("uOpacity"), layer.opacity);
-    gl.uniform1i(p.loc("uBlend"), BLEND_INDEX[layer.blend] ?? 0);
+    gl.uniform1i(p.loc("uBlend"), BLEND_INDEX[blendOf(layer)] ?? 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
+  // ----------------------------------------------------------------- groups
+
+  /** A target of the grid's size, until it is given back. */
+  private lease(): Target {
+    return this.effects.target(this.grid.width, this.grid.height);
+  }
+
+  /** Units over `start`, on targets of their own; `start` itself when none of them shows. */
+  private stacked(units: Unit[], start: Target, doc: Doc, live: boolean): Target {
+    const level: Level = { spare: () => this.lease(), done: (t) => void (t !== start && this.effects.release(t.tex)) };
+    let src = start;
+    for (const unit of units.slice(this.topmostCover(units, doc))) src = this.paintUnit(unit, src, level, doc, live);
+    return src;
+  }
+
+  /** What a group holds, by itself, on the pixels of the grid. */
+  private inside(node: Node, doc: Doc, live: boolean): Target {
+    const made = this.stacked(node.kids, this.nothing, doc, live);
+    if (made !== this.nothing) return made;
+    const gl = this.gl;
+    const empty = this.lease();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, empty.fbo);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    return empty;
+  }
+
+  /** Where a group with effects that read `reach` around each pixel is drawn: what of the canvas is on the grid
+   *  (`seen`); on the screen with some more around it, so that a small pan needs no new one (`drawn`); and that much
+   *  further as the effects read (`region`). Null when none of the canvas is there. */
+  private around(doc: Doc, reach: number, spareRoom: boolean): { seen: Region; drawn: Region; region: Region } | null {
+    const { window: w, width, height } = this.grid;
+    const c = canvasRect(doc);
+    const [halfX, halfY] = [w.halfX, Math.abs(w.halfY)];
+    const [x0, y0, x1, y1] = [Math.max(c.x0, w.cx - halfX), Math.max(c.y0, w.cy - halfY), Math.min(c.x1, w.cx + halfX), Math.min(c.y1, w.cy + halfY)];
+    if (x1 <= x0 || y1 <= y0) return null;
+    const seen = { x0, y0, x1, y1, width: Math.max(1, Math.round(((x1 - x0) / (2 * halfX)) * width)), height: Math.max(1, Math.round(((y1 - y0) / (2 * halfY)) * height)) };
+    const drawn = spareRoom ? paddedRegion(seen, (PADDING * Math.max(x1 - x0, y1 - y0)) / shortSide(doc.canvas), doc) : seen;
+    return { seen, drawn, region: paddedRegion(drawn, reach, doc) };
+  }
+
+  private dropGroupPicture(key: string): void {
+    const old = this.groupPictures.get(key);
+    if (old) this.effects.release(old.tex);
+    this.groupPictures.delete(key);
+  }
+
+  private keepGroupPicture(key: string, picture: GroupPicture): GroupPicture {
+    this.dropGroupPicture(key);
+    this.groupPictures.set(key, picture);
+    return picture;
+  }
+
+  /** Let the pictures used longest ago go, once there are too many: for when none is about to be drawn from. */
+  private trimGroupPictures(): void {
+    let bytes = 0;
+    for (const p of this.groupPictures.values()) bytes += p.bytes;
+    for (const [key, p] of this.groupPictures) {
+      if (bytes <= GROUP_BYTES) return;
+      bytes -= p.bytes;
+      this.dropGroupPicture(key);
+    }
+  }
+
+  /** What a group holds as one picture, its effects on it. The one there is serves until something it is made of
+   *  changes, so sliding the group's opacity, or editing beside it, makes none. Null when it is out of view. */
+  private groupPicture(node: Node, doc: Doc, live: boolean): GroupPicture | null {
+    const { layer, key } = node;
+    const { grid } = this;
+    const passes = layer.effects_on ? planPasses(layer.effects, this.effectCatalogue, this.effects.failed).length : 0;
+    const holds = [this.short, this.effectCatalogue, this.effects.failed.size, doc.canvas.width_px / doc.canvas.height_px, ...node.kids.flatMap((u) => this.unitFrom(u, live))];
+    const old = this.groupPictures.get(key);
+    const again = (picture: GroupPicture) => {
+      this.groupPictures.delete(key);
+      this.groupPictures.set(key, picture); // used last
+      return picture;
+    };
+    if (!passes) {
+      const { cx, cy, halfX, halfY } = grid.window;
+      const of = [cx, cy, halfX, halfY, grid.width, grid.height, ...holds];
+      if (old && !old.region && same(old.of, of)) return again(old);
+      const { tex } = this.inside(node, doc, live);
+      return this.keepGroupPicture(key, { tex, of, bytes: grid.width * grid.height * 8 });
+    }
+    const at = this.around(doc, layerReach(layer, this.effectCatalogue), live && grid.window === this.window);
+    if (!at) return null;
+    const of = [...holds, JSON.stringify([layer.effects, layer.transform])];
+    if (old?.region && old.drawn && same(old.of, of) && serves(old.drawn, old.region, at.seen, at.region)) return again(old);
+    const gl = this.gl;
+    const { region } = at;
+    const { width, height } = region;
+    this.grid = { window: { cx: (region.x0 + region.x1) / 2, cy: (region.y0 + region.y1) / 2, halfX: (region.x1 - region.x0) / 2, halfY: -(region.y1 - region.y0) / 2 }, width, height };
+    const straight = this.inside(node, doc, live);
+    const source = this.lease();
+    const p = this.premultiplyProgram;
+    this.aim(p, source);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, straight.tex);
+    gl.uniform1i(p.loc("uPicture"), 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    this.effects.release(straight.tex);
+    this.grid = grid;
+    let tex: WebGLTexture;
+    try {
+      tex = this.effects.run(source.tex, width, height, layer.effects, region, layer.transform, this.short);
+    } catch (e) {
+      this.effects.release(source.tex);
+      if (!(e instanceof EffectFailed)) throw e;
+      return this.groupPicture(node, doc, live); // without that effect, which is left out from now on
+    }
+    if (tex !== source.tex) this.effects.release(source.tex);
+    return this.keepGroupPicture(key, { tex, of, bytes: width * height * 8, region, drawn: at.drawn });
+  }
+
+  /** A Pass through group with an opacity or a mask: `src` part of the way to what its members make of it. */
+  private drawMixed(node: Node, src: Target, level: Level, doc: Doc, live: boolean): Target {
+    const { layer } = node;
+    const after = this.stacked(node.kids, src, doc, live);
+    if (after === src) return src; // nothing in it shows
+    const gl = this.gl;
+    const washed = live && this.overlay === layer.id;
+    const cover = washed ? this.inside(node, doc, live) : null;
+    const dst = level.spare(src);
+    const p = this.mixProgram;
+    this.aim(p, dst);
+    this.bindStroke(p, layer, live);
+    this.bindMask(p, layer);
+    ([["uBefore", src.tex, 0], ["uAfter", after.tex, 1], ["uCover", cover?.tex ?? this.white, 3]] as const).forEach(([name, tex, unit]) => {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.uniform1i(p.loc(name), unit);
+    });
+    gl.uniform1f(p.loc("uOpacity"), layer.opacity);
+    gl.uniform1i(p.loc("uMaskOverlay"), washed ? 1 : 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    this.effects.release(after.tex);
+    if (cover) this.effects.release(cover.tex);
+    return dst;
+  }
+
+  /** A layer with what is clipped to it over `start`: returns the target that holds the result. */
+  private paintUnit({ base, draws, clipped, shape }: Unit, start: Target, level: Level, doc: Doc, live: boolean): Target {
+    if (!this.maskOnly && (!base.layer.visible || base.layer.opacity <= 0)) return start; // a hidden base hides what is clipped to it
+    let src = start;
+    const from = (node: Node) => (node.how === "layer" ? (this.layers.get(node.layer.id) ?? null) : this.groupPicture(node, doc, live));
+    const draw = (node: Node, clip: WebGLTexture | null) => {
+      const { layer } = node;
+      const maskOnly = this.maskOnly === layer.id;
+      if (!maskOnly && (!layer.visible || layer.opacity <= 0)) return;
+      let next = src;
+      if (node.how === "mixed") next = this.drawMixed(node, src, level, doc, live);
+      else {
+        const bare = maskOnly && isGroup(layer); // a group has no raster, and its mask needs none
+        const picture = bare ? null : from(node);
+        if (!picture && !bare) return;
+        next = level.spare(src);
+        this.drawLayer(layer, picture, next, src.tex, clip, maskOnly, live);
+      }
+      if (next !== src) level.done(src);
+      src = next;
+    };
+    if (draws) draw(base, null);
+    if (clipped.length) {
+      // the base drawn alone: its alpha is the shape the layers clipped to it are cut to
+      const of = shape ?? base;
+      const picture = from(of);
+      if (picture) {
+        const alone = this.lease();
+        this.drawLayer(of.layer, picture, alone, this.nothing.tex, null, false, live);
+        for (const node of clipped) draw(node, alone.tex);
+        this.effects.release(alone.tex);
+      }
+    }
+    if (this.groupPictures.size) this.trimGroupPictures();
+    return src;
+  }
+
+  /** The topmost of `units` that hides all those under it, whose picture fills the view: one dragged aside leaves a
+   *  gap where what is under it shows. 0 when none does. */
+  private topmostCover(units: Unit[], doc: Doc): number {
+    if (this.maskOnly) return 0;
+    for (let i = units.length - 1; i > 0; i--) {
+      const { base, draws } = units[i];
+      if (draws && hidesBelow(base.layer) && this.layers.has(base.layer.id) && this.fillsView(base.layer, doc)) return i;
+    }
+    return 0;
+  }
+
+  /** What is drawn: the units of the document, or, for a mask by itself, only its layer. */
+  private unitsShown(doc: ShownDoc, live: boolean): Unit[] {
+    if (this.maskOnly) {
+      const layer = doc.layers.find((l) => l.id === this.maskOnly);
+      return layer ? [{ base: { layer, how: "layer", kids: [], key: layer.id }, draws: true, clipped: [] }] : [];
+    }
+    // a group whose mask is only here yet (a stroke has just begun it) is drawn as a group all the same
+    const masked = doc.layers.filter((l) => isGroup(l) && !l.mask && (this.maskOf(l) || this.strokeOn(l, live) || (live && this.overlay === l.id)));
+    return masked.length ? unitsOf(doc, new Set(masked.map((l) => l.id))) : unitsOf(doc);
+  }
+
+  /** Everything a unit is drawn from (see drawnFrom), with all that the groups in it hold. */
+  private unitFrom({ base, draws, clipped, shape }: Unit, live: boolean): Signature {
+    if (base.how === "layer" && !clipped.length) return this.drawnFrom(base.layer, live);
+    return [draws, ...[base, ...clipped, ...(shape ? [shape] : [])].flatMap((node) => [node.how, ...this.drawnFrom(node.layer, live), node.kids.length, ...node.kids.flatMap((u) => this.unitFrom(u, live))])];
+  }
+
   /** Everything the live canvas draws a layer from, for telling whether it would look the same again. */
-  private drawnFrom(layer: Layer): Signature {
-    const stroke = this.strokeOn(layer, true);
+  private drawnFrom(layer: Layer, live = true): Signature {
+    const stroke = this.strokeOn(layer, live);
     // (strokes waiting for the engine are in the rasters: each makes a new one, see `mark`)
     return [lookOf(layer), this.layers.get(layer.id), this.masks.get(layer.id), this.wholeLayers.get(layer.id), this.wholeMasks.get(layer.id), this.overlay === layer.id, stroke, stroke ? this.strokeVersion : 0];
   }
 
-  /** Whether the pictures on hand of a layer, placed as it now is, fill all of the canvas in view. */
+  /** Whether the pictures on hand of a layer, placed as it now is, fill all of the canvas on the grid. */
   private fillsView(layer: Layer, doc: Doc): boolean {
-    const { cx, cy, halfX, halfY } = this.window;
+    const { cx, cy, halfX, halfY: down } = this.grid.window;
+    const halfY = Math.abs(down);
     const c = canvasRect(doc);
     const [x0, y0, x1, y1] = [Math.max(c.x0, cx - halfX), Math.max(c.y0, cy - halfY), Math.min(c.x1, cx + halfX), Math.min(c.y1, cy + halfY)];
     if (x1 <= x0 || y1 <= y0) return true; // none of it is in view
@@ -675,7 +943,7 @@ export class Compositor {
   }
 
   /** Composite the visible layers for `view`; returns the target holding the straight-alpha result. */
-  private composite(doc: Doc, view: Window, width: number, height: number, live = false): Target {
+  private composite(doc: ShownDoc, view: Window, width: number, height: number, live = false): Target {
     const gl = this.gl;
     if (live && this.stroke?.dirty) {
       if (!this.strokeTex) {
@@ -695,26 +963,26 @@ export class Compositor {
     gl.clearColor(0, 0, 0, 0);
 
     this.window = view;
+    this.grid = { window: view, width, height };
     this.short = shortSide(doc.canvas);
-    gl.useProgram(this.layerProgram.program);
-    // nothing under the top layer that hides all below it is drawn: it would not show. Its picture must
-    // fill the view: one dragged aside leaves a gap where what is under it shows
-    let from = 0;
-    if (!this.maskOnly) for (let i = doc.layers.length - 1; i > 0 && !from; i--) if (hidesBelow(doc.layers[i]) && this.layers.has(doc.layers[i].id) && this.fillsView(doc.layers[i], doc)) from = i;
-    const groups = layerGroups(doc.layers.slice(from));
+    const all = this.unitsShown(doc, live);
+    const units = all.slice(this.topmostCover(all, doc)); // nothing under what hides it is drawn: it would not show
+    this.effects.keepFree = doc.layers.some(isGroup) ? 8 : 4; // each level of groups takes two or three at once
+    const pictures = this.groupPictures;
+    if (!live) this.groupPictures = new Map(); // another size, maybe another document: the canvas's own stay as they are
     // a live frame starts from what the last one left standing; any other is drawn whole
     let start = 0;
     let keep = 0;
     let signatures: Signature[] = [];
     if (live) {
       const frame: Signature = [view.cx, view.cy, view.halfX, view.halfY, this.short, this.effectCatalogue, this.effects.failed.size, this.maskOnly];
-      signatures = groups.map(({ base, clipped }) => [base, ...clipped].flatMap((layer) => this.drawnFrom(layer)));
+      signatures = units.map((unit) => this.unitFrom(unit, true));
       const before = this.last && same(this.last.frame, frame) ? this.last.groups : [];
       if (!before.length) this.kept = null;
       ({ from: start, keep } = planFrame(signatures, before, this.kept?.groups ?? []));
       this.last = { frame, groups: signatures };
     } else this.last = this.kept = null;
-    const spare = (used: Target) => this.targets.find((t) => t !== used && t !== this.kept?.target)!;
+    const level: Level = { spare: (used) => this.targets.find((t) => t !== used && t !== this.kept?.target)!, done: () => {} };
     let src: Target;
     if (start) src = this.kept!.target;
     else {
@@ -723,33 +991,13 @@ export class Compositor {
       gl.bindFramebuffer(gl.FRAMEBUFFER, src.fbo);
       gl.clear(gl.COLOR_BUFFER_BIT);
     }
-    for (let g = start; g < groups.length; g++) {
+    for (let g = start; g < units.length; g++) {
       if (keep && g === keep) this.kept = { target: src, groups: signatures.slice(0, keep) };
-      const { base, clipped } = groups[g];
-      const baseRaster = this.layers.get(base.id);
-      const draw = (layer: Layer, clip: WebGLTexture | null) => {
-        const raster = this.layers.get(layer.id);
-        const only = this.maskOnly === layer.id;
-        if (this.maskOnly ? !only || !raster : !layer.visible || layer.opacity <= 0 || !raster) return;
-        const dst = spare(src);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
-        this.drawLayer(layer, raster!, src.tex, clip, only, live);
-        src = dst;
-      };
-      if (!this.maskOnly && (!base.visible || base.opacity <= 0)) continue; // a hidden base hides what is clipped to it
-      draw(base, null);
-      if (!clipped.length) continue;
-      // the base drawn alone: its alpha is the shape the layers clipped to it are cut to
-      let shape: WebGLTexture | null = null;
-      if (baseRaster && base.visible && base.opacity > 0) {
-        const [empty, alone] = this.clipTargets;
-        gl.bindFramebuffer(gl.FRAMEBUFFER, empty.fbo);
-        gl.clear(gl.COLOR_BUFFER_BIT);
-        gl.bindFramebuffer(gl.FRAMEBUFFER, alone.fbo);
-        this.drawLayer(base, baseRaster, empty.tex, null, false, live);
-        shape = alone.tex;
-      }
-      for (const layer of clipped) if (shape) draw(layer, shape);
+      src = this.paintUnit(units[g], src, level, doc, live);
+    }
+    if (!live) {
+      for (const key of [...this.groupPictures.keys()]) this.dropGroupPicture(key);
+      this.groupPictures = pictures;
     }
     return src;
   }
@@ -777,7 +1025,7 @@ export class Compositor {
   }
 
   /** Draw the document as seen through `view` (sizes in CSS pixels; the canvas is view size x dpr). */
-  draw(doc: Doc, view: View, chrome: Chrome, sync = false): void {
+  draw(doc: ShownDoc, view: View, chrome: Chrome, sync = false): void {
     const width = this.canvas.width;
     const height = this.canvas.height;
     if (width === 0 || height === 0) return;
@@ -803,15 +1051,15 @@ export class Compositor {
    * reuses is touched. `other`: the document is not the one on the canvas, so it is drawn without
    * strokes or mask view, and the effect pictures the canvas keeps are set aside. Free it when done.
    */
-  copyShown(doc: Doc, view: View, other = false): { at: (x: number, y: number) => Uint8Array; free: () => void } {
+  copyShown(doc: ShownDoc, view: View, other = false): { at: (x: number, y: number) => Uint8Array; free: () => void } {
     const gl = this.gl;
     const [width, height] = [Math.max(1, this.canvas.width), Math.max(1, this.canvas.height)];
     const window: Window = { cx: view.cx, cy: view.cy, halfX: view.width / 2 / view.zoom, halfY: view.height / 2 / view.zoom };
-    const held = { targets: this.targets, clipTargets: this.clipTargets, readback: this.readback, last: this.last, kept: this.kept, onScreen: this.onScreen, size: this.size, window: this.window, short: this.short, overlay: this.overlay, maskOnly: this.maskOnly };
+    const held = { targets: this.targets, readback: this.readback, last: this.last, kept: this.kept, onScreen: this.onScreen, size: this.size, window: this.window, short: this.short, overlay: this.overlay, maskOnly: this.maskOnly };
     const bound = { fbo: gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null, viewport: gl.getParameter(gl.VIEWPORT) as Int32Array, program: gl.getParameter(gl.CURRENT_PROGRAM) as WebGLProgram | null, unit: gl.getParameter(gl.ACTIVE_TEXTURE) as number };
     const effected = other ? [...this.effected] : [];
     if (other) this.effected.clear();
-    Object.assign(this, { targets: [], clipTargets: [], readback: null, last: null, kept: null, size: { width: 0, height: 0 }, overlay: null, maskOnly: other ? null : held.maskOnly });
+    Object.assign(this, { targets: [], readback: null, last: null, kept: null, size: { width: 0, height: 0 }, overlay: null, maskOnly: other ? null : held.maskOnly });
     const copy = this.makeTarget(width, height, false);
     try {
       const composite = this.composite(doc, window, width, height, !other);
@@ -819,7 +1067,7 @@ export class Compositor {
       gl.viewport(0, 0, width, height);
       this.present(doc, window, composite, view.dpr, null);
     } finally {
-      for (const t of [...this.targets, ...this.clipTargets]) this.dropTarget(t);
+      for (const t of this.targets) this.dropTarget(t);
       if (other) for (const id of [...this.effected.keys()]) this.dropEffected(id);
       for (const [id, kept] of effected) this.effected.set(id, kept);
       Object.assign(this, held);
@@ -850,7 +1098,7 @@ export class Compositor {
    * The straight-alpha composite of `region` as RGBA8 rows from the top: the same thing the
    * engine's composite_region returns, for parity checks.
    */
-  readComposite(doc: Doc, region: Region): Uint8Array {
+  readComposite(doc: ShownDoc, region: Region): Uint8Array {
     const gl = this.gl;
     const { width, height } = region;
     // exactly the region, even when rounding its pixel size left the pixels slightly non-square

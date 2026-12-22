@@ -3,6 +3,8 @@
 // once it would flash a single layer's old picture.
 import type { Doc } from "../protocol";
 import { imageOf } from "../gl/affine";
+import type { ShownDoc } from "../layers/stack";
+import { isGroup } from "../layers/tree";
 import { showing, type Cached } from "./scheduler";
 
 /** The longest the canvas waits for the new pictures. */
@@ -19,6 +21,6 @@ export function swapped(before: Doc, after: Doc): boolean {
 }
 
 /** Whether every picture and mask the canvas draws `doc` from is here, as the document now is. */
-export function allHere(doc: Doc, keys: Record<string, string>, maskKeys: Record<string, string | null>, cached: { layers: Map<string, Cached>; masks: Map<string, Cached> }): boolean {
-  return showing(doc.layers).every((l) => l.opacity <= 0 || (cached.layers.get(l.id)?.key === keys[l.id] && (!l.mask || cached.masks.get(l.id)?.key === maskKeys[l.id])));
+export function allHere(doc: ShownDoc, keys: Record<string, string>, maskKeys: Record<string, string | null>, cached: { layers: Map<string, Cached>; masks: Map<string, Cached> }): boolean {
+  return showing(doc).every((l) => l.opacity <= 0 || ((isGroup(l) || cached.layers.get(l.id)?.key === keys[l.id]) && (!l.mask || cached.masks.get(l.id)?.key === maskKeys[l.id])));
 }

@@ -111,23 +111,27 @@ vec4 smoothed(sampler2D picture, vec2 uv) {
 bool inside(vec2 uv) { return uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0; }
 `;
 
-// A layer's pixels before its mask and opacity: the raster with the stroke being drawn (layerSource).
-// Needs BLEND_LIB.
-const SOURCE_LIB = `
-uniform vec2 uCenter;      // the view: document point at the middle of the screen
-uniform vec2 uHalf;        // and half its size in document units
-uniform sampler2D uLayer;
-uniform mat3 uUvDoc;       // layer texture coordinate -> document point
+// The stroke being drawn, wherever what is drawn now sits: a group may be drawn on a grid of its own.
+const STROKE_LIB = `
+uniform vec2 uScreenCenter; // the view: document point at the middle of the screen
+uniform vec2 uScreenHalf;   // and half its size in document units
 uniform sampler2D uStroke; // the brush stroke being drawn, as coverage in screen space
 uniform int uStrokeMode;   // 0 none, 1 on the mask, 2 paint on the pixels, 3 erase pixels
 uniform float uStrokeOpacity;
 uniform float uStrokeValue;   // mask strokes: 0 hides, 1 reveals
 uniform vec3 uStrokeColour;
-${SMOOTHED}vec2 toScreen(vec2 doc) { return 0.5 + 0.5 * vec2(doc.x - uCenter.x, uCenter.y - doc.y) / uHalf; }
+${SMOOTHED}vec2 toScreen(vec2 doc) { return 0.5 + 0.5 * vec2(doc.x - uScreenCenter.x, uScreenCenter.y - doc.y) / uScreenHalf; }
 // The stroke in progress: its coverage at a screen point (none off the screen).
 float strokeCover(vec2 screen) {
   return uStrokeMode != 0 && inside(screen) ? texture(uStroke, screen).r * uStrokeOpacity : 0.0;
 }
+`;
+
+// A layer's pixels before its mask and opacity: the raster with the stroke being drawn (layerSource).
+const SOURCE_LIB = `
+${STROKE_LIB}
+uniform sampler2D uLayer;
+uniform mat3 uUvDoc;       // layer texture coordinate -> document point
 vec4 layerSource(vec2 uv) {
   vec2 doc = (uUvDoc * vec3(uv, 1.0)).xy;
   vec4 src = inside(uv) ? smoothed(uLayer, uv) : vec4(0.0);
@@ -209,23 +213,44 @@ void main() {
   outColor = src;
 }`;
 
+// How much a layer's or a group's own mask shows at a point (maskShown), the stroke being drawn on it included.
+// Needs STROKE_LIB.
+const MASK_LIB = `
+uniform sampler2D uMask;
+uniform mat3 uMaskUv;      // document point -> mask texture coordinate
+uniform bool uHasMask;
+uniform bool uMaskInvert;
+uniform float uMaskEdge;   // what the mask holds past its raster
+uniform sampler2D uWholeMask; // the kept picture of the whole mask, where that one does not reach
+uniform mat3 uWholeMaskUv;
+uniform bool uHasWholeMask;
+float maskShown(vec2 doc) {
+  float shown = 1.0;
+  if (uHasMask) {
+    vec2 muv = (uMaskUv * vec3(doc, 1.0)).xy;
+    vec2 wmuv = (uWholeMaskUv * vec3(doc, 1.0)).xy;
+    float m = inside(muv) ? texture(uMask, muv).r : uHasWholeMask && inside(wmuv) ? texture(uWholeMask, wmuv).r : uMaskEdge;
+    shown = uMaskInvert ? 1.0 - m : m;
+  }
+  if (uStrokeMode == 1) shown = mix(shown, uStrokeValue, strokeCover(toScreen(doc)));
+  return shown;
+}
+const vec4 WASH = vec4(1.0, 0.1, 0.08, 0.62); // over what a mask hides, while it is painted: a red, and how strong
+`;
+
 // One layer over the backdrop accumulated so far.
 export const LAYER_FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 vDoc;
 in vec2 vScreen;
 uniform sampler2D uBackdrop;
-uniform sampler2D uMask;
 uniform mat3 uLayerUv;     // document point -> layer texture coordinate
-uniform mat3 uMaskUv;      // document point -> mask texture coordinate
-uniform bool uHasMask;
-uniform bool uMaskInvert;
-uniform float uMaskEdge;   // what the mask holds past its raster
 uniform sampler2D uClip;   // the layer this one is clipped to, drawn alone, in screen space
 uniform bool uHasClip;
 uniform bool uMaskOnly;    // draw the layer's mask itself, in grey
 uniform bool uMaskOverlay; // draw the layer unmasked, tinted red where its mask hides it
 uniform bool uFromEffects; // uLayer is the layer after its effects: premultiplied, strokes in
+uniform bool uOfGroup;     // uLayer is what a group holds, on the very pixels being drawn
 uniform float uOpacity;
 uniform int uBlend;
 // The kept picture of the whole canvas (and of the mask), drawn where the raster on show does not
@@ -233,12 +258,10 @@ uniform int uBlend;
 uniform sampler2D uWhole;
 uniform mat3 uWholeUv;
 uniform bool uHasWhole;
-uniform sampler2D uWholeMask;
-uniform mat3 uWholeMaskUv;
-uniform bool uHasWholeMask;
 out vec4 outColor;
 ${BLEND_LIB}
 ${SOURCE_LIB}
+${MASK_LIB}
 void main() {
   vec4 back = texture(uBackdrop, vScreen);
   vec3 cb = back.rgb;
@@ -247,7 +270,11 @@ void main() {
   vec2 uv = (uLayerUv * vec3(vDoc, 1.0)).xy;
   vec3 cs;
   float as;
-  if (uFromEffects) {
+  if (uOfGroup) {
+    vec4 all = texelFetch(uLayer, ivec2(gl_FragCoord.xy), 0);
+    cs = all.rgb;
+    as = all.a * uOpacity;
+  } else if (uFromEffects) {
     vec4 fx = inside(uv) ? texture(uLayer, uv) : vec4(0.0);
     cs = fx.a > 1e-8 ? clamp(fx.rgb / fx.a, 0.0, 1.0) : vec3(0.0); // float targets can overshoot
     as = fx.a * uOpacity;
@@ -260,18 +287,11 @@ void main() {
     cs = src.rgb;
     as = src.a * uOpacity;
   }
-  float shown = 1.0; // the layer's own mask
-  if (uHasMask) {
-    vec2 muv = (uMaskUv * vec3(vDoc, 1.0)).xy;
-    vec2 wmuv = (uWholeMaskUv * vec3(vDoc, 1.0)).xy;
-    float m = inside(muv) ? texture(uMask, muv).r : uHasWholeMask && inside(wmuv) ? texture(uWholeMask, wmuv).r : uMaskEdge;
-    shown = uMaskInvert ? 1.0 - m : m;
-  }
-  if (uStrokeMode == 1) shown = mix(shown, uStrokeValue, strokeCover(vScreen));
+  float shown = maskShown(vDoc); // the layer's own mask
   if (uMaskOnly) { outColor = vec4(vec3(shown), 1.0); return; }
   if (uMaskOverlay) {
     // the whole layer, with what its mask hides washed in red: see the picture and the mask at once
-    cs = mix(cs, vec3(1.0, 0.1, 0.08), 0.62 * (1.0 - shown));
+    cs = mix(cs, WASH.rgb, WASH.a * (1.0 - shown));
     shown = 1.0;
   }
   if (uHasClip) shown *= texture(uClip, vScreen).a;
@@ -281,6 +301,41 @@ void main() {
   float ao = as + ab * (1.0 - as);
   vec3 co = ao > 0.0 ? (as * cm + (1.0 - as) * ab * cb) / max(ao, 1e-8) : vec3(0.0);
   outColor = vec4(co, ao);
+}`;
+
+// A Pass through group with an opacity or a mask: the backdrop goes part of the way to what the group's members
+// made of it, on premultiplied colour (the engine's `_mixed`).
+export const MIX_FRAGMENT = `#version 300 es
+precision highp float;
+in vec2 vDoc;
+uniform sampler2D uBefore;
+uniform sampler2D uAfter;
+uniform float uOpacity;
+uniform bool uMaskOverlay; // the whole group, washed in red where its mask hides it
+uniform sampler2D uCover;  // then: the group's members by themselves, for where there is anything to wash
+out vec4 outColor;
+${STROKE_LIB}
+${MASK_LIB}
+void main() {
+  ivec2 at = ivec2(gl_FragCoord.xy);
+  vec4 before = texelFetch(uBefore, min(at, textureSize(uBefore, 0) - 1), 0); // one clear pixel when there is nothing under it
+  vec4 after = texelFetch(uAfter, at, 0);
+  float shown = maskShown(vDoc);
+  float amount = uOpacity * (uMaskOverlay ? 1.0 : shown);
+  float ao = mix(before.a, after.a, amount);
+  vec3 co = ao > 0.0 ? mix(before.rgb * before.a, after.rgb * after.a, amount) / max(ao, 1e-8) : vec3(0.0);
+  if (uMaskOverlay) co = mix(co, WASH.rgb, WASH.a * (1.0 - shown) * texelFetch(uCover, at, 0).a);
+  outColor = vec4(co, ao);
+}`;
+
+// What a group holds, as its effects take it: premultiplied, on the same pixels.
+export const PREMULTIPLY_FRAGMENT = `#version 300 es
+precision highp float;
+uniform sampler2D uPicture;
+out vec4 outColor;
+void main() {
+  vec4 c = texelFetch(uPicture, ivec2(gl_FragCoord.xy), 0);
+  outColor = vec4(c.rgb * c.a, c.a);
 }`;
 
 // The finished composite over the canvas background (or a checkerboard), with the surround dimmed.

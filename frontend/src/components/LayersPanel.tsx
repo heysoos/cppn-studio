@@ -143,7 +143,7 @@ function SweepButton({ kind, on, apply, title, help, keys = SWEEP_KEYS, classNam
   );
 }
 
-const KIND_LABEL = { cppn: "CPPN", pixels: "Pixel", image: "Image", text: "Text" } as const;
+const KIND_LABEL = { cppn: "CPPN", pixels: "Pixel", image: "Image", text: "Text", group: "Group" } as const;
 
 /** The right-click menu of a layer row. */
 export function RowMenu({ layer, index, at, onClose }: { layer: Layer; index: number; at: { x: number; y: number }; onClose: () => void }) {
