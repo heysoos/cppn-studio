@@ -20,7 +20,7 @@ import { contentExtent, cursorFor, grabAt, handles, inside as insideBox, layerBo
 import { LoupeChip } from "../palette/ColourPicker";
 import { overBackground, paintDropper, setCanvasReader, showLoupe, withinView, type CanvasReader } from "../palette/eyedropper";
 import { copySource, marks, newGestureId, paints, selectedLayer, selectedLayers, useApp, type Brush, type Eyedropper } from "../state/store";
-import { strokeCommand } from "../state/brush";
+import { changesColours, strokeCommand } from "../state/brush";
 import { dragMode, fillCommand, fillStops, snapAngle, marqueeLabel, marqueeOutlines, marqueeResult, paintSelection, selectionBounds, type Selection, type SelectionOp } from "../state/selection";
 import { Ants, MARCH_MS } from "../render/ants";
 import { clearedOn, onClearing } from "../render/clearing";
@@ -979,6 +979,8 @@ export function CanvasView() {
         const state = useApp.getState();
         if (state.tool === "move" && !state.transforming) showToolCursor();
       }
+      // X and D would move the paint colours from under the pick, which on Esc puts back only its own
+      if (drag?.kind === "pick" && down && changesColours(event)) event.stopImmediatePropagation();
       if (!movesLayers(drag)) return;
       const stop = () => {
         event.preventDefault();
