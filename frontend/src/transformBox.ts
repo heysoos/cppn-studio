@@ -35,6 +35,15 @@ export function layerBox(t: Transform, aspect: number, extent?: Extent): Box {
   return { corners: [place(x0, y0), place(x1, y0), place(x1, y1), place(x0, y1)], centre: place((x0 + x1) / 2, (y0 + y1) / 2) };
 }
 
+/** The box around several, square to the placement `t`: a group's, which turns with it. Null around nothing. */
+export function boxAround(t: Transform, boxes: Box[]): Box | null {
+  if (!boxes.length) return null;
+  const local = localAffine(t);
+  const at = boxes.flatMap((b) => b.corners.map(([x, y]) => apply(local, x, y)));
+  const [xs, ys] = [at.map(([x]) => x), at.map(([, y]) => y)];
+  return layerBox(t, 1, [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
+}
+
 /** What a stroke through `points` (document coordinates) with radius `r` covers of the canvas, in the layer's frame. */
 export function strokeExtent(t: Transform, points: [number, number][], r: number, aspect: number): Extent {
   const local = localAffine(t);

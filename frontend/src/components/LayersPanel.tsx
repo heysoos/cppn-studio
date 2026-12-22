@@ -2,7 +2,8 @@
 // changes how cached rasters are composited.
 import { isText } from "../text/model";
 import { convertLabel, convertText } from "../text/convert";
-import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { chooseImages, onFrame, send } from "../net/socket";
 import { placeMenu } from "../place";
 import type { Command, Layer } from "../protocol";
@@ -10,17 +11,19 @@ import { helpAttrs } from "../kit/help";
 import { canvasRect } from "../render/scheduler";
 import { drawOwnLook, lookKey, rawPicture, type RawPicture } from "../render/ownLook";
 import { thumbAsk } from "../render/thumbs";
-import { isSoloing, toggleSolo } from "../solo";
+import { isSoloing, soloShows, toggleSolo } from "../solo";
 import { copySource, newGestureId, paints, useApp } from "../state/store";
 import { Icon } from "../effects/icons";
 import { hasPixels, layerKind } from "../layers/kinds";
 import { showingArtwork, toMerge } from "../layers/merge";
-import { dropIndex, dropSide, type Side } from "../layers/reorder";
+import { pressRow, useRowDrag } from "../layers/rowDrag";
+import { groupsAround, isGroup, isLowest, mustIsolate, orderOf, PASS_THROUGH, shownBlend, unfolded } from "../layers/tree";
 import { TextThumb } from "../text/CharacterBar";
-import { afterTransform, applyMask, chooseTool, duplicateSelected, mergeSelected, mergeVisible, rasterize, stampVisible } from "../actions";
+import { afterTransform, applyMask, chooseTool, duplicateSelected, groupSelected, mergeSelected, mergeVisible, rasterize, stampVisible, ungroupSelected } from "../actions";
 import { liveRun, trainingMark } from "../training";
-import { IconButton, pretty, Segmented, Select } from "./controls";
-import { ApplyMaskIcon, BrushIcon, ClipIcon, CopyIcon, DeleteMaskIcon, EyeIcon, GoToIcon, ImageIcon, MaskIcon, MergeIcon, MergeVisibleIcon, PixelsIcon, StampIcon, StopIcon, PlusIcon, TargetIcon, TrashIcon, TypeIcon } from "./icons";
+import { BlendPicker } from "./BlendPicker";
+import { IconButton, pretty, Segmented } from "./controls";
+import { ApplyMaskIcon, BrushIcon, ClipIcon, CopyIcon, DeleteMaskIcon, EyeIcon, FoldIcon, FolderIcon, GoToIcon, ImageIcon, MaskIcon, MergeIcon, MergeVisibleIcon, PixelsIcon, StampIcon, StopIcon, PlusIcon, TargetIcon, TrashIcon, TypeIcon, UngroupIcon } from "./icons";
 
 const THUMB = 40;
 
@@ -43,13 +46,17 @@ export function fxMarkerProps(layer: Pick<Layer, "id" | "effects_on">, sendCmd: 
   };
 }
 
-/** The blend mode's help and reset: right-click resets it to Normal. */
-export function blendProps(layer: Pick<Layer, "id" | "blend">, sendCmd: (cmd: Command) => void): HTMLAttributes<HTMLElement> {
+/** The blend mode's help and reset: right-click resets it to Normal, a group's to Pass through. `one`: the group
+ *  has to be one picture whatever its mode. */
+export function blendProps(layer: Pick<Layer, "id" | "blend" | "kind">, sendCmd: (cmd: Command) => void, one = false): HTMLAttributes<HTMLElement> {
+  const group = layer.kind === "group";
+  const start = group ? PASS_THROUGH : "normal";
+  const help = !group ? "How the layer mixes with the layers below it." : one ? "Normal while the group has effects or clipping: those need the group as one picture." : "Pass through: members blend with the layers below. Any other mode blends the group as one picture.";
   return {
-    ...helpAttrs("Blend mode", "How the layer mixes with the layers below it.", "Arrow keys step through the modes · Right-click resets to Normal"),
+    ...helpAttrs("Blend mode", help, `Arrow keys step through the modes · Right-click resets to ${pretty(start)}`),
     onContextMenu: (e) => {
       e.preventDefault();
-      if (layer.blend !== "normal") sendCmd({ op: "set_layer", id: layer.id, props: { blend: "normal" } });
+      if (layer.blend !== start) sendCmd({ op: "set_layer", id: layer.id, props: { blend: start } });
     },
   };
 }
@@ -109,9 +116,6 @@ type SweepKind = "visible" | "solo" | "target";
 let sweep: { kind: SweepKind; value: boolean; gesture: string } | null = null;
 if (typeof window !== "undefined") window.addEventListener("pointerup", () => (sweep = null));
 
-/** The layer whose row is being dragged to reorder (drag events do not say until the drop). */
-let dragging: string | null = null;
-
 const SWEEP_KEYS = "Click switches · Press and drag across rows to set several";
 
 /** `title` is the short name on the button; `help` is what the help bar adds. */
@@ -146,7 +150,7 @@ function SweepButton({ kind, on, apply, title, help, keys = SWEEP_KEYS, classNam
 const KIND_LABEL = { cppn: "CPPN", pixels: "Pixel", image: "Image", text: "Text", group: "Group" } as const;
 
 /** The right-click menu of a layer row. */
-export function RowMenu({ layer, index, at, onClose }: { layer: Layer; index: number; at: { x: number; y: number }; onClose: () => void }) {
+export function RowMenu({ layer, at, onClose }: { layer: Layer; at: { x: number; y: number }; onClose: () => void }) {
   const sendCmd = useApp((s) => s.sendCmd);
   const setBrush = useApp((s) => s.setBrush);
   const maskView = useApp((s) => s.maskView);
@@ -155,6 +159,7 @@ export function RowMenu({ layer, index, at, onClose }: { layer: Layer; index: nu
   const layers = useApp((s) => s.doc?.layers) ?? [];
   const selected = useApp((s) => s.selectedIds);
   const shown = showingArtwork(layers).length;
+  const group = isGroup(layer);
   useEffect(() => {
     const close = () => onClose();
     const key = (e: KeyboardEvent) => {
@@ -215,27 +220,29 @@ export function RowMenu({ layer, index, at, onClose }: { layer: Layer; index: nu
         <>
           {item(<BrushIcon />, "Paint mask", paintMask)}
           {item(<EyeIcon off={maskView === layer.id} />, maskView === layer.id ? "Hide mask" : "Show mask", () => setMaskView(maskView === layer.id ? null : layer.id))}
-          {item(<ApplyMaskIcon />, "Apply mask", () => applyMask(layer.id))}
+          {!group && item(<ApplyMaskIcon />, "Apply mask", () => applyMask(layer.id))}
           {item(<DeleteMaskIcon />, "Delete mask", () => sendCmd({ op: "set_mask", id: layer.id, mask: null }))}
         </>
       ) : (
         item(<MaskIcon />, "Add mask", paintMask)
       )}
-      <li role="separator" className="menu-sep" />
-      {item(<ClipIcon />, layer.clip ? "Release" : "Clip", () => sendCmd({ op: "set_layer", id: layer.id, props: { clip: !layer.clip } }), { disabled: index === 0 && !layer.clip, keys: "Alt+click" })}
-      {!hasPixels(layer) && item(<PixelsIcon />, "Rasterize", () => rasterize(layer.id))}
+      {item(<ClipIcon />, layer.clip ? "Release" : "Clip", () => sendCmd({ op: "set_layer", id: layer.id, props: { clip: !layer.clip } }), { disabled: isLowest(layers, layer) && !layer.clip, keys: "Alt+click" })}
+      {!group && !hasPixels(layer) && item(<PixelsIcon />, "Rasterize", () => rasterize(layer.id))}
       {isText(layer) && item(<TypeIcon />, convertLabel(layer), () => convertText(layer))}
       <li role="separator" className="menu-sep" />
-      {item(<MergeIcon />, "Merge", mergeSelected, { keys: "Ctrl+E", disabled: transforming || !toMerge(layers, selected).length, help: selected.length > 1 ? "The selected layers become one pixel layer. Hidden ones stay." : "This layer and the one below it become one pixel layer." })}
+      {item(<FolderIcon />, "Group", groupSelected, { keys: "Ctrl+G", disabled: transforming, help: "Puts the selected layers in a new group." })}
+      {group && item(<UngroupIcon />, "Ungroup", ungroupSelected, { keys: "Ctrl+Shift+G", disabled: transforming, help: "Takes the layers out and drops the group with its blend, opacity, mask and effects." })}
+      <li role="separator" className="menu-sep" />
+      {item(<MergeIcon />, "Merge", mergeSelected, { keys: "Ctrl+E", disabled: transforming || !toMerge(layers, selected).length, help: selected.length > 1 ? "The selected layers become one pixel layer. Hidden ones stay." : group ? "The group becomes one pixel layer. Its hidden layers are dropped." : "This layer and the one below it become one pixel layer." })}
       {item(<MergeVisibleIcon />, "Merge visible", mergeVisible, { keys: "Ctrl+Shift+E", disabled: transforming || shown < 2, help: "Everything showing becomes one pixel layer. Hidden layers and targets stay." })}
       {item(<StampIcon />, "Stamp visible", stampVisible, { keys: "Ctrl+Alt+Shift+E", disabled: transforming || !shown, help: "A new pixel layer of everything showing, on top. The layers stay." })}
       <li role="separator" className="menu-sep" />
-      {item(<TrashIcon />, "Delete layer", () => sendCmd({ op: "remove_layer", id: layer.id }), { danger: true, keys: "Delete", disabled: transforming })}
+      {item(<TrashIcon />, group ? "Delete group" : "Delete layer", () => sendCmd({ op: "remove_layer", id: layer.id }), { danger: true, keys: "Delete", disabled: transforming })}
     </ul>
   );
 }
 
-function Row({ layer, index }: { layer: Layer; index: number }) {
+function Row({ layer, layers }: { layer: Layer; layers: Layer[] }) {
   const selected = useApp((s) => s.selectedIds.includes(layer.id));
   const main = useApp((s) => s.selectedId === layer.id);
   // the selected layer is kept in sight: a new one ("+"), or one picked from elsewhere
@@ -251,79 +258,69 @@ function Row({ layer, index }: { layer: Layer; index: number }) {
   // which of this layer's pictures the brush paints: outlined while the brush is the tool
   const paintingOn = useApp((s) => (paints(s.tool) && s.selectedId === layer.id && layer.mask ? s.brush.on : null));
   const training = useApp((s) => trainingMark(s.training, layer.id));
-  const soloing = useApp((s) => !!s.doc && isSoloing(s.doc, s.solo));
+  const muted = useApp((s) => !!s.doc && isSoloing(s.doc, s.solo) && !soloShows(s.doc.layers, s.solo, layer));
   const soloed = useApp((s) => s.solo.includes(layer.id));
   const maskKey = useApp((s) => s.maskKeys[layer.id]);
   const setMaskView = useApp((s) => s.setMaskView);
   const [renaming, setRenaming] = useState(false);
-  const [dropTarget, setDropTarget] = useState<Side | null>(null);
+  const dragged = useRowDrag((s) => !!s.drag?.ids.includes(layer.id));
+  const into = useRowDrag((s) => s.drag?.land?.into === layer.id);
+  const lands = useRowDrag((s) => s.drag?.land?.lands === layer.id);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const setProp = (prop: "visible" | "target") => (value: boolean, gesture: string) => sendCmd({ op: "set_layer", id: layer.id, props: { [prop]: value } }, gesture);
   // what the layer is, shown as a coloured tag and stripe; a training target (any kind) gets a red row and a Target tag beside it
   const kind = layerKind(layer);
+  const around = orderOf(layers).above(layer);
+  const group = isGroup(layer) ? layer : null;
+  const lowest = isLowest(layers, layer);
+  const held = group ? orderOf(layers).of(layer.id).length : 0;
+  const about = layer.clip && !lowest ? "Clipped to the layer below: shows only where it does." : `${group ? `Group of ${held}` : `${KIND_LABEL[kind]} layer`}${layer.target ? ", training target" : ""}.`;
+  const fold = (all: boolean) => {
+    if (!group) return;
+    const groups = [group, ...(all ? orderOf(layers).flat(group.id).filter(isGroup) : [])];
+    for (const g of groups) if (g.folded === group.folded) sendCmd({ op: "fold_group", id: g.id, folded: !group.folded });
+  };
 
   return (
     <li
       className="layer-row"
       data-selected={selected || undefined}
       data-main={main || undefined}
+      data-id={layer.id}
       data-hidden={!layer.visible || undefined}
+      data-under-hidden={around.some((g) => !g.visible) || undefined}
       data-target={layer.target || undefined}
       data-kind={kind}
       data-training={training || undefined}
       data-solo={soloed || undefined}
-      data-muted={(soloing && !soloed) || undefined}
-      data-clip={layer.clip || undefined}
+      data-muted={muted || undefined}
+      data-clip={(layer.clip && !lowest) || undefined}
+      data-dragging={dragged || undefined}
+      data-into={into || undefined}
+      data-lands={lands || undefined}
       ref={rowRef}
-      {...helpAttrs(layer.name, layer.clip ? "Clipped to the layer below: shows only where it does." : `${KIND_LABEL[kind]} layer${layer.target ? ", training target" : ""}.`, layer.clip ? "`Alt`-click releases the clip · Right-click opens the layer menu" : "`Alt`-click clips to the layer below · Right-click opens the layer menu")}
+      {...helpAttrs(layer.name, about, layer.clip ? "`Alt`-click releases the clip · Right-click opens the layer menu" : "`Alt`-click clips to the layer below · Right-click opens the layer menu")}
       onClick={(e) => {
         // Alt-click: clip this layer to the one below (a clipping mask), or release it
-        if (e.altKey && (index > 0 || layer.clip)) sendCmd({ op: "set_layer", id: layer.id, props: { clip: !layer.clip } });
+        if (e.altKey && (!lowest || layer.clip)) sendCmd({ op: "set_layer", id: layer.id, props: { clip: !layer.clip } });
       }}
       onContextMenu={(e) => {
         e.preventDefault();
         if (!selected) afterTransform(() => select(layer.id));
         setMenu({ x: e.clientX, y: e.clientY });
       }}
-      data-drop={dropTarget ?? undefined}
-      draggable={!renaming}
       onPointerDown={(e) => {
-        // Shift-click selects a run of layers, Ctrl-click adds or removes one; what is then changed applies to all of them
-        if (e.button === 0) {
-          const mode = e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "only";
-          afterTransform(() => select(layer.id, mode));
-        }
-      }}
-      onDragStart={(e) => {
-        if (sweep) return e.preventDefault(); // sweeping the eye or target column, not moving the layer
-        e.dataTransfer.setData("text/layer", layer.id);
-        e.dataTransfer.effectAllowed = "move";
-        dragging = layer.id;
-      }}
-      onDragEnd={() => (dragging = null)}
-      onDragOver={(e) => {
-        // a line above or below the row shows where the layer lands; files dropped here go to the window
-        if (!dragging || !e.dataTransfer.types.includes("text/layer")) return;
-        e.preventDefault();
-        const box = e.currentTarget.getBoundingClientRect();
-        const side = dropSide(e.clientY, box.top, box.height);
-        const from = useApp.getState().doc?.layers.findIndex((l) => l.id === dragging) ?? -1;
-        setDropTarget(from >= 0 && dropIndex(from, index, side) !== null ? side : null);
-      }}
-      onDragLeave={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropTarget(null);
-      }}
-      onDrop={(e) => {
-        const id = e.dataTransfer.getData("text/layer");
-        if (!id) return;
-        e.preventDefault();
-        setDropTarget(null);
-        const from = useApp.getState().doc?.layers.findIndex((l) => l.id === id) ?? -1;
-        const to = from >= 0 ? dropIndex(from, index, dropSide(e.clientY, e.currentTarget.getBoundingClientRect().top, e.currentTarget.getBoundingClientRect().height)) : null;
-        if (to !== null) sendCmd({ op: "move_layer", id, index: to });
+        // Shift-click selects a run of layers, Ctrl-click adds or removes one; what is then changed applies to all of them.
+        // (Ctrl-click on the picture or folder alone is for selecting its pixels: it would be taken here first.)
+        if (e.button !== 0 || renaming) return;
+        const mode = e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "only";
+        const alone = mode === "only" && useApp.getState().selectedIds.length > 1 && selected; // pressed among several: they are dragged together
+        if (!alone) afterTransform(() => select(layer.id, mode));
+        else if (!main) useApp.getState().setMain(layer.id);
+        pressRow(e, layer.id, alone, e.currentTarget.parentElement!);
       }}
     >
-      <SweepButton kind="visible" on={layer.visible} apply={setProp("visible")} title={layer.visible ? "Hide" : "Show"} help="Shows or hides the layer.">
+      <SweepButton kind="visible" on={layer.visible} apply={setProp("visible")} title={layer.visible ? "Hide" : "Show"} help={group ? "Shows or hides the group." : "Shows or hides the layer."}>
         <EyeIcon off={!layer.visible} />
       </SweepButton>
       <SweepButton
@@ -345,11 +342,37 @@ function Row({ layer, index }: { layer: Layer; index: number }) {
         on={layer.target}
         apply={setProp("target")}
         title="Target"
-        help={layer.target ? "A training target: not in the picture; other layers train toward it." : "Makes this a training target: it leaves the picture; other layers train toward it."}
+        help={layer.target ? "A training target: not in the picture; other layers train toward it." : group ? "Makes the group a training target: its layers leave the picture." : "Makes this a training target: it leaves the picture; other layers train toward it."}
       >
         <TargetIcon />
       </SweepButton>
-      {layer.kind === "text" ? <TextThumb layer={layer} /> : <Thumb
+      {around.length > 0 && <span className="layer-indent" style={{ "--depth": around.length } as CSSProperties} />}
+      {layer.clip && !lowest && (
+        <span className="clip-mark">
+          <ClipIcon size={12} />
+        </span>
+      )}
+      {group ? (
+        <>
+          <button
+            type="button"
+            className="group-fold"
+            aria-label="Fold"
+            aria-expanded={!group.folded}
+            {...helpAttrs("Fold", "Shows or hides the group's layers in this list.", "Click · `Alt`-click folds the groups inside too")}
+            onPointerDown={(e) => e.stopPropagation()} // the selection stays where it is
+            onClick={(e) => {
+              e.stopPropagation();
+              fold(e.altKey);
+            }}
+          >
+            <FoldIcon />
+          </button>
+          <span className="group-folder">
+            <FolderIcon size={20} />
+          </span>
+        </>
+      ) : layer.kind === "text" ? <TextThumb layer={layer} /> : <Thumb
         layer={layer}
         painting={paintingOn === "layer"}
         onPick={() => {
@@ -389,7 +412,8 @@ function Row({ layer, index }: { layer: Layer; index: number }) {
               {training === "running" ? "Training" : "Paused"}
             </span>
           )}
-          {layer.clip ? " ↳ clipped ·" : ""} {pretty(layer.blend)}, {Math.round(layer.opacity * 100)}%
+          {" "}
+          {pretty(shownBlend(layers, layer))}, {Math.round(layer.opacity * 100)}%
         </span>
       </div>
       {layer.effects.length > 0 && (
@@ -412,7 +436,7 @@ function Row({ layer, index }: { layer: Layer; index: number }) {
           data-active={maskShown || undefined}
           data-painting={paintingOn === "mask" || undefined}
           title="Mask"
-          {...helpAttrs("Mask", "The layer's mask.", "Click paints on it · `Alt`-click shows the mask itself")}
+          {...helpAttrs("Mask", group ? "The group's mask." : "The layer's mask.", "Click paints on it · `Alt`-click shows the mask itself")}
           aria-label="Layer mask"
           onClick={(e) => {
             e.stopPropagation();
@@ -423,7 +447,7 @@ function Row({ layer, index }: { layer: Layer; index: number }) {
           <img className="mask-thumb" alt="" draggable={false} src={`/api/layers/${layer.id}/mask?size=64&v=${maskKey}${layer.mask.invert ? "i" : ""}`} />
         </button>
       )}
-      {menu && <RowMenu layer={layer} index={index} at={menu} onClose={() => setMenu(null)} />}
+      {menu && <RowMenu layer={layer} at={menu} onClose={() => setMenu(null)} />}
     </li>
   );
 }
@@ -439,6 +463,30 @@ function GoToTraining() {
   );
 }
 
+/** While rows are dragged: the line where they land, and their name at the pointer. */
+function DropMarks({ list }: { list: RefObject<HTMLUListElement> }) {
+  const drag = useRowDrag((s) => s.drag);
+  const line = useRef<HTMLDivElement>(null);
+  const mark = drag?.land?.line;
+  useLayoutEffect(() => {
+    const row = mark && list.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(mark.row)}"]`);
+    if (!row || !line.current) return;
+    line.current.style.top = `${row.offsetTop + (mark.side === "top" ? 0 : row.offsetHeight) - 1}px`;
+  });
+  if (!drag) return null;
+  return (
+    <>
+      {mark && <div ref={line} className="drop-line" style={{ "--depth": mark.depth } as CSSProperties} />}
+      {createPortal(
+        <div className="drag-tag" style={{ left: drag.x + 14, top: drag.y + 10 }}>
+          {drag.tag}
+        </div>,
+        document.body,
+      )}
+    </>
+  );
+}
+
 export function LayersPanel() {
   const doc = useApp((s) => s.doc);
   const training = useApp((s) => liveRun(s.training));
@@ -449,6 +497,13 @@ export function LayersPanel() {
   const setTargetView = useApp((s) => s.setTargetView);
   const transforming = useApp((s) => s.transforming);
   const gesture = useRef("");
+  const list = useRef<HTMLUListElement>(null);
+  // a layer selected elsewhere (on the canvas, by an undo) is kept in sight: the groups it is in unfold
+  useEffect(() => {
+    const layers = useApp.getState().doc?.layers ?? [];
+    if (!selectedId) return;
+    for (const id of groupsAround(layers, selectedId)) if (layers.some((l) => l.id === id && isGroup(l) && l.folded)) sendCmd({ op: "fold_group", id, folded: false });
+  }, [selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!doc) return null;
   const selected = doc.layers.find((l) => l.id === selectedId) ?? null;
 
@@ -487,10 +542,13 @@ export function LayersPanel() {
           >
             <BrushIcon />
           </IconButton>
+          <IconButton title="+ Group" help="Groups the selected layers." keys="`Ctrl+G`" disabled={transforming} onClick={groupSelected}>
+            <FolderIcon />
+          </IconButton>
           <IconButton title="Duplicate" help="Duplicates the selected layers in place." keys="`Ctrl+J`" disabled={!selected || transforming} onClick={duplicateSelected}>
             <CopyIcon />
           </IconButton>
-          <IconButton title="Delete" help="Deletes the selected layer." keys="`Delete`" disabled={!selected || transforming} onClick={() => selected && sendCmd({ op: "remove_layer", id: selected.id })}>
+          <IconButton title="Delete" help={isGroup(selected) ? "Deletes the selected group and all it holds." : "Deletes the selected layer."} keys="`Delete`" disabled={!selected || transforming} onClick={() => selected && sendCmd({ op: "remove_layer", id: selected.id })}>
             <TrashIcon />
           </IconButton>
         </div>
@@ -513,8 +571,14 @@ export function LayersPanel() {
 
       {selected && (
         <div className="blend-bar">
-          <span className="blend-mode" {...blendProps(selected, sendCmd)}>
-            <Select value={selected.blend} options={blendModes.length ? blendModes : [selected.blend]} onChange={(blend) => sendCmd({ op: "set_layer", id: selected.id, props: { blend } })} />
+          <span className="blend-mode" {...blendProps(selected, sendCmd, isGroup(selected) && mustIsolate(doc.layers, selected))}>
+            <BlendPicker
+              key={selected.id}
+              value={shownBlend(doc.layers, selected)}
+              modes={blendModes.length ? blendModes : [selected.blend]}
+              passThrough={isGroup(selected) ? !mustIsolate(doc.layers, selected) : undefined}
+              onChange={(blend) => sendCmd({ op: "set_layer", id: selected.id, props: { blend } })}
+            />
           </span>
           <label className="opacity" {...opacityProps(selected, sendCmd)}>
             <input
@@ -540,13 +604,11 @@ export function LayersPanel() {
       {doc.layers.length === 0 ? (
         <p className="empty">No layers yet. Add a CPPN layer to start.</p>
       ) : (
-        <ul className="layer-list">
-          {doc.layers
-            .map((layer, index) => ({ layer, index }))
-            .reverse()
-            .map(({ layer, index }) => (
-              <Row key={layer.id} layer={layer} index={index} />
-            ))}
+        <ul className="layer-list" ref={list}>
+          {[...unfolded(doc.layers)].reverse().map((layer) => (
+            <Row key={layer.id} layer={layer} layers={doc.layers} />
+          ))}
+          <DropMarks list={list} />
         </ul>
       )}
     </div>

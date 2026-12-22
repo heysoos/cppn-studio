@@ -103,6 +103,8 @@ export type AppState = {
   sendCmd: (cmd: Command, gesture?: string) => void;
   send: (message: object) => void;
   select: (id: string | null, mode?: PickMode) => void;
+  /** Make one of the selected layers the main one. */
+  setMain: (id: string) => void;
   setViewport: (v: Viewport) => void;
   setViewSize: (width: number, height: number) => void;
   requestFit: () => void;
@@ -471,6 +473,7 @@ export const useApp = create<AppState>()((set, get) => ({
       const order = unfolded(state.doc?.layers ?? []).map((layer) => layer.id); // a run is of the rows that show
       return chosen(state, pickLayers(order, state.selectedIds, state.selectedId, id, mode));
     }),
+  setMain: (id) => set((state) => (state.selectedIds.includes(id) ? chosen(state, [...state.selectedIds.filter((i) => i !== id), id]) : {})),
   setViewport: (viewport) => set({ viewport, settleAt: Date.now() + SETTLE_MS, needsFit: false }),
   // the view keeps its place as the space for it changes (see viewAfterResize); a fit still to come is left to it
   setViewSize: (width, height) =>

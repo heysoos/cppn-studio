@@ -1,4 +1,4 @@
-// The layer row's right-click menu: grouped as in Photoshop (mask | clip, rasterize | merge | delete), every item
+// The layer row's right-click menu: grouped as in Photoshop (mask, clip, rasterize | group | merge | delete), every item
 // with an icon, Delete layer last and in the danger colour.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -6,7 +6,7 @@ import { cppn, T0 } from "../testDocs";
 import type { Layer } from "../protocol";
 import { RowMenu } from "./LayersPanel";
 
-const menu = (layer: Layer, index = 1) => renderToStaticMarkup(<RowMenu layer={layer} index={index} at={{ x: 0, y: 0 }} onClose={() => {}} />);
+const menu = (layer: Layer) => renderToStaticMarkup(<RowMenu layer={layer} at={{ x: 0, y: 0 }} onClose={() => {}} />);
 const masked = cppn("a", { mask: { asset: "m", transform: T0, invert: false, linked: true, channel: "alpha" } });
 
 /** The items in order, a separator as "—". */
@@ -15,9 +15,14 @@ function items(html: string): string[] {
 }
 
 describe("the layer row menu", () => {
-  it("groups the mask items, then clip and rasterize, then the merges, then Delete layer alone", () => {
-    expect(items(menu(masked))).toEqual(["Paint mask", "Show mask", "Apply mask", "Delete mask", "—", "Clip", "Rasterize", "—", "Merge", "Merge visible", "Stamp visible", "—", "Delete layer"]);
-    expect(items(menu(cppn("a")))).toEqual(["Add mask", "—", "Clip", "Rasterize", "—", "Merge", "Merge visible", "Stamp visible", "—", "Delete layer"]);
+  it("groups the mask, clip and rasterize, then grouping, then the merges, then Delete layer alone", () => {
+    expect(items(menu(masked))).toEqual(["Paint mask", "Show mask", "Apply mask", "Delete mask", "Clip", "Rasterize", "—", "Group", "—", "Merge", "Merge visible", "Stamp visible", "—", "Delete layer"]);
+    expect(items(menu(cppn("a")))).toEqual(["Add mask", "Clip", "Rasterize", "—", "Group", "—", "Merge", "Merge visible", "Stamp visible", "—", "Delete layer"]);
+  });
+
+  it("has Ungroup for a group, and nothing that needs pixels of its own", () => {
+    const { net: _n, z: _z, train: _t, trained_steps: _s, ...base } = masked;
+    expect(items(menu({ ...base, kind: "group", folded: false }))).toEqual(["Paint mask", "Show mask", "Delete mask", "Clip", "—", "Group", "Ungroup", "—", "Merge", "Merge visible", "Stamp visible", "—", "Delete group"]);
   });
 
   it("names the clip it releases", () => {

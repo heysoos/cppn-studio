@@ -31,6 +31,8 @@ export function placementOf(toLocal: Affine, known?: Transform): Transform {
 /** The placement a picture that has just arrived was drawn under (undefined for a mask's, or a layer the engine has not reported). */
 export function arrivedUnder(header: FrameHeader): Transform | undefined {
   if (header.kind === "mask") return undefined;
-  const known = engineDoc?.layers.find((l) => l.id === header.layer)?.transform;
+  const layer = engineDoc?.layers.find((l) => l.id === header.layer);
+  if (layer?.kind === "group") return undefined; // its picture is placed on the canvas: only its effects have a placement, the one it has now
+  const known = layer?.transform;
   return header.toLocal ? placementOf(header.toLocal, known) : known;
 }
