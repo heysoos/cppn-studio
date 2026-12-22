@@ -809,3 +809,25 @@ def test_a_merge_draws_waiting_pictures_says_how_far_it_is_and_leaves_its_note(s
     assert got[0].startswith("Merging… ") and got[0].endswith("%")
     note = got.index("Merged. The picture changed: merged layers were blending with layers below them.")
     assert got[note + 1 :] == [(1, "b", 2), (2, None, 2)]
+
+
+def test_a_group_is_drawn_as_what_it_holds(served):
+    """Its picture and its mask, for the small views of goals and masks: the canvas composites the members itself."""
+    client, session, _ = served
+    a = session.doc.layers[0].id
+    b = session.apply({"op": "add_text", "props": {"text": "Bloom", "color": "#ff0000"}, "transform": {"tx": -0.9}})
+    session.apply({"op": "group", "ids": [a, b], "id": "g"})
+    session.apply({"op": "set_layer", "id": "g", "props": {"opacity": 0.5, "blend": "multiply"}})
+    session.apply({"op": "set_mask", "id": "g", "mask": {"layer": b, "channel": "alpha"}})
+    region = Region(**REGION)
+    want = composite_region(session.doc, region, session.ctx, within="g").cpu().numpy() * 255
+    with client.websocket_connect("/ws") as ws:
+        for req, kind in enumerate(("layer", "thumb", "mask"), 1):
+            ws.send_json({"type": "render", "layer": "g", "kind": kind, "region": REGION, "req": req})
+            _, header, pixels = recv(ws)
+            assert header["final"] and header["key"] == session.state()["maskKeys" if kind == "mask" else "renderKeys"]["g"]
+            if kind != "mask":
+                got = np.frombuffer(pixels, np.uint8).reshape(40, 60, -1)
+                assert np.abs(got.astype(np.float64) - want[..., : got.shape[-1]]).max() <= 1.0
+                assert header["toLocal"] == [1, 0, 0, 1, 0, 0]
+    assert client.get("/api/layers/g/mask").status_code == 200

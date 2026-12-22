@@ -420,6 +420,16 @@ export type Command =
   | { op: "apply_mask"; id: string }
   | { op: "paste_layers"; above?: string | null }
   | { op: "move_layer"; id: string; index: number }
+  /** Layers (a group with all it holds) right above or below another, in the group that one is in; or on top in `group` ("": out of every group). */
+  | { op: "move_layers"; ids: string[]; above?: string; below?: string; group?: string }
+  /** Into a new group at the topmost one's place. With no ids, an empty group where `above`, `below` or `group` say. */
+  | { op: "group"; ids: string[]; id?: string; name?: string; above?: string; below?: string; group?: string }
+  | { op: "ungroup"; id: string }
+  /** What a drag of several layers, or of a group, sends: placements worked out here (`placeGroup`), as one edit. `masks`: groups'
+   *  linked image masks, by the group's id; `ids`: what is selected, which names the undo step. */
+  | { op: "place_layers"; layers: Record<string, Partial<Transform>>; masks?: Record<string, Partial<Transform>>; ids?: string[] }
+  /** How the Layers panel shows a group: saved, not an undo step. */
+  | { op: "fold_group"; id: string; folded: boolean }
   | { op: "add_effect"; id: string; kind: string; at?: number; params?: Effect["params"] }
   | { op: "set_effect"; id: string; effect: string; props: { enabled?: boolean; params?: Effect["params"] } }
   | { op: "move_effect"; id: string; effect: string; to: number }

@@ -31,7 +31,8 @@ export type GroupMove =
 
 /** A layer stretched along a turned frame about a pivot. A layer square to that frame (turned the
  * same, or a quarter turn off) stretches along its own axes; any other is resized evenly by the mean
- * of the two, as a placement cannot shear. */
+ * of the two, as a placement cannot shear, and flipped by turning it the other way. The engine's twin is
+ * `placed` in document/groups.py: tests/fixtures/place_group.json holds both to the same numbers. */
 function stretched(t: Transform, how: Extract<GroupMove, { kind: "stretch" }>): Partial<Transform> {
   const [px, py] = how.pivot;
   const [c, s] = [Math.cos(how.rotation), Math.sin(how.rotation)];
@@ -43,7 +44,8 @@ function stretched(t: Transform, how: Extract<GroupMove, { kind: "stretch" }>): 
   const quarter = Math.abs(turn - Math.round(turn)) < 1e-6;
   if (!quarter) {
     const k = Math.sqrt(Math.abs(how.fx * how.fy));
-    return { tx, ty, scale_x: t.scale_x * k, scale_y: t.scale_y * k };
+    const flipped = how.fx * how.fy < 0 && { rotation: 2 * how.rotation - t.rotation };
+    return { tx, ty, ...flipped, scale_x: t.scale_x * k * Math.sign(how.fx), scale_y: t.scale_y * k * Math.sign(how.fy) };
   }
   const swapped = Math.round(turn) % 2 === 1;
   const [ax, ay] = swapped ? [how.fy, how.fx] : [how.fx, how.fy];

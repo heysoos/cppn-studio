@@ -16,7 +16,7 @@ from cppn_studio.app.session import Session
 ROOT = Path(__file__).resolve().parents[1]
 
 # engine commands the UI never sends (it sends their effect through other commands)
-ENGINE_ONLY = set()
+ENGINE_ONLY = {"transform_layers"}  # for the MCP tools: the UI works placements out itself and sends place_layers
 
 
 def _ui_ops() -> set[str]:
@@ -75,6 +75,11 @@ EXAMPLES = {
     "stamp_visible": lambda i: {"op": "stamp_visible"},
     "paste_layers": lambda i: {"op": "paste_layers", "above": i["a"]},
     "move_layer": lambda i: {"op": "move_layer", "id": i["a"], "index": 1},
+    "move_layers": lambda i: {"op": "move_layers", "ids": [i["a"], i["t"]], "below": i["in_group"]},
+    "group": lambda i: {"op": "group", "ids": [i["a"], i["b"]], "id": "made"},
+    "ungroup": lambda i: {"op": "ungroup", "id": i["group"]},
+    "place_layers": lambda i: {"op": "place_layers", "ids": [i["group"]], "layers": {i["in_group"]: {"tx": 0.1, "ty": 0.2}}, "masks": {i["group"]: {"tx": 0.1, "ty": 0.2}}},
+    "fold_group": lambda i: {"op": "fold_group", "id": i["group"], "folded": True},
     "add_effect": lambda i: {"op": "add_effect", "id": i["a"], "kind": "blur", "params": {"radius": 0.01}},
     "set_effect": lambda i: {"op": "set_effect", "id": i["fx_layer"], "effect": i["fx"], "props": {"enabled": False}},
     "move_effect": lambda i: {"op": "move_effect", "id": i["fx_layer"], "effect": i["fx"], "to": 1},
@@ -83,8 +88,8 @@ EXAMPLES = {
     "set_selection": lambda i: {"op": "set_selection", "selection": {"shape": "rect", "box": [-0.5, -0.5, 0.5, 0.5]}, "label": "New selection"},
 }
 
-# commands that may change nothing in this setup, so take no undo step
-NO_UNDO_STEP = set()
+# commands that may change nothing in this setup, or are no edits, so take no undo step
+NO_UNDO_STEP = {"fold_group"}
 
 
 def _build(device, tmp_path):
@@ -103,9 +108,12 @@ def _build(device, tmp_path):
     fx = s.apply({"op": "add_effect", "id": fx_layer, "kind": "blur", "params": {"radius": 0.01}})
     s.apply({"op": "add_effect", "id": fx_layer, "kind": "blur", "params": {"radius": 0.02}})
     asset = s.import_asset(_png(), "red.png")["id"]
+    in_group = s.apply({"op": "add_pixels"})
+    group = s.apply({"op": "group", "ids": [in_group]})
+    s.apply({"op": "set_mask", "id": group, "mask": {"asset": asset}})
     s.copy_layers([b])
     s.new_history()
-    return s, {"a": a, "b": b, "masked": masked, "p": p, "t": t, "fx_layer": fx_layer, "fx": fx, "asset": asset}
+    return s, {"a": a, "b": b, "masked": masked, "p": p, "t": t, "fx_layer": fx_layer, "fx": fx, "asset": asset, "group": group, "in_group": in_group}
 
 
 def test_the_ui_command_list_was_parsed():

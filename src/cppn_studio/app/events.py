@@ -112,6 +112,25 @@ def _goals(a: list, b: list) -> list[dict]:
     return out
 
 
+def _within(doc: dict, ids: set[str]) -> dict[str, str]:
+    """The layers in these groups, and those the groups are in: id -> its group's id."""
+    groups = {l["id"]: l["group"] for l in doc.get("layers", []) if l.get("group")}
+
+    def above(i: str) -> set[str]:
+        out = set()
+        while i in groups and groups[i] not in out:
+            i = groups[i]
+            out.add(i)
+        return out
+
+    around = {g for i in ids for g in above(i)}
+    return {i: g for i, g in groups.items() if above(i) & ids} | {i: groups.get(i, "") for i in around}
+
+
+def _look(layer: dict | None) -> dict:
+    return {k: v for k, v in (layer or {}).items() if k != "folded"}
+
+
 def _aims(doc: dict, layer: dict | None) -> set[str]:
     """Ids of the layers the training layer is trained toward."""
     ids = {l["id"] for l in doc.get("layers", []) if l.get("target")}
@@ -148,7 +167,13 @@ def changes(before: dict, after: dict, layer_id: str) -> list[dict]:
             out.append(_event("target", f"target.{i}", name, say="became a target"))
         elif i not in now:
             out.append(_event("target", f"target.{i}", name, say="is no longer a target"))
-        elif old.get(i) != new.get(i):
+        elif _look(old.get(i)) != _look(new.get(i)):
+            out.append(_event("target", f"target.{i}", f"Target layer {name}", say="changed"))
+    # what a target group holds, and the look of the groups a target is in, are part of the target
+    a_in, b_in = _within(before, was), _within(after, now)
+    for i in sorted((a_in.keys() | b_in.keys()) - was - now - {layer_id}):
+        if (a_in.get(i), _look(old.get(i))) != (b_in.get(i), _look(new.get(i))) and was & now:
+            name = (new.get(i) or old.get(i))["name"]
             out.append(_event("target", f"target.{i}", f"Target layer {name}", say="changed"))
     return out
 

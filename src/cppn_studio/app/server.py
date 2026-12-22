@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import copy
+import dataclasses
 import io
 import json
 import secrets
@@ -31,7 +32,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .. import __version__
 from ..composite.compositor import composite_region
-from ..document.model import BLEND_MODE_NAMES, CPPNLayer, ImageLayer, Transform
+from ..document.model import BLEND_MODE_NAMES, CPPNLayer, GroupLayer, ImageLayer, Transform
 from ..document.serialize import DocumentError, validate_net
 from ..effects import registry
 from ..export.export import export_document, export_layers
@@ -41,7 +42,7 @@ from ..net.cppn import NetRegistry, load_matching, seeded_z
 from ..net.presets import PRESETS
 from ..project.file import ProjectError
 from ..render.bench import DEFAULT_MADS_PER_SEC, app_home, Speeds, load_calibration
-from ..render.layer import RenderCancelled, RenderContext, render_layer, render_mask
+from ..render.layer import RenderCancelled, render_layer, render_mask
 from ..render.progressive import render_progressive
 from . import dialogs
 from .places import Places
@@ -613,7 +614,7 @@ class Engine:
 
         # masks, thumbnails and image layers take milliseconds: do not make them wait behind network renders
         layer_now = self._layer(layer_id)
-        priority = FAST if kind != "layer" or not isinstance(layer_now, CPPNLayer) else RENDER
+        priority = FAST if kind != "layer" or not isinstance(layer_now, (CPPNLayer, GroupLayer)) else RENDER
         self.worker.submit(job, priority=priority)
 
     def _variations(self, conn: Connection, msg: dict) -> None:
@@ -675,9 +676,7 @@ class Engine:
             )
             # seed candidates need their own throwaway weights; z candidates reuse the layer's
             # Image inputs made from a layer read the document's pictures, as drawn on the canvas.
-            scratch = RenderContext(
-                s.ctx.device, s.ctx.assets, NetRegistry(s.ctx.device), s.ctx.chunk_px, s.ctx.find_layer, s.ctx.picture_key, s.ctx.pictures
-            )
+            scratch = dataclasses.replace(s.ctx, nets=NetRegistry(s.ctx.device))
             try:
                 for index, candidate in enumerate(candidates):
                     if candidate is None:

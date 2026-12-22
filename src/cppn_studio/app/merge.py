@@ -6,11 +6,13 @@
 
 The result is drawn at the canvas's full resolution with effects, masks, opacity, clipping and the
 blending among the merged layers baked in. It lies where the topmost of them was, on Normal at 100%, and
-takes the id of the bottom one; what read any of them reads it.
+takes the id of the bottom one; what read any of them reads it. A group merges as one layer, alone too:
+one that was a picture of its own keeps its blend mode, and hidden layers in it go.
 """
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 from collections.abc import Callable
 
@@ -18,9 +20,10 @@ import numpy as np
 import torch
 
 from ..composite.compositor import composite_region, groups
+from ..document.groups import Order, blend_of, clip_units, in_target, is_group, is_isolated
 from ..document.model import Document, ImageLayer, Layer, new_id
 from ..net.coords import canvas_region, iter_tiles
-from ..render.layer import PICTURE_PX, layer_finder
+from ..render.layer import PICTURE_PX, of_doc
 
 MERGES = ("merge_layers", "merge_visible")
 TILE = 1024
@@ -34,36 +37,63 @@ READ = "other layers read a merged layer, or are clipped to one"
 STAMPED = "Stamped. The picture changed: see-through parts now show twice."
 
 
-def showing(layers: list[Layer]) -> dict[str, bool]:
+def showing(layers: list[Layer], with_groups: bool = False) -> dict[str, bool]:
     """The layers that show, bottom first: id -> whether it is part of the target rather than of the artwork.
-    What is clipped to a hidden layer is hidden too, and belongs where that layer does."""
-    return {l.id: base.target for base, clipped in groups(layers) for l in (base, *clipped) if base.visible and l.visible}
+    What is clipped to a hidden layer is hidden too, and belongs where that layer does; what is in a hidden
+    group is hidden, and in a group of the target part of it. `with_groups`: the groups that show something too."""
+    order, out = Order(layers), {}
+
+    def look(group: str, aimed: bool) -> None:
+        for base, clipped in clip_units(order.kids[group]):
+            if not base.visible:
+                continue
+            for l in (base, *clipped):
+                target = aimed or base.target
+                if not l.visible:
+                    continue
+                if not is_group(l):
+                    out[l.id] = target
+                    continue
+                look(l.id, target)
+                inside = {out[m.id] for m in order.flat(l.id) if m.id in out}
+                if with_groups and inside:
+                    out[l.id] = target if target in inside else True
+
+    look("", False)
+    return out
 
 
 def picked(layers: list[Layer], ids) -> list[str]:
-    """The layers that merging `ids` takes, bottom first. Hidden ones stay as they are, and so do targets
-    picked along with layers of the artwork. Raises ValueError, saying why, when there is nothing to merge."""
-    order = [l.id for l in layers]
+    """The layers that merging `ids` takes, bottom first; a group stands for all it holds. Hidden ones stay
+    as they are, and so do targets picked along with layers of the artwork. Raises ValueError, saying why,
+    when there is nothing to merge."""
+    order = Order(layers)
     if not isinstance(ids, (list, tuple)) or not ids:
         raise ValueError("no layers to merge")
     for i in ids:
-        if i not in order:
+        if i not in order.by_id:
             raise ValueError(f"no layer with id {i!r}")
-    shown = showing(layers)
-    if len(set(ids)) == 1:
-        at = order.index(ids[0])
+    shown = showing(layers, with_groups=True)
+    roots = [l.id for l in order.roots(ids)]
+    if len(roots) == 1 and is_group(order.by_id[roots[0]]):
+        if roots[0] not in shown:
+            raise ValueError("this group is hidden, or holds nothing that shows")
+        return roots
+    if len(roots) == 1:
+        siblings = [l.id for l in order.kids[order.by_id[roots[0]].group]]
+        at = siblings.index(roots[0])
         if at == 0:
             raise ValueError("there is no layer below this one to merge it into")
-        pair = order[at - 1 : at + 1]
+        pair = siblings[at - 1 : at + 1]
         if any(i not in shown for i in pair):
             raise ValueError("this layer, or the one below it, is hidden")
         if shown[pair[0]] != shown[pair[1]]:
             raise ValueError("a target does not merge with a layer of the artwork")
         return pair
-    found = [i for i in order if i in ids and i in shown]
+    found = [i for i in roots if i in shown]
     if not all(shown[i] for i in found):
         found = [i for i in found if not shown[i]]
-    if len(found) < 2:
+    if len(found) < 2 and not (found and is_group(order.by_id[found[0]])):
         raise ValueError("fewer than two of these layers show")
     return found
 
@@ -80,21 +110,36 @@ def merged_by(layers: list[Layer], cmd: dict) -> list[str]:
     return []
 
 
-def stacked(layers: list[Layer], ids: list[str], result: Layer) -> list[Layer]:
-    """The layers once `result` has taken the place of `ids`: where the topmost was, above what else is
-    clipped to that one's base. What is still clipped to a merged base goes right above the result."""
-    units = list(groups(layers))
-    top = max(n for n, (base, clipped) in enumerate(units) if any(l.id in ids for l in (base, *clipped)))
-    out, orphans = [], []
-    for n, (base, clipped) in enumerate(units):
-        left = [l for l in clipped if l.id not in ids]
-        if base.id in ids:
-            orphans += left
-        else:
-            out += [base, *left]
-        if n == top:
-            out += [result, *orphans]
-    return out
+def stacked(layers: list[Layer], ids: list[str], result: Layer, target: bool, beside: bool = False) -> tuple[list[Layer], set[str]]:
+    """The layers once `result` has taken the place of `ids`, and the ids of all that went. It goes in the
+    group it names, where the topmost was: above what else is clipped to that one's base, or, `beside`, among
+    those. What is still clipped to a merged base goes right above it. A merged group goes with all it holds;
+    but layers of the target stay, below the result, when what is merged is not (`target`). A group left with
+    nothing goes too."""
+    group = result.group
+    order = Order(copy.copy(l) for l in layers)
+    merged = [order.by_id[i] for i in ids]
+    top = merged[-1]
+    while top.group != group:
+        top = order.by_id[top.group]
+    after = top if beside else next((base, *clipped)[-1] for base, clipped in clip_units(order.kids[group]) if any(l is top for l in (base, *clipped)))
+
+    gone = {l.id for m in merged for l in order.block(m)}
+    aims = [] if target else [l for m in merged for l in order.flat(m.id) if l.target and not any(g.target for g in order.above(l))]
+    gone -= {l.id for a in aims for l in order.block(a)}
+    around = {group, *(g.id for g in order.above(order.by_id[group]))} if group else {""}
+    for l in order.flat():  # the inner ones of nested groups come first
+        inside = order.kids.get(l.id)
+        if inside and l.id not in gone and l.id not in around and all(m.id in gone for m in inside):
+            gone.add(l.id)
+            merged.append(l)
+    taken = [l for l in merged if not any(g.id in gone for g in order.above(l))]
+    at, orphans = order.clear_out(taken, group, after)
+    for a in aims:
+        order.take(a)
+        a.clip = False
+    order.put([*aims, result, *orphans], group, at)
+    return order.flat(), gone
 
 
 def _bytes(rgba: torch.Tensor) -> np.ndarray:
@@ -119,11 +164,16 @@ class MergeOps:
         except ValueError as e:
             raise CommandError(str(e)) from None
 
+    def _merged_away(self, cmd: dict) -> set[str]:
+        """Every layer that `cmd` merges away, those in groups too."""
+        order = Order(self.doc.layers)
+        return {l.id for i in self._merging(cmd) for l in order.block(order.by_id[i])}
+
     def _op_merge_layers(self, doc, cmd):
         return self._merge(doc, self._merging(cmd), None, "Merge layers")
 
     def _op_merge_visible(self, doc, cmd):
-        return self._merge(doc, self._merging(cmd), "Merged", "Merge visible")
+        return self._merge(doc, self._merging(cmd), "Merged", "Merge visible", group="")
 
     def _op_stamp_visible(self, doc, cmd):
         from .session import CommandError
@@ -139,37 +189,48 @@ class MergeOps:
         stamp.asset = self._flattened(draw)
         return "Stamp visible", stamp.id, {}
 
-    def _merge(self, doc, ids: list[str], name: str | None, label: str):
+    def _merge(self, doc, ids: list[str], name: str | None, label: str, group: str | None = None):
         """Put one layer in the place of `ids`. The merged layers are drawn from the document as it was
-        (self.doc): in `doc` what read them reads the result."""
+        (self.doc): in `doc` what read them reads the result. `group`: where it goes, if not in the topmost one's."""
         from .session import _read_copies
 
-        was, shown = self.doc.layers, showing(self.doc.layers)
+        was, shown = self.doc.layers, showing(self.doc.layers, with_groups=True)
+        order = Order(was)
         taken = [l for l in was if l.id in ids]
         target = shown[ids[0]]
-        kept = [l for l in doc.layers if l.id not in ids]
-        _read_copies(kept, dict.fromkeys(ids, ids[0]))
+        inside = {l.id for t in taken for l in order.block(t)}
+        # The result goes in the topmost one's group, whose look it then takes on: that is not baked in, nor is
+        # that of the groups around it. The looks of other groups the layers were in are.
+        group = taken[-1].group if group is None else group
+        around = [g.id for g in ([order.by_id[group], *order.above(order.by_id[group])] if group else [])]
+        scope = next((g for g in around if inside <= {l.id for l in order.flat(g)}), "")
+        bare = around[: around.index(scope)] if scope else around
 
-        result = ImageLayer(id=ids[0], name=name or taken[0].name, asset="", kind="pixels", target=target)
-        cut = lambda region, ctx: composite_region(self.doc, region, ctx, target=target, only=set(ids))  # noqa: E731
-        ways = [(result, stacked(doc.layers, ids, result), cut)]
-        clipped = next(clipped for base, clipped in groups(was) if ids[0] in [l.id for l in (base, *clipped)])
-        if all(l in clipped for l in taken):
+        blend = blend_of(taken[0]) if len(taken) == 1 and is_isolated(order, taken[0]) else "normal"  # a group by itself
+        result = ImageLayer(id=ids[0], name=name or taken[0].name, asset="", kind="pixels", blend=blend, target=target and not (group and in_target(order, order.by_id[group])), group=group)
+        cut = lambda region, ctx: composite_region(self.doc, region, ctx, target=target, only=set(ids), within=scope, bare=bare)  # noqa: E731
+        layers, gone = stacked(doc.layers, ids, result, target)
+        ways = [(result, layers, cut)]
+        clipped = next(clipped for base, clipped in groups(was) if any(l is taken[0] for l in (base, *clipped)))
+        if all(any(l is c for c in clipped) for l in taken):
             # All are clipped to one layer that stays: so is the result, if it looks the same that way. If it
             # does not (a soft edge under several layers) it is cut to that layer's shape instead, unless
             # others clipped to it lie above.
             held = dataclasses.replace(result, clip=True)
-            alone = Document(doc.canvas, [dataclasses.replace(l, clip=False, target=False) for l in taken])
-            swapped = [held if l.id == ids[-1] else l for l in doc.layers if l.id == ids[-1] or l.id not in ids]
-            uncut = lambda region, ctx: composite_region(alone, region, ctx)  # noqa: E731
+            alone = Document(doc.canvas, [dataclasses.replace(l, clip=False, target=target, blend=blend_of(l)) if l.id in ids else l for l in was])
+            uncut = lambda region, ctx: composite_region(alone, region, ctx, target=target, only=set(ids), within=scope)  # noqa: E731
+            swapped, _ = stacked(doc.layers, ids, held, target, beside=True)
             ways = [(held, swapped, uncut), *(ways if clipped[-1].id == ids[-1] else [])]
+        for _, layers, _ in ways:
+            _read_copies(layers, dict.fromkeys(gone, ids[0]))
 
         way = next((w for w in ways if not self._changes(w[1], w[0], w[2])), None)
         if way is None:
             way = ways[0]
-            order = [l.id for l in was]
-            between = order[order.index(ids[0]) : order.index(ids[-1])]
-            why = BLENDED if any(l.blend != "normal" for l in taken) else BETWEEN if any(i in shown and i not in ids for i in between) else READ
+            among = [n for n, l in enumerate(was) if l.id in inside]
+            blending = any(blend_of(l) != "normal" for l in was if l.id in inside and not (len(taken) == 1 and blend != "normal"))
+            between = any(l.id in shown and not is_group(l) and l.id not in inside for l in was[among[0] : among[-1]])
+            why = BLENDED if blending else BETWEEN if between else READ
             self.notes.append(f"Merged. The picture changed: {why}.")
         result, doc.layers, draw = way
         result.asset = self._flattened(draw)
@@ -189,7 +250,7 @@ class MergeOps:
                 # held to the canvas's box: rounded to whole pixels, its own shape may be a little off the canvas's
                 small_result = dataclasses.replace(result, asset=small, frame=[region.x0, region.y0, region.x1, region.y1])
                 layers = [small_result if l is result else l for l in layers]
-                ctx = dataclasses.replace(self.ctx, find_layer=layer_finder(layers), picture_key=None, pictures={})
+                ctx = of_doc(self.ctx, Document(canvas, layers))
                 for target in {l.target for l in self.doc.layers}:
                     before = _premultiplied(composite_region(self.doc, region, self.ctx, target=target))
                     after = _premultiplied(composite_region(Document(canvas, layers), region, ctx, target=target))

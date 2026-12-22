@@ -32,12 +32,14 @@ from ..color import parse_hex, parse_hex_alpha
 from ..device import limit_memory, release
 from ..composite.compositor import composite_region, effected, layer_rgba, thumbnail
 from ..effects.base import Space, check_params, short_side
+from ..document import groups as layer_groups
 from ..document.model import (
     Canvas,
     CPPNLayer,
     Document,
     Effect,
     FillLayer,
+    GroupLayer,
     ImageInputSpec,
     Layer,
     Mask,
@@ -62,6 +64,7 @@ from ..train.trainer import Trainer, fitted_goals, pointwise, through, trained_e
 from ..net.groups import fill_groups
 from ..net.presets import PRESETS
 from . import events
+from .groups import GroupOps
 from .merge import MERGES, MergeOps
 from .presets import PresetStore
 from ..project.file import load_project, save_project
@@ -420,7 +423,7 @@ def _resized(rgba: np.ndarray, w: int, h: int) -> np.ndarray:
     return (torch.cat([rgb, a], 1)[0].permute(1, 2, 0).clamp(0, 1) * 255.0).round().to(torch.uint8).numpy()
 
 
-class Session(TextOps, MergeOps):
+class Session(TextOps, MergeOps, GroupOps):
     def __init__(self, device, workdir: Path, home: Path, seed: int | None = None):
         self.device = torch.device(device)
         limit_memory(self.device)  # a step too big for the card fails, rather than crawl in borrowed memory
@@ -428,7 +431,7 @@ class Session(TextOps, MergeOps):
         self.home = Path(home)
         self._projects_opened = 0
         self.ctx = RenderContext(
-            self.device, AssetStore(self.workdir / "assets"), NetRegistry(self.device), find_layer=self.find_layer, picture_key=self.picture_key
+            self.device, AssetStore(self.workdir / "assets"), NetRegistry(self.device), find_layer=self.find_layer, picture_key=self.picture_key, doc=lambda: self.doc
         )
         self.presets = PresetStore(self.home)
         self.doc = Document(Canvas(3000, 2000, 300.0), [new_cppn_layer("Layer 1", self._seed(seed))])
@@ -456,6 +459,7 @@ class Session(TextOps, MergeOps):
         self.events_version = 0
         self.notes: list[str] = []  # what a command has to tell whoever sent it, until they take it
         self._dropped: dict = {}  # layer id -> the original the command being applied took from it
+        self._known_keys: dict | None = None  # while every key is worked out: those found so far
 
     # ------------------------------------------------------------------ state
 
@@ -464,7 +468,15 @@ class Session(TextOps, MergeOps):
         return secrets.randbelow(1_000_000) if seed is None else int(seed)
 
     def keys(self) -> dict:
-        """What says which pictures are out of date: every layer's render key and mask key."""
+        """What says which pictures are out of date: every layer's render key and mask key. A group's render
+        key is that of what it holds, composited by itself."""
+        self._known_keys = {}  # a layer in a group, or read by others, is asked for more than once
+        try:
+            return self._keys()
+        finally:
+            self._known_keys = None
+
+    def _keys(self) -> dict:
         return {"renderKeys": {l.id: self.state_key(l) for l in self.doc.layers}, "maskKeys": {l.id: self.mask_key(l) for l in self.doc.layers}}
 
     def state(self) -> dict:
@@ -504,12 +516,22 @@ class Session(TextOps, MergeOps):
         parts: list = [mask.layer, mask.channel, _shape(self.doc.canvas)]
         if source is not None and depth < MAX_MASK_DEPTH:
             below = None if source is layer else self.mask_key(source, depth + 1)
-            parts += [self.state_key(source), _effects_key(source), below]
+            parts += [self.state_key(source), _effects_key(source), below, below is not None and source.mask.invert]
         return _digest(parts)
 
     def state_key(self, layer: Layer, depth: int = 0) -> str:
         """The layer's current render key, as reported in state(). A network reading other layers'
         pictures through its image inputs redraws when they change."""
+        known = self._known_keys
+        if known is None:
+            return self._state_key(layer, depth)
+        if (layer.id, depth) not in known:
+            known[layer.id, depth] = self._state_key(layer, depth)
+        return known[layer.id, depth]
+
+    def _state_key(self, layer: Layer, depth: int) -> str:
+        if isinstance(layer, GroupLayer):
+            return self._group_key(layer, depth)
         key = render_key(layer, self._weights_version.get(layer.id, 0), self.doc.canvas)
         if not isinstance(layer, CPPNLayer) or depth >= MAX_MASK_DEPTH:
             return key
@@ -522,7 +544,7 @@ class Session(TextOps, MergeOps):
         """Changes exactly when the layer's picture as it looks (effects and mask) would."""
         if layer is None:
             return None
-        return _digest([self.state_key(layer, depth), _effects_key(layer), self.mask_key(layer, depth)])
+        return _digest([self.state_key(layer, depth), _effects_key(layer), self.mask_key(layer, depth), layer.mask is not None and layer.mask.invert])
 
     def new_history(self, label: str = "New project", op: str = "new") -> None:
         """Forget undo/redo and mark the document clean. `label` and `op` name where the history begins."""
@@ -595,12 +617,14 @@ class Session(TextOps, MergeOps):
             raise CommandError("a command needs an 'op'")
         if cmd["op"] in _OLD_OPS:
             cmd = {**cmd, "op": _OLD_OPS[cmd["op"]]}
+        if cmd["op"] == "fold_group":
+            return self._op_fold_group(self.doc, cmd)
         handler = getattr(self, f"_op_{cmd['op']}", None)
         if handler is None:
             raise CommandError(f"unknown command {cmd['op']!r}")
-        if self.trainer is not None and cmd["op"] in _RESTARTS_WEIGHTS and cmd.get("id") == self.trainer.layer_id and self._rebuilds(cmd):
+        if self.trainer is not None and cmd["op"] in _RESTARTS_WEIGHTS and self._holds(cmd.get("id"), self.trainer.layer_id) and self._rebuilds(cmd):
             self.train_stop()  # the run ends, as its own undo step, before its network is replaced
-        elif self.trainer is not None and cmd["op"] in MERGES and self.trainer.layer_id in self._merging(cmd):
+        elif self.trainer is not None and cmd["op"] in MERGES and self.trainer.layer_id in self._merged_away(cmd):
             self.train_stop()
         before = doc_to_json(self.doc)
         outs = _out_columns(self.doc)
@@ -618,7 +642,7 @@ class Session(TextOps, MergeOps):
                 raise CommandError(f"image {sorted(missing)[0]} has not been imported")
         except CommandError:
             raise
-        except DocumentError as e:
+        except (DocumentError, layer_groups.OrderError) as e:
             raise CommandError(str(e)) from e
         except (KeyError, TypeError, ValueError, AttributeError, IndexError) as e:
             raise CommandError(f"bad command: {e}") from e
@@ -649,6 +673,8 @@ class Session(TextOps, MergeOps):
             ids = [c["id"] for c in cmd["copies"]]
         elif cmd["op"] == "paste_layers":
             ids = list(now.keys() - before().keys())
+        elif cmd["op"] in ("move_layers", "transform_layers", "place_layers"):
+            ids = cmd.get("ids") or [*(cmd.get("layers") or {}), *(cmd.get("masks") or {})]
         else:
             ids = [i for i in (self._applying_layer or created,) if i is not None]
         was = before() if any(i not in now for i in ids) else {}
@@ -811,8 +837,11 @@ class Session(TextOps, MergeOps):
         return self._undo[-1]
 
     def _restore(self, doc_json: str, weights: dict, touched: set[str], training: dict, marks: dict) -> None:
+        folded = {l.id: l.folded for l in self.doc.layers if isinstance(l, GroupLayer)}  # not for undo to change
         self.doc = doc_from_json(doc_json)
         layers = {l.id: l for l in self.doc.layers}
+        for i in folded.keys() & layers.keys():
+            layers[i].folded = folded[i]
         for i in touched:
             self.ctx.nets.drop(i)
             if i in weights:
@@ -888,7 +917,7 @@ class Session(TextOps, MergeOps):
             raise CommandError("only CPPN layers can be trained")
         if layer.train is None or not any(o.enabled and o.weight > 0 for o in layer.train.objectives):
             raise CommandError("add an objective to train toward first")
-        if layer.target:
+        if layer_groups.marked(layer_groups.Order(self.doc.layers), layer):
             raise CommandError("this layer is part of the target: it is what other layers are trained toward")
         self.train_stop()
         self.ctx.nets.ensure_anchor(layer)  # the "original" the keep-the-look objectives compare against
@@ -1259,7 +1288,9 @@ class Session(TextOps, MergeOps):
         for key, value in props.items():
             if key not in _LAYER_LABELS:
                 raise CommandError(f"unknown layer property {key!r}")
-            if key == "clip" and value and doc.layers.index(layer) == 0:
+            if key == "transform" and isinstance(layer, GroupLayer):
+                raise CommandError("a group has no placement of its own: transform_layers moves, turns and scales what it holds")
+            if key == "clip" and value and layer_groups.is_lowest(doc, layer):
                 raise CommandError("there is no layer below this one to clip to")
             if key == "adjust":  # `adjust` (exposure, contrast, ...) is applied as effects at the start of the chain
                 try:
@@ -1676,6 +1707,8 @@ class Session(TextOps, MergeOps):
             layer.mask = None
             return "Remove mask", None, {}
         mask = dict(mask)
+        if isinstance(layer, GroupLayer):
+            mask.setdefault("linked", True)  # it has no placement to keep apart from: its mask moves with what it holds
         transform = Transform(**mask.pop("transform", {}))
         layer.mask = Mask(transform=transform, **mask)
         return "Set mask", None, {}
@@ -1714,8 +1747,7 @@ class Session(TextOps, MergeOps):
         layer = new_image_layer(f"Pixels {len(doc.layers) + 1}", asset)
         layer.kind = "pixels"
         self._own_id(doc, layer, cmd)
-        index = doc.layers.index(_find(doc, cmd["above"])) + 1 if cmd.get("above") else len(doc.layers)
-        doc.layers.insert(index, layer)
+        layer_groups.insert(doc, [layer], **self._slot_of(cmd))
         return "Add pixel layer", layer.id, {}
 
     def _op_paint(self, doc, cmd):
@@ -1759,7 +1791,7 @@ class Session(TextOps, MergeOps):
 
         if cmd.get("on") == "layer":
             if not isinstance(layer, ImageLayer):
-                raise CommandError("a CPPN layer cannot be painted on directly: paint on its mask instead")
+                raise CommandError(f"a {'group' if isinstance(layer, GroupLayer) else 'CPPN layer'} cannot be painted on directly: paint on its mask instead")
             if is_pixels(layer):
                 # a pixel layer grows, in its own space, to reach the stroke; it stays where it is
                 spread = size / 2 * (1.0 + 2.0 * (tip.scatter if tip else 0.0)) + 1e-3
@@ -2105,21 +2137,28 @@ class Session(TextOps, MergeOps):
             raise CommandError(f"unknown preset {preset!r}")
         layer = new_cppn_layer(f"Layer {len(doc.layers) + 1}", self._seed(cmd.get("seed")), widths=list(PRESETS[preset]))
         self._own_id(doc, layer, cmd)
-        doc.layers.append(layer)
+        layer_groups.insert(doc, [layer], **self._slot_of(cmd))
         return "Add layer", layer.id, {}
 
     def _op_add_image(self, doc, cmd):
         layer = new_image_layer(f"Image {len(doc.layers) + 1}", cmd["asset"])
         self._own_id(doc, layer, cmd)
-        index = doc.layers.index(_find(doc, cmd["above"])) + 1 if cmd.get("above") else len(doc.layers)
-        doc.layers.insert(index, layer)
+        layer_groups.insert(doc, [layer], **self._slot_of(cmd))
         return "Add image", layer.id, {}
+
+    @staticmethod
+    def _single(doc, cmd) -> Layer:
+        """The layer a command turns into pixels, which a group cannot be and stay one."""
+        layer = _find(doc, cmd["id"])
+        if isinstance(layer, GroupLayer):
+            raise CommandError(f"{layer.name!r} is a group: merge it to make it a layer of pixels")
+        return layer
 
     def _op_rasterize_layer(self, doc, cmd):
         """A live layer (a CPPN, an imported image) as pixels covering the canvas at its full
         resolution, which the brush can paint. It looks the same: its transform is drawn into the
         pixels, and a mask that moved with it stays where it is. Everything else stays."""
-        layer = _find(doc, cmd["id"])
+        layer = self._single(doc, cmd)
         if is_pixels(layer):
             raise CommandError(f"layer {layer.name!r} is already a layer of pixels")
         doc.layers[doc.layers.index(layer)] = self._rasterized(doc, layer, self._drawn(doc, layer))
@@ -2130,7 +2169,7 @@ class Session(TextOps, MergeOps):
         A layer of pixels or an image keeps its pixels where they are (moved, turned, off the canvas
         and all), its mask read at each of them; any other live layer is rasterized first, as
         Rasterize does. Effects stay live."""
-        layer = _find(doc, cmd["id"])
+        layer = self._single(doc, cmd)
         if layer.mask is None:
             raise CommandError("this layer has no mask")
         canvas = doc.canvas
@@ -2176,7 +2215,7 @@ class Session(TextOps, MergeOps):
     def _op_apply_effects(self, doc, cmd):
         """Bake the layer's effects into pixels covering the canvas, as Rasterize
         does. The mask, opacity, blend and clip stay as they are, so the picture does not change."""
-        layer = _find(doc, cmd["id"])
+        layer = self._single(doc, cmd)
         if not effect_registry.active_effects(layer):
             raise CommandError("no effects to apply")
         canvas = doc.canvas
@@ -2201,13 +2240,15 @@ class Session(TextOps, MergeOps):
         pixels = ImageLayer(
             id=layer.id, name=layer.name, asset=asset, visible=layer.visible, opacity=layer.opacity, blend=layer.blend,
             transform=Transform(), mask=mask, target=layer.target, kind="pixels", clip=layer.clip,
-            effects=[effect_registry.rebase_params(e, layer.transform) for e in layer.effects], effects_on=layer.effects_on,
+            effects=[effect_registry.rebase_params(e, layer.transform) for e in layer.effects], effects_on=layer.effects_on, group=layer.group,
         )
         return pixels
 
     def _op_remove_layer(self, doc, cmd):
-        doc.layers.remove(_find(doc, cmd["id"]))
-        return "Delete layer", None, {}
+        """Delete a layer; a group with all it holds."""
+        layer = _find(doc, cmd["id"])
+        layer_groups.remove(doc, layer)
+        return ("Delete group" if isinstance(layer, GroupLayer) else "Delete layer"), None, {}
 
     def _op_duplicate_layer(self, doc, cmd):
         return self._duplicate(doc, [cmd])
@@ -2219,25 +2260,33 @@ class Session(TextOps, MergeOps):
         return self._duplicate(doc, cmd["copies"])
 
     def _duplicate(self, doc, wanted: list[dict]):
-        """`wanted`: {id, copy?, above?} each, made in turn, so one may go above an earlier copy."""
-        made, copy_from = {}, {}
+        """`wanted`: {id, copy?, above?, members?} each, made in turn, so one may go above an earlier copy."""
+        made, copy_from = {}, {}  # `made`: every layer copied, those in groups too -> its copy
         for each in wanted:
             source = _find(doc, each["id"])
-            dup = self._copy_of(doc, source, each)
-            made[source.id] = dup.id
+            order = layer_groups.Order(doc.layers)
+            named = {**(each.get("members") or {}), **({source.id: each["copy"]} if each.get("copy") is not None else {})}
+            new = set(made.values())  # a copy already put in this group is not copied along
+            copies = {l.id: self._copy_of(doc, l, named.get(l.id)) for l in order.block(source) if l.id not in new or l is source}
+            dup = copies[source.id]
+            dup.name = f"{source.name} copy"  # in a copied group the layers keep their names, as in Photoshop
+            if layer_groups.is_lowest(doc, source):
+                dup.clip = False  # a flag left on the bottom layer: the copy would be clipped to it
+            for l in copies.values():
+                l.group = copies[l.group].id if l.group in copies else l.group
+            layer_groups.insert(doc, [dup], [l for l in copies.values() if l is not dup], above=each.get("above") or source.id)
+            made |= {i: l.id for i, l in copies.items()}
             self._copies.append(dup.id)
-            if isinstance(source, CPPNLayer):
-                copy_from[dup.id] = source.id
+            copy_from |= {l.id: i for i, l in copies.items() if isinstance(l, CPPNLayer)}
         _read_copies([_find(doc, i) for i in made.values()], made)
-        return ("Duplicate layer" if len(wanted) == 1 else "Duplicate layers"), dup.id, copy_from
+        one = "Duplicate group" if isinstance(dup, GroupLayer) else "Duplicate layer"
+        return (one if len(wanted) == 1 else "Duplicate layers"), dup.id, copy_from
 
-    def _copy_of(self, doc, source: Layer, cmd: dict) -> Layer:
+    def _copy_of(self, doc, source: Layer, name: str | None) -> Layer:
+        """A copy of one layer, not yet in the document, with the id `name` if given; its weights' past is noted."""
         dup = copy.deepcopy(source)
-        dup.id, dup.name = new_id(), f"{source.name} copy"
-        self._own_id(doc, dup, {"id": cmd.get("copy")})
-        if source is doc.layers[0]:
-            dup.clip = False  # a flag left on the bottom layer: the copy would be clipped to it
-        doc.layers.insert(doc.layers.index(_find(doc, cmd["above"]) if cmd.get("above") else source) + 1, dup)
+        dup.id = new_id()
+        self._own_id(doc, dup, {"id": name})
         original = self.ctx.nets.anchor(source) if isinstance(source, CPPNLayer) else None
         if original is not None:
             self._originals[dup.id] = original
@@ -2251,24 +2300,26 @@ class Session(TextOps, MergeOps):
 
     def copy_layers(self, layer_ids: list[str]) -> int:
         """Remember these layers as they are now, for `paste_layers`: settings, weights, the kept
-        original, training settings and mask. Returns how many were copied; when none of the ids
-        is a layer, what was copied before is kept."""
+        original, training settings and mask; a group with all it holds. Returns how many were copied, a
+        group being one; when none of the ids is a layer, what was copied before is kept."""
         copied = []
         self._keep_training()
-        for layer in self.doc.layers:  # in stack order, however they were picked
-            if layer.id not in layer_ids:
-                continue
+        order = layer_groups.Order(self.doc.layers)
+        picked = order.roots(layer_ids)  # in stack order, however they were picked
+        for layer in [l for p in picked for l in order.block(p)]:
             net = isinstance(layer, CPPNLayer)
             original = self.ctx.nets.anchor(layer) if net else None
             images = {a: self.ctx.assets.path(a) for a in referenced_assets(Document(self.doc.canvas, [layer]))}
             training = copy.deepcopy(self.ctx.nets.training(layer)) if net else None
             marks = {k: (sig, {n: t.clone() for n, t in s.items()}) for k, (sig, s) in self.ctx.nets.marks(layer.id).items()} if net else {}
             kept = copy.deepcopy(layer)
-            kept.clip = kept.clip and layer is not self.doc.layers[0]  # the bottom layer is clipped to nothing
+            if any(layer is p for p in picked):
+                kept.group = ""
+                kept.clip = kept.clip and not layer_groups.is_lowest(self.doc, layer)  # the bottom layer is clipped to nothing
             copied.append(_Copied(kept, self._clone_state(layer) if net else None, {k: v.clone() for k, v in original.items()} if original else None, training, images, marks))
         if copied:
             self._clipboard = copied
-        return len(copied)
+        return len(picked)
 
     def copy_pixels(self, layer_id: str, selection, on: str = "layer", merged: bool = False) -> int:
         """Remember the pixels inside `selection`, for `paste_layers`: the layer as it looks (its
@@ -2316,7 +2367,7 @@ class Session(TextOps, MergeOps):
         self._clipboard = _CopiedPixels(pixels, ((x0 + x1) / 2, (y0 + y1) / 2), ((x1 - x0) / 2, (y1 - y0) / 2), name)
         return 1
 
-    def _paste_pixels(self, doc, at: int):
+    def _paste_pixels(self, doc, slot: dict):
         """A new layer of pixels holding what `copy_pixels` remembered, where it was."""
         item = self._clipboard
         h, w = item.rgba.shape[:2]
@@ -2324,18 +2375,17 @@ class Session(TextOps, MergeOps):
         layer = new_image_layer(f"{item.name} copy" if item.name != "Merged" else "Merged", self.ctx.assets.add_array(item.rgba))
         layer.kind = "pixels"
         layer.transform = Transform(tx=item.centre[0], ty=item.centre[1], scale=item.half[0] / ex)
-        doc.layers.insert(at, layer)
+        layer_groups.insert(doc, [layer], **slot)
         return "Paste", layer.id, {}
 
     def _op_paste_layers(self, doc, cmd):
-        """Add what `copy_layers` remembered as new layers, above the layer `above` (default: on top)."""
+        """Add what `copy_layers` remembered as new layers, above the layer `above` (default: on top, in
+        `group` if given)."""
         if not self._clipboard:
             raise CommandError("nothing to paste: copy a layer first (Ctrl+C)")
-        above = cmd.get("above")
-        at = doc.layers.index(_find(doc, above)) + 1 if above else len(doc.layers)
         if isinstance(self._clipboard, _CopiedPixels):
-            return self._paste_pixels(doc, at)
-        weights, created = {}, None
+            return self._paste_pixels(doc, self._slot_of(cmd))
+        weights = {}
         pasted = {}  # original id -> the pasted layer
         for item in self._clipboard:
             for asset, path in item.images.items():
@@ -2344,10 +2394,10 @@ class Session(TextOps, MergeOps):
                         raise CommandError("an image this layer uses is no longer there, so it cannot be pasted")
                     self.ctx.assets.add_file(path, asset)
             layer = copy.deepcopy(item.layer)
-            layer.id, layer.name = new_id(), f"{item.layer.name} copy"
+            layer.id = new_id()
+            if not layer.group:
+                layer.name = f"{item.layer.name} copy"
             pasted[item.layer.id] = layer
-            doc.layers.insert(at, layer)
-            at, created = at + 1, layer.id
             if item.weights is not None:
                 weights[layer.id] = item.weights
             if item.original is not None:
@@ -2356,15 +2406,16 @@ class Session(TextOps, MergeOps):
                 self._trainings[layer.id] = item.training
             if item.marks:
                 self._copied_marks[layer.id] = item.marks
+        for layer in pasted.values():
+            layer.group = pasted[layer.group].id if layer.group else ""
         _read_copies(list(pasted.values()), {i: layer.id for i, layer in pasted.items()})
-        return ("Paste layer" if len(self._clipboard) == 1 else "Paste layers"), created, weights
+        roots = [l for l in pasted.values() if not l.group]
+        layer_groups.insert(doc, roots, [l for l in pasted.values() if l.group], **self._slot_of(cmd))
+        one = "Paste group" if isinstance(roots[-1], GroupLayer) else "Paste layer"
+        return (one if len(roots) == 1 else "Paste layers"), roots[-1].id, weights
 
     def _op_move_layer(self, doc, cmd):
-        layer, index = _find(doc, cmd["id"]), int(cmd["index"])
-        if not 0 <= index < len(doc.layers):
-            raise CommandError(f"layer position {index} is out of range")
-        doc.layers.remove(layer)
-        doc.layers.insert(index, layer)
+        layer_groups.move_to(doc, _find(doc, cmd["id"]), int(cmd["index"]))
         return "Reorder layers", None, {}
 
     def _op_set_selection(self, doc, cmd):
@@ -2412,11 +2463,11 @@ class Session(TextOps, MergeOps):
             e = refit(layer.asset) if isinstance(layer, ImageLayer) and layer.frame is None else 1.0
             if isinstance(layer, TextLayer):
                 e = new[1] / old[1]  # type is measured in canvas pixels, not in units of the canvas
-            t = layer.transform
+            t = layer.transform  # (a group's is a stand-in: what it holds is re-placed)
             t.tx, t.ty, t.scale = t.tx * k, t.ty * k, t.scale * k * e
             if layer.mask is not None and not layer.mask.layer:  # a mask made from a layer follows that layer
                 m, em = layer.mask.transform, refit(layer.mask.asset)
-                if layer.mask.linked:  # placed inside the layer, whose own units changed by 1 / e
+                if layer.mask.linked and not isinstance(layer, GroupLayer):  # placed inside the layer, whose own units changed by 1 / e
                     m.tx, m.ty, m.scale = m.tx / e, m.ty / e, m.scale * em / e
                 else:
                     m.tx, m.ty, m.scale = m.tx * k, m.ty * k, m.scale * k * em
@@ -2462,7 +2513,7 @@ class Session(TextOps, MergeOps):
             raise CommandError(str(e)) from e
         self.doc = doc
         self.ctx = RenderContext(
-            self.device, self.ctx.assets, NetRegistry(self.device), self.ctx.chunk_px, find_layer=self.find_layer, picture_key=self.picture_key
+            self.device, self.ctx.assets, NetRegistry(self.device), self.ctx.chunk_px, find_layer=self.find_layer, picture_key=self.picture_key, doc=lambda: self.doc
         )
         self.path = None
         self._weights_version.clear()
@@ -2476,7 +2527,7 @@ class Session(TextOps, MergeOps):
         self._projects_opened += 1
         doc, nets, assets = load_project(Path(path), self.device, self.workdir / f"project-{self._projects_opened}")
         self.doc = doc
-        self.ctx = RenderContext(self.device, assets, nets, self.ctx.chunk_px, find_layer=self.find_layer, picture_key=self.picture_key)
+        self.ctx = RenderContext(self.device, assets, nets, self.ctx.chunk_px, find_layer=self.find_layer, picture_key=self.picture_key, doc=lambda: self.doc)
         self._read_events()
         self._adopt_painted(doc)
         # a project file with fill layers opens with them as layers of pixels

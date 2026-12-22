@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { fanOut, pickLayers, placeGroup } from "./multi";
-import type { Command, CPPNLayer, Doc, Layer, NetChanges } from "./protocol";
+import { fanOut, pickLayers, placeGroup, type GroupMove } from "./multi";
+import type { Command, CPPNLayer, Doc, Layer, NetChanges, Transform } from "./protocol";
 import { applyLocal } from "./state/applyCmd";
 
+const fs: { readFileSync(p: URL, enc: string): string } = await import(/* @vite-ignore */ "node:" + "fs");
 const order = ["a", "b", "c", "d", "e"];
 const T = (tx: number, ty: number, rotation = 0, scale = 1) => ({ tx, ty, rotation, scale_x: scale, scale_y: scale });
 
@@ -66,6 +67,25 @@ describe("placeGroup", () => {
     const [a] = placeGroup([starts[0]], { kind: "stretch", pivot: [0, 0], rotation: 0, fx: -1, fy: 1 });
     expect(a.transform.scale_x).toBe(-1);
     expect(a.transform.scale_y).toBe(1);
+  });
+});
+
+describe("placeGroup and the engine", () => {
+  // the file the engine's tests read (tests/test_groups.py): what a drag shows is what an MCP command does
+  const cases = JSON.parse(fs.readFileSync(new URL("../../tests/fixtures/place_group.json", import.meta.url), "utf-8")) as {
+    name: string;
+    from: Transform;
+    how: { scale?: [number, number]; rotate?: number; move?: [number, number]; about?: [number, number] };
+    to: Record<string, number>;
+  }[];
+  it.each(cases.map((c) => [c.name, c] as const))("%s", (_, { from, how, to }) => {
+    const pivot = how.about ?? [0, 0];
+    let t = from;
+    const place = (move: GroupMove) => (t = { ...t, ...placeGroup([{ id: "a", transform: t }], move)[0].transform });
+    if (how.scale) place(how.scale[0] === how.scale[1] ? { kind: "scale", pivot, factor: how.scale[0] } : { kind: "stretch", pivot, rotation: 0, fx: how.scale[0], fy: how.scale[1] });
+    if (how.rotate) place({ kind: "rotate", pivot, angle: how.rotate });
+    if (how.move) place({ kind: "move", dx: how.move[0], dy: how.move[1] });
+    for (const [key, value] of Object.entries(to)) expect(t[key as keyof Transform], key).toBeCloseTo(value, 9);
   });
 });
 

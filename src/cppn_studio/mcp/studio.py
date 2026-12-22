@@ -16,6 +16,7 @@ from PIL import Image, ImageDraw
 from ..app.presets import PRESET_FIELDS, PresetStore
 from ..app.session import CommandError, Session
 from ..composite.compositor import composite_region, flatten, layer_rgba
+from ..document.groups import Order, is_group
 from ..document.model import CPPNLayer, ImageLayer, TextLayer
 from ..document.serialize import DocumentError
 from ..export.export import export_document
@@ -86,13 +87,16 @@ class Studio:
     def _summary(self) -> str:
         s, c = self.session, self.session.doc.canvas
         lines = [f"{s.path.name if s.path else 'Untitled'}: {c.width_px} x {c.height_px} px at {c.dpi:g} dpi, {len(s.doc.layers)} layer(s), bottom first:"]
+        order = Order(s.doc.layers)
         for layer in s.doc.layers:
-            if isinstance(layer, TextLayer):
+            if is_group(layer):
+                what = f"{len(order.kids[layer.id])} layer(s), listed right above this line"
+            elif isinstance(layer, TextLayer):
                 what = f"text {layer.text[:40]!r} in {layer.font} {layer.style} {layer.size:g}pt"
             else:
                 what = f"widths {layer.net.widths}" if isinstance(layer, CPPNLayer) else f"asset {layer.asset}" if isinstance(layer, ImageLayer) else layer.fill
             flags = "".join(f" [{f}]" for f, on in (("hidden", not layer.visible), ("target", layer.target), ("clip", layer.clip), ("mask", layer.mask is not None)) if on)
-            lines.append(f"  {layer.id}  {layer.name!r}  {layer.kind}  {layer.blend} {layer.opacity:.0%}  {what}{flags}")
+            lines.append(f"  {'    ' * len(order.above(layer))}{layer.id}  {layer.name!r}  {layer.kind}  {layer.blend} {layer.opacity:.0%}  {what}{flags}")
         return "\n".join(lines)
 
     def _layer(self, layer_id: str):
