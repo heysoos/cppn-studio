@@ -142,6 +142,54 @@ describe("a stroke begun after the layer was turned or moved", () => {
   });
 });
 
+describe("zooming out while a stroke made close up is waiting", () => {
+  const close = { ...view, zoom: 400 };
+  const nearer = { x0: -0.5, y0: -0.3, x1: 0.5, y1: 0.3, width: 400, height: 240 };
+  const at = (f: Frame, r: typeof nearer): Frame => ({ ...f, header: { ...f.header, region: r, width: r.width, height: r.height } }) as any;
+  const net = cppn("p", { mask: { asset: "a", transform: T0, invert: false, linked: true, channel: "luma" } as any });
+  const held = (kind: "layer" | "mask") => (kind === "mask" ? (comp as any).masks : (comp as any).layers).get("p");
+  describe.each(["layer", "mask"] as const)("(%s)", (kind) => {
+    const d = kind === "mask" ? one(net) : one(pixels("a"));
+    const put = (f: Frame) => (kind === "mask" ? comp.setMaskFrame(f, d) : comp.setLayerFrame(f, d));
+    const keys = (k: string): [Record<string, string>, Record<string, string>] => [{ p: k }, { p: k }];
+    const paint = (seq: number, key?: string) => comp.mark(kind, "p", d, close, seq, key, stroke);
+    beforeEach(() => {
+      if (kind === "mask") comp.setLayerFrame(frame("n", undefined as any), d);
+      put(frame("k0", "a", T0, kind));
+      put(at(frame("k0", "a", T0, kind), nearer)); // zoomed in: the whole picture is set aside
+    });
+    it("shows the whole picture with every stroke, before and after the engine answers", () => {
+      paint(1, "k0");
+      paint(2);
+      expect(comp.settle(d, close, ...keys("k0"))).toBe(false); // close up nothing serves better
+      expect(held(kind).region).toBe(nearer);
+      expect(comp.settle(d, view, ...keys("k0"))).toBe(true);
+      expect([held(kind).region, held(kind).seq]).toEqual([region, 2]);
+      expect(comp.cached()[kind === "mask" ? "masks" : "layers"].has("p")).toBe(false); // the engine's is still wanted
+      comp.answer(2, ...keys("k2"));
+      expect(comp.settle(d, view, ...keys("k2"))).toBe(false);
+      comp.answer(3, ...keys("k0")); // both undone
+      expect([held(kind).region, held(kind).seq, held(kind).final]).toEqual([region, undefined, true]);
+      expect(broken).toBe(0);
+    });
+    it("does so too once the engine has answered, its picture still to come", () => {
+      paint(1, "k0");
+      comp.answer(1, ...keys("k1"));
+      expect(comp.settle(d, view, ...keys("k1"))).toBe(true);
+      expect([held(kind).region, held(kind).seq]).toEqual([region, 1]);
+    });
+    it("never shows a whole picture that lacks a stroke the close-up has", () => {
+      const wholes = kind === "mask" ? (comp as any).wholeMasks : (comp as any).wholeLayers;
+      const without = wholes.get("p");
+      paint(1, "k0");
+      wholes.set("p", without);
+      expect(comp.settle(d, view, ...keys("k0"))).toBe(false);
+      expect(held(kind).seq).toBe(1);
+      expect(wholes.has("p")).toBe(false);
+    });
+  });
+});
+
 describe("a first stroke on a mask", () => {
   const net = cppn("p");
   const masked = (t: Transform) => cppn("p", { transform: t, mask: { asset: "m", transform: T0, invert: false, linked: true, channel: "luma" } as any });

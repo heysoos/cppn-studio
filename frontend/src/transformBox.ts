@@ -49,33 +49,40 @@ export function strokeExtent(t: Transform, points: [number, number][], r: number
 }
 
 /** What each layer of pixels shows, for its box. The engine says it for each image; a stroke gives the
- *  layer a new one, so until that is known the box is what was shown before and the stroke. */
-export class ShownExtents {
-  private readonly last = new Map<string, Extent | null>();
-  private readonly ink = new Map<string, { seq: number; box: Extent }>();
+ *  layer a new one, so until that is known the box is what the image painted on shows, and the stroke. */
+export class ShownExtents<L extends { id: string; asset: string } = { id: string; asset: string }> {
+  /** `over`: the layer with the image the strokes went on; `guess`: what it shows when the engine has not said. */
+  private readonly notes = new Map<string, { over: L; guess: Extent | null | undefined; ink?: { seq: number; box: Extent } }>();
 
-  /** The command `seq` paints `box` on a layer. */
-  grow(id: string, seq: number, box: Extent): void {
-    if (box[2] > box[0] && box[3] > box[1]) this.ink.set(id, { seq, box: join(this.ink.get(id)?.box, box) });
+  /** `said`: what the engine says a layer's image shows (null: nothing, undefined: not known yet). */
+  constructor(private readonly said: (layer: L) => Extent | null | undefined) {}
+
+  /** The command `seq` paints `box` on a layer; `lastAck`: the last command its document holds. */
+  grow(layer: L, seq: number, lastAck: number, box: Extent): void {
+    if (box[2] <= box[0] || box[3] <= box[1]) return;
+    const note = this.notes.get(layer.id);
+    if (note?.ink && lastAck < note.ink.seq) this.notes.set(layer.id, { ...note, ink: { seq, box: join(note.ink.box, box) } });
+    else this.notes.set(layer.id, { over: layer, guess: this.of(layer, lastAck), ink: { seq, box } });
   }
 
   copy(from: string, to: string): void {
-    for (const map of [this.last, this.ink] as Map<string, unknown>[]) if (map.has(from)) map.set(to, map.get(from));
+    const note = this.notes.get(from);
+    if (note) this.notes.set(to, note);
   }
 
-  /** `said`: what the engine says of the layer's image (null: nothing shows, undefined: not known yet);
-   *  `lastAck`: the last command its document holds. Undefined when nothing is known of the layer. */
-  of(id: string, said: Extent | null | undefined, lastAck: number): Extent | undefined {
-    const ink = this.ink.get(id);
-    if (said !== undefined) {
-      this.last.set(id, said);
-      if (!ink || lastAck >= ink.seq) {
-        this.ink.delete(id);
-        return said ?? undefined;
-      }
+  /** What a layer shows: null for nothing, undefined when that is not known. */
+  of(layer: L, lastAck: number): Extent | null | undefined {
+    const note = this.notes.get(layer.id);
+    const said = this.said(layer);
+    // answered: the document has the stroke's image, or, undone or refused, the one from before
+    const answered = !!note?.ink && lastAck >= note.ink.seq;
+    if (!note?.ink || (answered && (said !== undefined || layer.asset === note.over.asset))) {
+      if (said !== undefined) this.notes.set(layer.id, { over: layer, guess: said });
+      return said !== undefined ? said : note?.guess;
     }
-    const before = this.last.get(id) ?? undefined;
-    return ink ? join(before, ink.box) : before;
+    const before = this.said(note.over);
+    const under = before !== undefined ? before : note.guess;
+    return under === undefined ? undefined : join(under ?? undefined, note.ink.box);
   }
 }
 

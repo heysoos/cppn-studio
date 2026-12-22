@@ -48,25 +48,36 @@ function cssColour(name: string): [number, number, number] {
 // layer gets a new image with every stroke, so an image's entry never goes stale.
 const imageInfo = new Map<string, { width: number; height: number; content: [number, number, number, number] | null } | "asking">();
 
-const extents = new ShownExtents();
+type RasterLayer = Extract<Layer, { asset: string }>;
+
+/** Ask what a layer's image shows, once. `ready` is called when the answer arrives. */
+function askInfo({ asset }: RasterLayer, ready: () => void): void {
+  if (!asset || imageInfo.has(asset)) return;
+  imageInfo.set(asset, "asking");
+  fetch(`/api/assets/${asset}/info`)
+    .then((r) => r.json())
+    .then((i) => imageInfo.set(asset, { width: i.width, height: i.height, content: i.content ?? null }))
+    .catch(() => imageInfo.delete(asset))
+    .finally(ready);
+}
+
+const extents = new ShownExtents<RasterLayer>((layer) => {
+  if (!layer.asset) return null; // just made here: nothing on it yet
+  const info = imageInfo.get(layer.asset);
+  const { doc } = useApp.getState();
+  if (!info || info === "asking" || !doc) return undefined;
+  return info.content && contentExtent(info.width, info.height, doc.canvas.width_px / doc.canvas.height_px, info.content, layer.frame);
+});
 
 /** The transform box of a layer: around what it shows. `ready` is called when a missing size arrives. */
 function boxFor(layer: Layer, aspect: number, ready: () => void): Box {
   if (layer.kind === "text") return textBox(layer, ready) ?? layerBox(layer.transform, aspect);
   if (!isRaster(layer)) return layerBox(layer.transform, aspect);
+  askInfo(layer, ready);
+  const shown = extents.of(layer, useApp.getState().lastAck);
   const info = imageInfo.get(layer.asset);
-  if (info === undefined && layer.asset) {
-    imageInfo.set(layer.asset, "asking");
-    fetch(`/api/assets/${layer.asset}/info`)
-      .then((r) => r.json())
-      .then((i) => imageInfo.set(layer.asset, { width: i.width, height: i.height, content: i.content ?? null }))
-      .catch(() => imageInfo.delete(layer.asset))
-      .finally(ready);
-  }
-  const { lastAck } = useApp.getState();
-  if (!info || info === "asking") return layerBox(layer.transform, aspect, extents.of(layer.id, undefined, lastAck));
-  const all = contentExtent(info.width, info.height, aspect, info.content, layer.frame);
-  return layerBox(layer.transform, aspect, extents.of(layer.id, info.content && all, lastAck) ?? all);
+  if (shown || !info || info === "asking") return layerBox(layer.transform, aspect, shown ?? undefined);
+  return layerBox(layer.transform, aspect, contentExtent(info.width, info.height, aspect, info.content, layer.frame)); // all clear: its whole frame
 }
 
 function cssVar(name: string): string {
@@ -305,9 +316,11 @@ export function CanvasView() {
     let strokeDown = 0; // when the stroke being drawn began, until it is first on screen
     /** The transform box takes in what was just painted through `points` on a layer's pixels. */
     const inked = (id: string, points: [number, number][], radius: number) => {
-      const { doc, lastSeq } = useApp.getState();
+      const { doc, lastSeq, lastAck } = useApp.getState();
       const layer = doc?.layers.find((l) => l.id === id);
-      if (doc && layer) extents.grow(id, lastSeq, strokeExtent(layer.transform, points, radius, doc.canvas.width_px / doc.canvas.height_px));
+      if (!doc || !layer || !isRaster(layer)) return;
+      if (extents.of(layer, lastAck) === undefined) askInfo(layer, invalidate); // the box is this image's and the stroke's
+      extents.grow(layer, lastSeq, lastAck, strokeExtent(layer.transform, points, radius, doc.canvas.width_px / doc.canvas.height_px));
     };
     /** Put a stroke, fill or clear just sent on the layer's picture, or its mask's. */
     const mark = (kind: "layer" | "mask", id: string, make: (region: Region) => Mark) => {

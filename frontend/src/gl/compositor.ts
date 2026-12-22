@@ -251,13 +251,15 @@ export class Compositor {
     let changed = false;
     const pass = (shown: Map<string, Raster>, whole: Map<string, Raster>, keys: Record<string, string | null>) => {
       for (const [id, kept] of whole) {
-        const key = keys[id];
-        if (ahead(kept) && ahead(shown.get(id))) continue; // both hold a stroke whose picture is on its way
-        if (!key || kept.key !== key) {
+        const now = shown.get(id);
+        // both ahead by the same strokes: one can stand for the other. The document's key is of neither
+        const same = ahead(now) && kept.seq === now!.seq;
+        const key = same ? kept.key : keys[id];
+        if (!key || kept.key !== key || (ahead(now) && !same)) {
           this.forget(whole, id);
           continue;
         }
-        if (!showWhole(shown.get(id), kept, key, doc, view)) continue;
+        if (!showWhole(now, kept, key, doc, view)) continue;
         this.forget(shown, id);
         shown.set(id, kept);
         whole.delete(id);
