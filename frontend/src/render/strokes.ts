@@ -1,93 +1,47 @@
-// Brush strokes that were sent to the engine and are not in its pictures yet. They stay on screen,
-// merged in the order they were drawn, until the engine's picture holding all of them arrives:
-// a stroke is never taken off the screen to make room for the next one.
+// Strokes (fills, clears) the engine has been sent and has not drawn yet. The canvas puts each on the
+// raster it has of the layer (Compositor.mark) and goes on from that: whatever is done with the layer
+// before the engine's picture is here (moved, copied, flipped, picked, painted again) is done with the
+// stroke on it. The raster is then ahead of the engine, and what follows keeps track of that.
 
-export type StrokePaint = {
-  /** 1 paints the mask toward `value`, 2 paints `colour` on the pixels, 3 erases pixels. */
-  mode: 1 | 2 | 3;
-  opacity: number;
-  value: number;
-  colour: [number, number, number];
+/** What a raster ahead of the engine's pictures carries; a raster from the engine has none of it. */
+export type Marked<R> = {
+  /** The command of the last stroke on it: the engine's pictures from before that lack the stroke. */
+  seq?: number;
+  /** The key of the picture it stands in for, once the engine has said. */
+  stands?: string;
+  /** The raster as it was before that stroke: shown again if the stroke is undone or refused. */
+  base?: R;
 };
 
-export type Rect = { x: number; y: number; width: number; height: number };
+/** How many steps back are kept: strokes made faster than they are drawn would otherwise pile up on the card. */
+export const KEPT_BACK = 3;
 
-export class PendingStrokes {
-  /** What the strokes add up to, straight alpha, rows from the top: grey mask values, or paint. */
-  readonly over: Uint8Array;
-  /** How much of the layer's own pixels the erasing strokes took away. */
-  readonly cut: Uint8Array;
-  /** The sequence number of the last stroke's command. */
-  seq = 0;
-  dirty = true;
-  /** The part of the document that was on screen when the strokes were drawn: the buffer covers exactly it. */
-  window = { cx: 0, cy: 0, halfX: 1, halfY: 1 };
+export function ahead(raster: { seq?: number } | undefined): boolean {
+  return raster?.seq !== undefined;
+}
 
-  constructor(
-    readonly layer: string,
-    readonly kind: "mask" | "layer",
-    readonly width: number,
-    readonly height: number,
-  ) {
-    this.over = new Uint8Array(width * height * 4);
-    this.cut = new Uint8Array(width * height);
-  }
-
-  /**
-   * Add a finished stroke. `coverage` is RGBA rows of `rect` with the brush coverage in the red
-   * channel. The stroke goes over the earlier ones exactly as the engine applies them in turn.
-   */
-  bake(coverage: Uint8ClampedArray | Uint8Array, rect: Rect, paint: StrokePaint, seq: number): void {
-    const { over, cut } = this;
-    const colour = paint.mode === 1 ? [paint.value, paint.value, paint.value] : paint.colour;
-    for (let row = 0; row < rect.height; row++) {
-      const y = rect.y + row;
-      if (y < 0 || y >= this.height) continue;
-      for (let col = 0; col < rect.width; col++) {
-        const x = rect.x + col;
-        if (x < 0 || x >= this.width) continue;
-        const s = (coverage[(row * rect.width + col) * 4] / 255) * paint.opacity;
-        if (s <= 0) continue;
-        const i = (y * this.width + x) * 4;
-        const a = over[i + 3] / 255;
-        if (paint.mode === 3) {
-          over[i + 3] = Math.round(a * (1 - s) * 255);
-          const c = y * this.width + x;
-          cut[c] = Math.round((1 - (1 - cut[c] / 255) * (1 - s)) * 255);
-          continue;
-        }
-        const na = s + a * (1 - s);
-        for (let k = 0; k < 3; k++) over[i + k] = Math.round((colour[k] * 255 * s + over[i + k] * a * (1 - s)) / na);
-        over[i + 3] = Math.round(na * 255);
-      }
-    }
-    this.seq = seq;
-    this.dirty = true;
-  }
-
-  /**
-   * Whether there is nothing to wait for: the engine has answered the last stroke, and the picture
-   * on screen (`cachedKey`) is already the one the document calls for. That is a stroke that was
-   * undone or refused, and no picture will arrive to take its place.
-   */
-  nothingComing(lastAck: number, currentKey: string | null | undefined, cachedKey: string | undefined): boolean {
-    return lastAck >= this.seq && (currentKey == null || currentKey === cachedKey);
-  }
-
-  /**
-   * Whether an engine picture with this key holds every stroke: the engine has answered the last
-   * stroke (`lastAck`), and the picture is the one the document now calls for (`currentKey`).
-   */
-  confirmedBy(key: string | undefined, lastAck: number, currentKey: string | null | undefined): boolean {
-    return lastAck >= this.seq && key !== undefined && key === currentKey;
-  }
+/** A raster with no more than `depth` others under it. */
+export function trimmed<R extends Marked<R>>(raster: R, depth = KEPT_BACK - 1): R {
+  if (!raster.base) return raster;
+  return { ...raster, base: depth > 0 ? trimmed(raster.base, depth - 1) : undefined };
 }
 
 /**
- * Whether a layer that has no picture from the engine yet is drawn as clear pixels anyway: a stroke
- * on its pixels, being drawn or waiting, has to show from its first dab (a new pixel layer has no
- * picture until the engine has made the layer and drawn it). Mask strokes need the layer's own picture.
+ * Whether a picture from the engine may take the place of a raster ahead by command `seq`: it holds every
+ * stroke when the engine has answered the last one and the picture is the one the document now calls for.
  */
-export function drawsBlank(layer: string, live: { layer: string; mode: number } | null, pending: { layer: string; kind: "mask" | "layer" } | null): boolean {
-  return (live?.layer === layer && live.mode !== 1) || (pending?.layer === layer && pending.kind === "layer");
+export function holdsAll(seq: number | undefined, key: string | undefined, lastAck: number, currentKey: string | null | undefined): boolean {
+  return seq === undefined || (lastAck >= seq && key !== undefined && key === currentKey);
+}
+
+/**
+ * The raster to go on with now that the engine has answered up to `lastAck` and the document calls for
+ * the picture `key`: the one before a stroke that was undone or refused, or none (null) when there was
+ * none and none is called for (the first stroke on a mask, undone).
+ */
+export function answered<R extends Marked<R> & { key: string }>(raster: R, lastAck: number, key: string | null | undefined): R | null {
+  if (raster.seq === undefined || lastAck < raster.seq || (key != null && raster.stands === key)) return raster;
+  if (key == null) return null;
+  for (let under = raster.base; under; under = under.base) if (under.stands === key || (under.seq === undefined && under.key === key)) return under;
+  return raster.stands === undefined ? { ...raster, stands: key } : raster;
 }

@@ -3,13 +3,18 @@
 // a half turn, and an effect's angle follows the turn alone. The engine sends its state after every
 // edit, before any picture drawn with it, so the placement in the last state is the picture's own.
 import { fromAffine, invert, localAffine } from "../gl/affine";
-import type { Affine, Doc, FrameHeader, Transform } from "../protocol";
+import type { Affine, Doc, FrameHeader, Layer, Transform } from "../protocol";
 
 let engineDoc: Doc | null = null;
 
 /** The document as the engine last reported it (the page's own may be ahead, with edits still on their way). */
 export function noteEngineDoc(doc: Doc): void {
   engineDoc = doc;
+}
+
+/** A layer as the engine last reported it. */
+export function engineLayer(id: string): Layer | undefined {
+  return engineDoc?.layers.find((l) => l.id === id);
 }
 
 /** The placement `toLocal` was made from: `known` when that is it, else the reading of it nearer to `known`. */

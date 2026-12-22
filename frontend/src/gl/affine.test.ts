@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { apply, compose, docToUv, fromAffine, invert, layerLookup, pictureReplaced, localAffine, maskAffine, maskLookup, placeAffine, reproject, sizeOf, toMat3, withSize } from "../gl/affine";
+import { apply, compose, docToUv, fromAffine, invert, layerLookup, localAffine, maskAffine, maskAfter, maskLookup, pictureAfter, placeAffine, placementNow, reproject, sizeOf, toMat3, withSize } from "../gl/affine";
 import { type Layer, type Transform } from "../protocol";
 import { T0, cppn } from "../testDocs";
 
@@ -55,54 +55,68 @@ describe("pictures made from an image that has since been replaced", () => {
   const region = { x0: -1.5, y0: -1, x1: 1.5, y1: 1, width: 300, height: 200 };
   const mask = { asset: "old", transform: { ...T0, ty: 0.1 }, invert: true, linked: true, channel: "luma" as const };
   const before = cppn("a", { transform: { ...T0, tx: 0.5 }, mask });
-  const raster = { toLocal: maskAffine(before), region, asset: "old", invert: true };
+  const raster = { toLocal: maskAffine(before), region, asset: "old" };
   const asRendered = docToUv(raster.toLocal, raster.toLocal, region);
 
-  it("shows a mask as it was rendered while a stroke's rebuilt mask is on its way", () => {
+  const expectUv = (got: number[], want: number[]) => want.forEach((v, i) => expect(got[i]).toBeCloseTo(v, 9));
+  /** Where a layer moved by (0.25, 0) shows a raster that lay still at `asRendered`. */
+  const nudged = (uv: number[]) => [uv[0], uv[1], uv[2], uv[3], uv[4] - 0.25 * uv[0], uv[5] - 0.25 * uv[1]];
+  const right = <L extends Layer>(l: L): L => ({ ...l, transform: { ...l.transform, tx: l.transform.tx + 0.25 } });
+
+  it("shows a mask as it was rendered once a stroke rebuilt it, and moves it with its layer from there", () => {
     // the engine redrew the inverted mask the right way up, on the canvas: new image, new placement, no invert
     const after = { ...before, mask: { ...mask, asset: "new", invert: false, transform: { ...T0, tx: -0.5 } } };
-    const look = maskLookup(after, raster);
-    expect(look.invert).toBe(true);
-    look.uv.forEach((v, i) => expect(v).toBeCloseTo(asRendered[i], 9));
+    const held = maskAfter(raster, before, after)!;
+    expect(maskLookup(after, held).invert).toBe(true);
+    expectUv(maskLookup(after, held).uv, asRendered);
+    expectUv(maskLookup(right(after), held).uv, nudged(asRendered));
+    // undone before the new raster came: the raster is this very mask's again
+    expect(maskLookup(before, maskAfter(held, after, before)!)).toEqual(maskLookup(before, raster));
   });
 
   it("follows the mask's switches and placement at once while the image is the same", () => {
     const after = { ...before, mask: { ...mask, invert: false, transform: { ...T0, ty: 0.3 } } };
+    expect(maskAfter(raster, before, after)).toBe(raster);
     const look = maskLookup(after, raster);
     expect(look.invert).toBe(false);
     const moved = docToUv(raster.toLocal, maskAffine(after), region);
-    look.uv.forEach((v, i) => expect(v).toBeCloseTo(moved[i], 9));
+    expectUv(look.uv, moved);
     expect(moved[5]).not.toBeCloseTo(asRendered[5], 6);
   });
 
-  it("shows a pixel layer where it was rendered until its redrawn picture arrives", () => {
-    const image = { ...cppn("p", { transform: { ...T0, tx: 0.5 } }), kind: "image" as const, asset: "old" } as unknown as Layer;
+  it("moves a pixel layer's picture with it after a stroke gave it a new image", () => {
+    const image = { ...cppn("p", { transform: { ...T0, tx: 0.5 } }), kind: "pixels" as const, asset: "old" } as unknown as Layer;
     const shown = { toLocal: localAffine(image.transform), region, asset: "old" };
-    const redrawn = { ...image, asset: "new", transform: T0 } as Layer; // put back on the canvas by the stroke
-    layerLookup(redrawn, shown).forEach((v, i) => expect(v).toBeCloseTo(docToUv(shown.toLocal, shown.toLocal, region)[i], 9));
-    const dragged = { ...image, transform: { ...T0, tx: 0.75 } } as Layer;
-    layerLookup(dragged, shown).forEach((v, i) => expect(v).toBeCloseTo(docToUv(shown.toLocal, localAffine(dragged.transform), region)[i], 9));
-    // a network's picture has no image behind it: it always follows the layer
-    const net = cppn("n", { transform: { ...T0, tx: 0.75 } });
-    layerLookup(net, { toLocal: shown.toLocal, region }).forEach((v, i) => expect(v).toBeCloseTo(docToUv(shown.toLocal, localAffine(net.transform), region)[i], 9));
+    const painted = { ...image, asset: "new" } as Layer; // the placement stays
+    const held = pictureAfter(shown, image, painted);
+    expectUv(layerLookup(painted, held), docToUv(shown.toLocal, shown.toLocal, region));
+    expectUv(layerLookup(right(painted), held), docToUv(shown.toLocal, localAffine(right(painted).transform), region));
+    expect(placementNow(right(painted), held)).toEqual(right(painted).transform);
   });
 
-  it("shows a network's picture where it was rendered, with its mask, once Apply mask or Rasterize made it pixels", () => {
-    const moved = cppn("n", { transform: { ...T0, tx: -0.2, ty: -0.1 }, mask });
-    const shown = { toLocal: localAffine(moved.transform), region };
-    expect(pictureReplaced(moved, shown)).toBe(false);
+  it("shows a picture where it was, with its mask, once Apply mask or Rasterize drew the placement in, and moves it from there", () => {
+    const net = cppn("n", { transform: { ...T0, tx: -0.2, ty: -0.1, rotation: 0.4 }, mask });
+    const shown = { toLocal: localAffine(net.transform), region };
+    const still = docToUv(shown.toLocal, shown.toLocal, region);
     // the engine froze it into pixels on the canvas: new image, placement reset, mask gone
-    const frozen = { ...moved, kind: "pixels" as const, asset: "baked", transform: T0, mask: null } as unknown as Layer;
-    expect(pictureReplaced(frozen, shown)).toBe(true);
-    layerLookup(frozen, shown).forEach((v, i) => expect(v).toBeCloseTo(docToUv(shown.toLocal, shown.toLocal, region)[i], 9));
-    // the mask raster it was drawn with is read as it was rendered too
-    const look = maskLookup(frozen, raster);
-    expect(look.invert).toBe(true);
-    look.uv.forEach((v, i) => expect(v).toBeCloseTo(asRendered[i], 9));
-    // once the new picture is here it follows the layer again
-    expect(pictureReplaced(frozen, { ...shown, asset: "baked" })).toBe(false);
-    // undo makes it a network again: the frozen picture stays where it was rendered until redrawn
-    expect(pictureReplaced(moved, { toLocal: localAffine(T0), region, asset: "baked" })).toBe(true);
+    const frozen = { ...net, kind: "pixels" as const, asset: "baked", transform: T0, mask: null } as unknown as Layer;
+    const held = pictureAfter(shown, net, frozen);
+    expectUv(layerLookup(frozen, held), still);
+    expect(placementNow(frozen, held)).toBe(net.transform);
+    expectUv(layerLookup(right(frozen), held), nudged(still));
+    const maskRaster = { toLocal: maskAffine(net), region, asset: "old" };
+    const heldMask = maskAfter(maskRaster, net, frozen)!;
+    expect(heldMask.frozen).toBe(true);
+    expect(maskLookup(frozen, heldMask).invert).toBe(true);
+    expectUv(maskLookup(frozen, heldMask).uv, docToUv(maskRaster.toLocal, maskRaster.toLocal, region));
+    expectUv(maskLookup(right(frozen), heldMask).uv, nudged(docToUv(maskRaster.toLocal, maskRaster.toLocal, region)));
+    // undone before the new picture came
+    expect(pictureAfter(held, frozen, net).moved).toBeUndefined();
+    expect(maskLookup(net, maskAfter(heldMask, frozen, net)!)).toEqual(maskLookup(net, maskRaster));
+  });
+
+  it("lets go of the raster of a mask that is deleted, or whose making is undone", () => {
+    expect(maskAfter(raster, before, { ...before, mask: null })).toBeNull();
   });
 });
 

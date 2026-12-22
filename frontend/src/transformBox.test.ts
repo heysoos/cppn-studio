@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contentExtent, cursorFor, grabAt, layerBox, scalePivot, stretchAt } from "./transformBox";
+import { contentExtent, cursorFor, grabAt, layerBox, scalePivot, ShownExtents, strokeExtent, stretchAt, type Extent } from "./transformBox";
 import { useApp } from "./state/store";
 import { T0 } from "./testDocs";
 
@@ -152,5 +152,43 @@ describe("stretching with the box's handles", () => {
   it("never reaches a zero size", () => {
     const s = stretchAt(box, 5, -1.5, 0, 0, false, false);
     expect(Math.abs(s.fx)).toBeGreaterThan(0);
+  });
+});
+
+describe("the box of a layer just painted on", () => {
+  const near = (got: number[], want: number[]) => want.forEach((v, i) => expect(got[i]).toBeCloseTo(v, 9));
+  const [was, dab]: Extent[] = [[-0.5, -0.1, 0.5, 0.1], [0.4, 0.2, 0.9, 0.6]];
+  const both = [-0.5, -0.1, 0.9, 0.6];
+
+  it("takes the stroke in at once, and until the engine has said what the new image shows", () => {
+    const shown = new ShownExtents();
+    expect(shown.of("p", was, 0)).toEqual(was);
+    shown.paint("p", 1, dab);
+    expect(shown.of("p", was, 0)).toEqual(both); // the old image, the stroke not answered
+    expect(shown.of("p", undefined, 1)).toEqual(both); // the new image, nothing said of it yet
+    shown.copy("p", "q");
+    expect(shown.of("q", undefined, 1)).toEqual(both);
+    expect(shown.of("p", [-0.5, -0.1, 0.89, 0.6], 1)).toEqual([-0.5, -0.1, 0.89, 0.6]);
+    expect(shown.of("p", undefined, 2)).toEqual([-0.5, -0.1, 0.89, 0.6]);
+  });
+
+  it("is the stroke's own on an empty layer, and unknown without one", () => {
+    const shown = new ShownExtents();
+    expect(shown.of("p", null, 0)).toBeUndefined();
+    shown.paint("p", 1, dab);
+    expect(shown.of("p", null, 0)).toEqual(dab);
+  });
+
+  it("lets go of a stroke that was undone", () => {
+    const shown = new ShownExtents();
+    shown.of("p", was, 0);
+    shown.paint("p", 1, dab);
+    expect(shown.of("p", was, 2)).toEqual(was);
+  });
+
+  it("measures a stroke in the layer's own frame, as far as the canvas goes", () => {
+    near(strokeExtent({ ...T0, tx: 0.2, scale_x: -0.5 }, [[0.2, 0], [0.7, 0.1]], 0.1, 1.5), [-1.2, -0.1, 0.2, 0.2]);
+    near(strokeExtent({ ...T0, rotation: Math.PI / 2 }, [[0, 0], [0, 0.5]], 0.1, 1.5), [-0.1, -0.1, 0.6, 0.1]);
+    near(strokeExtent(T0, [[1.4, 0]], 0.3, 1.5), [1.1, -0.3, 1.5, 0.3]);
   });
 });

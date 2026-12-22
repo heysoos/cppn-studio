@@ -2,18 +2,30 @@
 // masks, order, effects and in-flight transforms are all resolved from what is cached.
 import { layerGroups } from "../targetView";
 import type { Affine, Doc, EffectSpec, Frame, Layer, Region, Transform } from "../protocol";
-import { canvasRect, fillsGaps, hidesBelow, keepWhole, showWhole, type Cached, type View } from "../render/scheduler";
-import { compose, covers, IDENTITY, invert, layerLookup, localAffine, maskLookup, pictureReplaced, regionUv, toMat3 } from "./affine";
+import { canvasRect, fillsGaps, hidesBelow, isFresh, keepWhole, paddedRegion, showWhole, wantedRegion, type Cached, type View } from "../render/scheduler";
+import { compose, covers, IDENTITY, imageOf, invert, layerLookup, layerSpace, localAffine, maskAffine, maskAfter, maskLookup, maskSpace, near, pictureAfter, placementNow, regionUv, toMat3, type Rendered } from "./affine";
 import { EffectFailed, EffectRunner, effectKey, planPasses } from "../effects/runner";
-import { effectsFollow, shortSide } from "../effects/space";
-import { placementOf } from "../render/placements";
-import { drawsBlank, type PendingStrokes } from "../render/strokes";
+import { effectsFollow, layerReach, shortSide } from "../effects/space";
+import { engineLayer, placementOf } from "../render/placements";
+import { ahead, answered, trimmed, type Marked } from "../render/strokes";
 import { lookOf, planFrame, same, type Signature } from "./reuse";
-import { BLEND_INDEX, GRID_VERTEX, LAYER_FRAGMENT, PRESENT_FRAGMENT, SOURCE_FRAGMENT, VERTEX } from "./shaders";
+import { BLEND_INDEX, GRID_VERTEX, LAYER_FRAGMENT, MARK_FRAGMENT, PRESENT_FRAGMENT, SOURCE_FRAGMENT, VERTEX } from "./shaders";
 
 /** The part of the document being drawn: its centre and half its width and height. */
 type Window = { cx: number; cy: number; halfX: number; halfY: number };
-type Raster = { tex: WebGLTexture; key: string; region: Region; toLocal: Affine; transform: Transform; final: boolean; asset?: string; invert?: boolean; width: number; height: number; serial: number };
+interface Raster extends Rendered, Marked<Raster> {
+  tex: WebGLTexture;
+  key: string;
+  transform: Transform;
+  final: boolean;
+  width: number;
+  height: number;
+  serial: number;
+  /** Masks: what the mask holds past the raster (0 unless a stroke has just made it). */
+  edge?: number;
+  /** Masks: it went into the layer's pixels, whose picture on hand is still the one from before. */
+  frozen?: boolean;
+}
 type Target = { fbo: WebGLFramebuffer; tex: WebGLTexture };
 type RGB = [number, number, number];
 export type Chrome = { well: RGB; checkA: RGB; checkB: RGB };
@@ -66,15 +78,30 @@ export type LiveStroke = {
   dirty: boolean;
 };
 
+/** A finished stroke, fill or clear, as it goes on a raster: `cover` holds how much of it each point takes
+ *  (red channel, rows from the top) over the part of the document in `window`. */
+export type Mark = {
+  /** As a live stroke's. */
+  mode: 1 | 2 | 3;
+  opacity: number;
+  value: number;
+  colour: [number, number, number];
+  cover: HTMLCanvasElement;
+  window: Window;
+  /** The colour at each point, when it is not `colour` all over. */
+  colours?: HTMLCanvasElement;
+};
+
 export class Compositor {
   private readonly gl: WebGL2RenderingContext;
   private readonly layerProgram: Program;
   private readonly sourceProgram: Program;
+  private readonly markProgram: Program;
   private readonly effects: EffectRunner;
   private effectCatalogue: Record<string, EffectSpec> = {};
   /** Each layer with effects: its picture after them, and what it was made from. */
   private readonly effected = new Map<string, { key: string; tex: WebGLTexture }>();
-  /** Bumped whenever the live stroke's or the waiting strokes' pictures change. */
+  /** Bumped whenever the live stroke's picture changes. */
   private strokeVersion = 0;
   private serial = 0;
   /** The view being composited: where the screen-space live stroke sits. */
@@ -83,7 +110,6 @@ export class Compositor {
   private readonly presentProgram: Program;
   private readonly floatTargets: boolean;
   private readonly white: WebGLTexture;
-  private readonly clear: WebGLTexture;
   private targets: Target[] = [];
   private clipTargets: Target[] = [];
   /** Set to a layer id to draw that layer's mask, in grey, in place of the picture. */
@@ -93,9 +119,6 @@ export class Compositor {
   /** The brush stroke being drawn: its coverage (red channel of `canvas`, screen space) is applied to `layer` live. */
   stroke: LiveStroke | null = null;
   private strokeTex: WebGLTexture | null = null;
-  /** Strokes sent to the engine that its pictures do not hold yet: drawn on their layer until they do. */
-  pending: PendingStrokes | null = null;
-  private pendingTex: { over: WebGLTexture; cut: WebGLTexture } | null = null;
   private readback: Target | null = null;
   /** The live frame last drawn: the view and settings it was drawn under, and its groups. */
   private last: { frame: Signature; groups: Signature[] } | null = null;
@@ -118,6 +141,7 @@ export class Compositor {
     this.floatTargets = !!gl.getExtension("EXT_color_buffer_float");
     this.layerProgram = new Program(gl, LAYER_FRAGMENT);
     this.sourceProgram = new Program(gl, SOURCE_FRAGMENT, GRID_VERTEX);
+    this.markProgram = new Program(gl, MARK_FRAGMENT, GRID_VERTEX);
     this.effects = new EffectRunner(gl);
     this.presentProgram = new Program(gl, PRESENT_FRAGMENT);
 
@@ -132,14 +156,6 @@ export class Compositor {
     gl.disable(gl.DEPTH_TEST);
 
     this.white = this.texture(1, 1, gl.R8, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array([255]));
-    this.clear = this.texture(1, 1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
-  }
-
-  /** The layer's raster, or clear pixels over the canvas for a layer not drawn yet that a stroke is going on (see drawsBlank). */
-  private rasterFor(layer: Layer, doc: Doc, live: boolean): Raster | undefined {
-    const raster = this.layers.get(layer.id);
-    if (raster || !live || !drawsBlank(layer.id, this.stroke, this.pending)) return raster;
-    return { tex: this.clear, key: "", region: { ...canvasRect(doc), width: 1, height: 1 }, toLocal: localAffine(layer.transform), transform: layer.transform, final: false, width: 1, height: 1, serial: -1 };
   }
 
   // ----------------------------------------------------------------- rasters
@@ -170,19 +186,42 @@ export class Compositor {
     const tex = this.texture(header.width, header.height, opaque ? gl.RGB8 : internal, opaque ? gl.RGB : format, gl.UNSIGNED_BYTE, header.box ? null : pixels);
     if (header.box && header.box[2] > 0) gl.texSubImage2D(gl.TEXTURE_2D, 0, ...header.box, format, gl.UNSIGNED_BYTE, pixels);
     this.serial += 1;
-    map.set(header.layer, { tex, key: header.key, region: header.region, toLocal: header.toLocal, transform: header.transform ?? placementOf(header.toLocal), final: header.final, asset: header.asset, invert: header.invert, width: header.width, height: header.height, serial: this.serial });
+    const raster: Raster = { tex, key: header.key, region: header.region, toLocal: header.toLocal, transform: header.transform ?? placementOf(header.toLocal), final: header.final, asset: header.asset, width: header.width, height: header.height, serial: this.serial };
+    map.set(header.layer, this.inStep(raster, header.layer, map === this.masks, header.invert ?? false, doc));
     if (old) this.free(old);
+    // the picture of the pixels a mask went into has it in
+    if (map === this.layers && this.masks.get(header.layer)?.frozen) this.forget(this.masks, header.layer);
   }
 
-  /** Delete a raster's texture, once no layer uses it (a new copy shares its source's). */
+  /** A picture of the document as the engine has it, while the page's own is behind it: the edit that drew
+   *  the layer's placement into its pixels, or redrew its mask, has been made there and not answered here. */
+  private inStep(raster: Raster, id: string, mask: boolean, inverted: boolean, doc: Doc): Raster {
+    const [here, there] = [doc.layers.find((l) => l.id === id), engineLayer(id)];
+    if (!here || !there) return raster;
+    // where the engine had the layer when it drew this: moves made here since then still move it
+    const placed = { ...here, transform: there.transform } as Layer;
+    if (mask) {
+      if (!here.mask || raster.asset === undefined || raster.asset === here.mask.asset) return raster;
+      return { ...raster, moved: { from: raster.toLocal, to: maskAffine(placed) }, flip: inverted !== here.mask.invert };
+    }
+    if (here.kind === there.kind || raster.asset === imageOf(here)) return raster;
+    return { ...raster, moved: { from: raster.toLocal, to: localAffine(here.transform), was: raster.transform, now: here.transform } };
+  }
+
+  private get rasters(): Map<string, Raster>[] {
+    return [this.layers, this.masks, this.wholeLayers, this.wholeMasks];
+  }
+
+  /** Delete the textures of a raster and of those under it, once no layer uses them (a new copy shares its source's). */
   private free(raster: Raster): void {
-    for (const map of [this.layers, this.masks, this.wholeLayers, this.wholeMasks]) for (const r of map.values()) if (r.tex === raster.tex) return;
-    this.gl.deleteTexture(raster.tex);
+    const used = new Set<WebGLTexture>();
+    for (const map of this.rasters) for (const top of map.values()) for (let r: Raster | undefined = top; r; r = r.base) used.add(r.tex);
+    for (let r: Raster | undefined = raster; r; r = r.base) if (!used.has(r.tex)) this.gl.deleteTexture(r.tex);
   }
 
   /** Show a copy of a layer with the pictures of the layer it was made from, until its own arrive. */
   copyPictures(from: string, to: string): void {
-    for (const map of [this.layers, this.masks, this.wholeLayers, this.wholeMasks]) {
+    for (const map of this.rasters) {
       const raster = map.get(from);
       if (raster && !map.has(to)) map.set(to, raster);
     }
@@ -213,6 +252,7 @@ export class Compositor {
     const pass = (shown: Map<string, Raster>, whole: Map<string, Raster>, keys: Record<string, string | null>) => {
       for (const [id, kept] of whole) {
         const key = keys[id];
+        if (ahead(kept) && ahead(shown.get(id))) continue; // both hold a stroke whose picture is on its way
         if (!key || kept.key !== key) {
           this.forget(whole, id);
           continue;
@@ -242,10 +282,174 @@ export class Compositor {
     }
     for (const id of [...this.masks.keys()]) {
       const layer = live.get(id);
-      const shown = this.layers.get(id);
-      // a mask frozen into new pixels is still drawn with the old picture until that is replaced
-      if (!layer || (!layer.mask && !(shown && pictureReplaced(layer, shown)))) this.forget(this.masks, id);
+      if (!layer || !this.maskOf(layer)) this.forget(this.masks, id);
     }
+  }
+
+  /** The mask raster a layer is drawn with: its mask's, or that of one the page's document does not
+   *  have: a first stroke on it still to be answered, or one gone into the layer's pixels. */
+  private maskOf(layer: Layer): Raster | undefined {
+    const raster = this.masks.get(layer.id);
+    return raster && (layer.mask || raster.frozen || ahead(raster)) ? raster : undefined;
+  }
+
+  // ------------------------------------------------- strokes the engine has not drawn yet
+
+  /**
+   * The document changed. A raster follows its layer; one whose image was replaced goes on from where
+   * it was (see Moved in affine.ts).
+   */
+  follow(before: Doc, after: Doc): void {
+    const old = new Map(before.layers.map((l) => [l.id, l]));
+    for (const layer of after.layers) {
+      const was = old.get(layer.id);
+      if (!was || was === layer) continue;
+      for (const map of [this.layers, this.wholeLayers]) {
+        const raster = map.get(layer.id);
+        if (raster) map.set(layer.id, pictureAfter(raster, was, layer));
+      }
+      for (const map of [this.masks, this.wholeMasks]) {
+        const raster = map.get(layer.id);
+        const next = raster && maskAfter(raster, was, layer);
+        if (next) map.set(layer.id, next);
+        else if (raster) this.forget(map, layer.id);
+      }
+    }
+  }
+
+  /** The last command a raster on show is ahead of the engine's pictures by, if it is. */
+  ahead(kind: "layer" | "mask", id: string): number | undefined {
+    return (kind === "mask" ? this.masks : this.layers).get(id)?.seq;
+  }
+
+  /** The engine's state came in: a stroke that was undone or refused leaves the raster it was on. Returns whether any did. */
+  answer(lastAck: number, renderKeys: Record<string, string>, maskKeys: Record<string, string | null>): boolean {
+    let changed = false;
+    for (const map of this.rasters) {
+      const keys = map === this.layers || map === this.wholeLayers ? renderKeys : maskKeys;
+      for (const [id, raster] of map) {
+        if (raster.frozen) continue; // in the layer's pixels: it goes when their picture comes
+        const next = answered(raster, lastAck, keys[id]);
+        if (next === raster) continue;
+        if (next) map.set(id, next);
+        else map.delete(id);
+        if (next?.tex !== raster.tex) {
+          this.free(raster);
+          changed = true;
+        }
+      }
+    }
+    return changed;
+  }
+
+  /** Before a stroke begins on a layer's pixels: a raster that reaches all of the canvas in view, as sharp
+   *  as the screen, with the layer where it now is (clear for a layer with no picture yet). */
+  prepare(id: string, doc: Doc, view: View): void {
+    const layer = doc.layers.find((l) => l.id === id);
+    if (layer) this.lay("layer", layer, doc, view);
+  }
+
+  /**
+   * Put a finished stroke, fill or clear on a layer's raster, or its mask's, as the engine will: from here
+   * on it is part of the picture the canvas goes by. `seq` is its command; `key` the picture the document
+   * called for without it, when that is known. `mark` makes it for the part of the document a raster covers.
+   */
+  mark(kind: "layer" | "mask", id: string, doc: Doc, view: View, seq: number, key: string | null | undefined, mark: (region: Region) => Mark): void {
+    const layer = doc.layers.find((l) => l.id === id);
+    if (!layer) return;
+    const whole = (kind === "mask" ? this.wholeMasks : this.wholeLayers).get(id);
+    this.lay(kind, layer, doc, view, { seq, key, mark });
+    // the kept whole picture has it too, or it would be missing where that one fills in
+    if (!whole) return;
+    const [map, space] = kind === "mask" ? [this.wholeMasks, maskSpace(layer, whole)] : [this.wholeLayers, layerSpace(layer, whole)];
+    if (!near(whole.toLocal, space)) return this.forget(map, id);
+    map.set(id, this.relaid(kind, layer, doc, whole, undefined, whole.region, { seq, key, mark }));
+  }
+
+  private lay(kind: "layer" | "mask", layer: Layer, doc: Doc, view: View, stroke?: { seq: number; key: string | null | undefined; mark: (region: Region) => Mark }): void {
+    const mask = kind === "mask";
+    const [map, wholes] = mask ? [this.masks, this.wholeMasks] : [this.layers, this.wholeLayers];
+    const old = mask ? this.maskOf(layer) : map.get(layer.id);
+    const reach = mask ? 0 : layerReach(layer, this.effectCatalogue);
+    const placed = old && near(old.toLocal, mask ? maskSpace(layer, old) : layerSpace(layer, old));
+    // a rough picture has fewer pixels than its region says
+    const serves = placed && isFresh({ key: "", region: { ...old.region, width: old.width, height: old.height } }, "", doc, view, reach);
+    if (serves && !stroke) return;
+    const wanted = wantedRegion(doc, view);
+    const region = serves ? old.region : wanted ? paddedRegion(wanted, reach, doc) : old?.region;
+    if (!region) return;
+    const whole = wholes.get(layer.id);
+    const under = old && whole && fillsGaps(old, whole) ? whole : undefined;
+    const next = this.relaid(kind, layer, doc, old, under, region, stroke);
+    if (old && placed && !stroke && keepWhole(old, region, doc)) {
+      this.forget(wholes, layer.id);
+      wholes.set(layer.id, old);
+    }
+    const shown = map.get(layer.id);
+    map.set(layer.id, next);
+    if (shown) this.free(shown);
+  }
+
+  /** `old` (and `under` it, where it does not reach) drawn over `region` with the layer where it now is, and `stroke` on it. */
+  private relaid(kind: "layer" | "mask", layer: Layer, doc: Doc, old: Raster | undefined, under: Raster | undefined, region: Region, stroke?: { seq: number; key: string | null | undefined; mark: (region: Region) => Mark }): Raster {
+    const gl = this.gl;
+    const mask = kind === "mask";
+    const lookup = (r: Raster): Affine => (mask ? maskLookup(layer, r).uv : layerLookup(layer, r));
+    const space: Affine = old ? (mask ? maskSpace(layer, old) : layerSpace(layer, old)) : mask ? maskSpace(layer, { toLocal: IDENTITY, region }) : localAffine(layer.transform);
+    // on the grid it is on already, every pixel is read where it is, and none is smoothed
+    const same = !!old && old.region === region && near(old.toLocal, space);
+    const [width, height] = same ? [old.width, old.height] : [region.width, region.height];
+    const toDoc = invert(regionUv(region));
+    const target = mask ? this.target(this.texture(width, height, gl.R8, gl.RED, gl.UNSIGNED_BYTE, null)) : this.makeTarget(width, height, false);
+    const p = this.markProgram;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo);
+    gl.viewport(0, 0, width, height);
+    gl.useProgram(p.program);
+    const m = stroke?.mark(region);
+    const sheets: WebGLTexture[] = [];
+    const sheet = (canvas: HTMLCanvasElement | undefined): WebGLTexture => {
+      if (!canvas) return this.white;
+      const tex = this.texture(1, 1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+      sheets.push(tex);
+      return tex;
+    };
+    const [cover, colours] = [sheet(m?.cover), sheet(m?.colours)];
+    ([["uFrom", old?.tex], ["uWhole", under?.tex], ["uCover", cover], ["uColours", colours]] as const).forEach(([name, tex], unit) => {
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, tex ?? this.white);
+      gl.uniform1i(p.loc(name), unit);
+    });
+    const inverted = mask && (old ? maskLookup(layer, old).invert : !!layer.mask?.invert);
+    const edge = old ? (old.edge ?? 0) : inverted ? 0 : 1; // a stroke on no mask makes one that shows all
+    const canvas = canvasRect(doc);
+    gl.uniform1i(p.loc("uMask"), mask ? 1 : 0);
+    gl.uniform1i(p.loc("uHasFrom"), old ? 1 : 0);
+    gl.uniformMatrix3fv(p.loc("uFromUv"), false, toMat3(same || !old ? IDENTITY : compose(lookup(old), toDoc)));
+    gl.uniform1i(p.loc("uHasWhole"), under ? 1 : 0);
+    if (under) gl.uniformMatrix3fv(p.loc("uWholeUv"), false, toMat3(compose(lookup(under), toDoc)));
+    gl.uniform1f(p.loc("uEdge"), edge);
+    gl.uniform1i(p.loc("uInverted"), inverted ? 1 : 0);
+    gl.uniformMatrix3fv(p.loc("uGridDoc"), false, toMat3(toDoc));
+    gl.uniform2f(p.loc("uCanvasHalf"), canvas.x1, canvas.y1);
+    gl.uniform1i(p.loc("uMode"), m?.mode ?? 0);
+    gl.uniform1i(p.loc("uHasColours"), m?.colours ? 1 : 0);
+    if (m) {
+      gl.uniform4f(p.loc("uCoverView"), m.window.cx, m.window.cy, m.window.halfX, m.window.halfY);
+      gl.uniform3fv(p.loc("uColour"), m.colour);
+      gl.uniform1f(p.loc("uValue"), m.value);
+      gl.uniform1f(p.loc("uOpacity"), m.opacity);
+    }
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(target.fbo);
+    for (const tex of sheets) gl.deleteTexture(tex);
+
+    this.serial += 1;
+    const transform = mask || !old ? layer.transform : placementNow(layer, old);
+    const made: Raster = { tex: target.tex, key: old?.key ?? "", region, toLocal: space, transform, final: false, asset: old ? old.asset : mask ? layer.mask?.asset : imageOf(layer), moved: old?.moved, flip: old?.flip, width, height, serial: this.serial, ...(mask && { edge }) };
+    if (!stroke) return old && ahead(old) ? { ...made, seq: old.seq, stands: old.stands, base: old.base } : made;
+    return { ...made, seq: stroke.seq, base: old && trimmed<Raster>({ ...old, stands: stroke.key ?? old.stands }) };
   }
 
   /** The raster on show for a layer, rough or not. */
@@ -266,6 +470,11 @@ export class Compositor {
     const tex = float
       ? this.texture(width, height, gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT, null)
       : this.texture(width, height, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    return this.target(tex);
+  }
+
+  private target(tex: WebGLTexture): Target {
+    const gl = this.gl;
     const fbo = gl.createFramebuffer()!;
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
@@ -293,17 +502,15 @@ export class Compositor {
 
   // ----------------------------------------------------------------- drawing
 
-  /** The live stroke and waiting strokes that are drawn on `layer` (only on the live canvas). */
-  private strokesOn(layer: Layer, live: boolean): { stroke: LiveStroke | null; pending: PendingStrokes | null } {
-    const stroke = live && this.stroke && this.stroke.layer === layer.id && this.strokeTex ? this.stroke : null;
-    const pending = live && this.pending && this.pending.layer === layer.id && this.pendingTex ? this.pending : null;
-    return { stroke, pending };
+  /** The stroke being drawn on `layer` (only on the live canvas). */
+  private strokeOn(layer: Layer, live: boolean): LiveStroke | null {
+    return live && this.stroke && this.stroke.layer === layer.id && this.strokeTex ? this.stroke : null;
   }
 
-  /** What `layerSource` reads, for either program: the raster and strokes. */
+  /** What `layerSource` reads, for either program: the raster and the stroke. */
   private bindSource(p: Program, layer: Layer, raster: Raster, live: boolean, lookup: Affine): void {
     const gl = this.gl;
-    const { stroke, pending } = this.strokesOn(layer, live);
+    const stroke = this.strokeOn(layer, live);
     gl.uniform2f(p.loc("uCenter"), this.window.cx, this.window.cy);
     gl.uniform2f(p.loc("uHalf"), this.window.halfX, this.window.halfY);
     gl.activeTexture(gl.TEXTURE1);
@@ -319,14 +526,6 @@ export class Compositor {
       gl.uniform1f(p.loc("uStrokeValue"), stroke.value);
       gl.uniform3fv(p.loc("uStrokeColour"), stroke.colour);
     }
-    gl.activeTexture(gl.TEXTURE5);
-    gl.bindTexture(gl.TEXTURE_2D, pending ? this.pendingTex!.over : this.white);
-    gl.activeTexture(gl.TEXTURE6);
-    gl.bindTexture(gl.TEXTURE_2D, pending ? this.pendingTex!.cut : this.white);
-    gl.uniform1i(p.loc("uPendOver"), 5);
-    gl.uniform1i(p.loc("uPendCut"), 6);
-    gl.uniform1i(p.loc("uPendMode"), pending ? (pending.kind === "mask" ? 1 : 2) : 0);
-    if (pending) gl.uniform4f(p.loc("uPendView"), pending.window.cx, pending.window.cy, pending.window.halfX, pending.window.halfY);
   }
 
   /** The effects' catalogue from the engine: the GLSL of every effect's passes. */
@@ -357,11 +556,10 @@ export class Compositor {
       this.dropEffected(layer.id);
       return null;
     }
-    const { stroke, pending } = this.strokesOn(layer, live);
-    const onPixels = (stroke && stroke.mode !== 1) || (pending && pending.kind === "layer");
-    // strokes are looked up by document (and the live one by screen) position: then the placement counts too
-    const strokes = onPixels ? [this.strokeVersion, lookup, stroke && { ...this.window, mode: stroke.mode, opacity: stroke.opacity, colour: stroke.colour }] : null;
-    const now = pictureReplaced(layer, raster) ? raster.transform : layer.transform;
+    const stroke = this.strokeOn(layer, live);
+    // the stroke is looked up by screen position: then the placement counts too
+    const strokes = stroke && stroke.mode !== 1 ? [this.strokeVersion, lookup, { ...this.window, mode: stroke.mode, opacity: stroke.opacity, colour: stroke.colour }] : null;
+    const now = placementNow(layer, raster);
     const follows = effectsFollow(layer.effects, this.effectCatalogue, raster.transform, now);
     const placed = follows ? lookup : regionUv(raster.region);
     const key = effectKey(layer, raster.serial, [strokes, this.short, follows ? null : now]);
@@ -403,7 +601,7 @@ export class Compositor {
     const gl = this.gl;
     const p = this.layerProgram;
     const lookup = layerLookup(layer, raster);
-    const fx = maskOnly || raster.serial < 0 ? null : this.effectsFor(layer, raster, live, lookup);
+    const fx = maskOnly ? null : this.effectsFor(layer, raster, live, lookup);
     this.bindSource(p, layer, raster, live, lookup);
     if (fx) {
       gl.activeTexture(gl.TEXTURE1);
@@ -412,7 +610,7 @@ export class Compositor {
     gl.uniform1i(p.loc("uFromEffects"), fx ? 1 : 0);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, backdrop);
-    const mask = layer.mask || pictureReplaced(layer, raster) ? this.masks.get(layer.id) : undefined;
+    const mask = this.maskOf(layer);
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, mask ? mask.tex : this.white);
 
@@ -431,6 +629,7 @@ export class Compositor {
       const look = maskLookup(layer, mask);
       gl.uniformMatrix3fv(p.loc("uMaskUv"), false, toMat3(look.uv));
       gl.uniform1i(p.loc("uMaskInvert"), look.invert ? 1 : 0); // mask rasters arrive un-inverted
+      gl.uniform1f(p.loc("uMaskEdge"), mask.edge ?? 0);
     }
     // where the raster (and mask) on show do not reach, the kept whole pictures stand in
     const whole = this.wholeLayers.get(layer.id);
@@ -440,7 +639,7 @@ export class Compositor {
     gl.uniform1i(p.loc("uWhole"), 7);
     gl.uniform1i(p.loc("uHasWhole"), wholeOn ? 1 : 0);
     if (wholeOn) gl.uniformMatrix3fv(p.loc("uWholeUv"), false, toMat3(layerLookup(layer, whole!)));
-    const wholeMask = layer.mask ? this.wholeMasks.get(layer.id) : undefined;
+    const wholeMask = mask ? this.wholeMasks.get(layer.id) : undefined;
     const wholeMaskOn = !!mask && !!wholeMask && fillsGaps(mask, wholeMask);
     gl.activeTexture(gl.TEXTURE8);
     gl.bindTexture(gl.TEXTURE_2D, wholeMaskOn ? wholeMask!.tex : this.white);
@@ -453,11 +652,10 @@ export class Compositor {
   }
 
   /** Everything the live canvas draws a layer from, for telling whether it would look the same again. */
-  private drawnFrom(layer: Layer, doc: Doc): Signature {
-    const { stroke, pending } = this.strokesOn(layer, true);
-    const strokes = stroke || pending ? [stroke, pending, this.strokeVersion] : [null, null, 0];
-    const blank = !this.layers.has(layer.id) && !!this.rasterFor(layer, doc, true);
-    return [lookOf(layer), this.layers.get(layer.id), this.masks.get(layer.id), this.wholeLayers.get(layer.id), this.wholeMasks.get(layer.id), blank, this.overlay === layer.id, ...strokes];
+  private drawnFrom(layer: Layer): Signature {
+    const stroke = this.strokeOn(layer, true);
+    // (strokes waiting for the engine are in the rasters: each makes a new one, see `mark`)
+    return [lookOf(layer), this.layers.get(layer.id), this.masks.get(layer.id), this.wholeLayers.get(layer.id), this.wholeMasks.get(layer.id), this.overlay === layer.id, stroke, stroke ? this.strokeVersion : 0];
   }
 
   /** Whether the pictures on hand of a layer, placed as it now is, fill all of the canvas in view. */
@@ -490,13 +688,6 @@ export class Compositor {
       this.stroke.dirty = false;
       this.strokeVersion += 1;
     }
-    if (live && this.pending?.dirty) {
-      const { over, cut, width: w, height: h } = this.pending;
-      if (this.pendingTex) [this.pendingTex.over, this.pendingTex.cut].forEach((tex) => gl.deleteTexture(tex));
-      this.pendingTex = { over: this.texture(w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, over), cut: this.texture(w, h, gl.R8, gl.RED, gl.UNSIGNED_BYTE, cut) };
-      this.pending.dirty = false;
-      this.strokeVersion += 1;
-    }
     this.ensureTargets(width, height);
     gl.viewport(0, 0, width, height);
     gl.clearColor(0, 0, 0, 0);
@@ -515,7 +706,7 @@ export class Compositor {
     let signatures: Signature[] = [];
     if (live) {
       const frame: Signature = [view.cx, view.cy, view.halfX, view.halfY, this.short, this.effectCatalogue, this.effects.failed.size, this.maskOnly];
-      signatures = groups.map(({ base, clipped }) => [base, ...clipped].flatMap((layer) => this.drawnFrom(layer, doc)));
+      signatures = groups.map(({ base, clipped }) => [base, ...clipped].flatMap((layer) => this.drawnFrom(layer)));
       const before = this.last && same(this.last.frame, frame) ? this.last.groups : [];
       if (!before.length) this.kept = null;
       ({ from: start, keep } = planFrame(signatures, before, this.kept?.groups ?? []));
@@ -533,9 +724,9 @@ export class Compositor {
     for (let g = start; g < groups.length; g++) {
       if (keep && g === keep) this.kept = { target: src, groups: signatures.slice(0, keep) };
       const { base, clipped } = groups[g];
-      const baseRaster = this.rasterFor(base, doc, live);
+      const baseRaster = this.layers.get(base.id);
       const draw = (layer: Layer, clip: WebGLTexture | null) => {
-        const raster = this.rasterFor(layer, doc, live);
+        const raster = this.layers.get(layer.id);
         const only = this.maskOnly === layer.id;
         if (this.maskOnly ? !only || !raster : !layer.visible || layer.opacity <= 0 || !raster) return;
         const dst = spare(src);

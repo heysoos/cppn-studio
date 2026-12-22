@@ -165,7 +165,7 @@ export function LayerTab({ layer }: { layer: Layer }) {
             )}
             <Button
               onClick={() => applyMask(layer.id)}
-              help="Bakes the mask into the layer's pixels and removes it. It looks the same; a CPPN layer becomes a pixel layer."
+              help="Bakes the mask into the layer's pixels and removes it. It looks the same, but effects that read around each pixel (Emboss, Drop shadow, Mirror) then act on the masked pixels. A CPPN layer becomes a pixel layer."
             >
               <Icon name="apply" size={16} />
               Apply mask

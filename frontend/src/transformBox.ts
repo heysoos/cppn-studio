@@ -1,6 +1,7 @@
 // The box drawn around a layer in transform mode (Ctrl+T), and what a press on it takes hold of.
 // The box frames what the layer shows: the canvas as the layer sees it, or, for an image, its
 // pixels that are not transparent.
+import { apply, localAffine } from "./gl/affine";
 import type { Transform } from "./protocol";
 
 /** Corners in document coordinates, clockwise from the top left as the layer sees it. */
@@ -32,6 +33,54 @@ export function layerBox(t: Transform, aspect: number, extent?: Extent): Box {
   const [c, s] = [Math.cos(t.rotation), Math.sin(t.rotation)];
   const place = (x: number, y: number): [number, number] => [t.tx + c * t.scale_x * x - s * t.scale_y * y, t.ty + s * t.scale_x * x + c * t.scale_y * y];
   return { corners: [place(x0, y0), place(x1, y0), place(x1, y1), place(x0, y1)], centre: place((x0 + x1) / 2, (y0 + y1) / 2) };
+}
+
+/** What a stroke through `points` (document coordinates) with radius `r` covers of the canvas, in the layer's frame. */
+export function strokeExtent(t: Transform, points: [number, number][], r: number, aspect: number): Extent {
+  const local = localAffine(t);
+  const around = (at: [number, number][], rx: number, ry: number): Extent => {
+    const [xs, ys] = [at.map(([x]) => x), at.map(([, y]) => y)];
+    return [xs.reduce((a, b) => Math.min(a, b)) - rx, ys.reduce((a, b) => Math.min(a, b)) - ry, xs.reduce((a, b) => Math.max(a, b)) + rx, ys.reduce((a, b) => Math.max(a, b)) + ry];
+  };
+  const into = (at: [number, number][]) => at.map(([x, y]) => apply(local, x, y));
+  const s = around(into(points), r / Math.abs(t.scale_x), r / Math.abs(t.scale_y));
+  const c = around(into([[-aspect, -1], [aspect, -1], [aspect, 1], [-aspect, 1]]), 0, 0);
+  return [Math.max(s[0], c[0]), Math.max(s[1], c[1]), Math.min(s[2], c[2]), Math.min(s[3], c[3])];
+}
+
+/** What each layer of pixels shows, for its box. The engine says it for each image; a stroke gives the
+ *  layer a new one, so until that is known the box is what was shown before and the stroke. */
+export class ShownExtents {
+  private readonly last = new Map<string, Extent | null>();
+  private readonly ink = new Map<string, { seq: number; box: Extent }>();
+
+  /** The command `seq` paints `box` on a layer. */
+  paint(id: string, seq: number, box: Extent): void {
+    if (box[2] > box[0] && box[3] > box[1]) this.ink.set(id, { seq, box: join(this.ink.get(id)?.box, box) });
+  }
+
+  copy(from: string, to: string): void {
+    for (const map of [this.last, this.ink] as Map<string, unknown>[]) if (map.has(from)) map.set(to, map.get(from));
+  }
+
+  /** `said`: what the engine says of the layer's image (null: nothing shows, undefined: not known yet);
+   *  `lastAck`: the last command its document holds. Undefined when nothing is known of the layer. */
+  of(id: string, said: Extent | null | undefined, lastAck: number): Extent | undefined {
+    const ink = this.ink.get(id);
+    if (said !== undefined) {
+      this.last.set(id, said);
+      if (!ink || lastAck >= ink.seq) {
+        this.ink.delete(id);
+        return said ?? undefined;
+      }
+    }
+    const before = this.last.get(id) ?? undefined;
+    return ink ? join(before, ink.box) : before;
+  }
+}
+
+function join(a: Extent | undefined, b: Extent): Extent {
+  return a ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])] : b;
 }
 
 /** Where each handle sits: the four corners, then the middle of each edge. */

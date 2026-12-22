@@ -51,6 +51,14 @@
 - Fixed: a faint dark ring appeared round a hard-edged stroke when it was finished, and round any
   hard edge against transparency. It was only on the canvas, never in exports.
 - Strokes, fills and Delete settle sooner when the canvas is shown smaller than the layer's own pixels.
+- **What you paint is part of its layer at once.** Moving, copying, turning, nudging or picking a layer
+  right after a stroke, a fill or Delete takes the new paint along; before, the layer could stay put
+  until you let go, leave the stroke behind, or be missed by the Move tool. Masks too.
+- Painting right after turning, stretching, moving or zooming no longer cuts the stroke off along the
+  edge of the old picture.
+- A fill shows with its layer's blend mode, opacity and effects as soon as it is made, and one on a mask
+  shows at once.
+- The transform box takes in a fresh stroke at once.
 
 ### Training goals
 

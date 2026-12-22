@@ -90,22 +90,7 @@ void main() {
   gl_Position = vec4(aPos, 0.0, 1.0);
 }`;
 
-// A layer's pixels before its mask and opacity: the raster with the strokes the engine has not
-// drawn yet (layerSource). Needs BLEND_LIB.
-const SOURCE_LIB = `
-uniform vec2 uCenter;      // the view: document point at the middle of the screen
-uniform vec2 uHalf;        // and half its size in document units
-uniform sampler2D uLayer;
-uniform mat3 uUvDoc;       // layer texture coordinate -> document point
-uniform sampler2D uStroke; // the brush stroke being drawn, as coverage in screen space
-uniform int uStrokeMode;   // 0 none, 1 on the mask, 2 paint on the pixels, 3 erase pixels
-uniform float uStrokeOpacity;
-uniform float uStrokeValue;   // mask strokes: 0 hides, 1 reveals
-uniform vec3 uStrokeColour;
-uniform sampler2D uPendOver; // strokes sent to the engine and not in its pictures yet: screen space, rows from the top
-uniform sampler2D uPendCut;  // how much of the layer's pixels those strokes erased
-uniform int uPendMode;       // 0 none, 1 on the mask, 2 on the pixels
-uniform vec4 uPendView;      // centre and half extent of the view those strokes were drawn in
+const SMOOTHED = `
 // A picture between its pixels. Its colours are straight and black where it is see-through, so where
 // alpha changes they are weighed by it: smoothed as they are, that black would ring every hard edge.
 vec4 smoothed(sampler2D picture, vec2 uv) {
@@ -124,33 +109,32 @@ vec4 smoothed(sampler2D picture, vec2 uv) {
   return alpha > 0.0 ? vec4((a.rgb * w.x + b.rgb * w.y + c.rgb * w.z + d.rgb * w.w) / alpha, alpha) : vec4(0.0);
 }
 bool inside(vec2 uv) { return uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0; }
-vec2 toScreen(vec2 doc) { return 0.5 + 0.5 * vec2(doc.x - uCenter.x, uCenter.y - doc.y) / uHalf; }
+`;
+
+// A layer's pixels before its mask and opacity: the raster with the stroke being drawn (layerSource).
+// Needs BLEND_LIB.
+const SOURCE_LIB = `
+uniform vec2 uCenter;      // the view: document point at the middle of the screen
+uniform vec2 uHalf;        // and half its size in document units
+uniform sampler2D uLayer;
+uniform mat3 uUvDoc;       // layer texture coordinate -> document point
+uniform sampler2D uStroke; // the brush stroke being drawn, as coverage in screen space
+uniform int uStrokeMode;   // 0 none, 1 on the mask, 2 paint on the pixels, 3 erase pixels
+uniform float uStrokeOpacity;
+uniform float uStrokeValue;   // mask strokes: 0 hides, 1 reveals
+uniform vec3 uStrokeColour;
+${SMOOTHED}vec2 toScreen(vec2 doc) { return 0.5 + 0.5 * vec2(doc.x - uCenter.x, uCenter.y - doc.y) / uHalf; }
 // The stroke in progress: its coverage at a screen point (none off the screen).
 float strokeCover(vec2 screen) {
   return uStrokeMode != 0 && inside(screen) ? texture(uStroke, screen).r * uStrokeOpacity : 0.0;
 }
-// Waiting strokes are looked up by document position, so they stay on the picture when the view moves.
-vec2 pendUv(vec2 doc) { return 0.5 + 0.5 * (doc - uPendView.xy) / uPendView.zw; }
-bool pendHere(vec2 pv) { return uPendMode != 0 && inside(pv); }
 vec4 layerSource(vec2 uv) {
   vec2 doc = (uUvDoc * vec3(uv, 1.0)).xy;
   vec4 src = inside(uv) ? smoothed(uLayer, uv) : vec4(0.0);
-  // Strokes the engine has not drawn yet come first, in the order they were made.
-  vec2 pv = pendUv(doc);
-  bool here = pendHere(pv);
-  if (uPendMode == 2) {
-    vec4 pend = here ? smoothed(uPendOver, pv) : vec4(0.0);
-    if (here) src.a *= 1.0 - texture(uPendCut, pv).r;
-    if (inside(uv)) {
-      float pa = pend.a + src.a * (1.0 - pend.a);
-      if (pa > 0.0) src.rgb = (pend.rgb * pend.a + src.rgb * src.a * (1.0 - pend.a)) / pa;
-      src.a = pa;
-    }
-  }
   // The stroke in progress is applied here exactly as the engine will apply it on release, so
   // what is seen while drawing is what stays.
   float sc = strokeCover(toScreen(doc));
-  if (uStrokeMode == 2 && inside(uv)) {
+  if (uStrokeMode == 2) {
     float na = sc + src.a * (1.0 - sc);
     if (na > 0.0) src.rgb = (uStrokeColour * sc + src.rgb * src.a * (1.0 - sc)) / na;
     src.a = na;
@@ -174,6 +158,57 @@ void main() {
   outColor = vec4(src.rgb * src.a, src.a);
 }`;
 
+// A layer's raster, or its mask's, laid over a pixel grid (with GRID_VERTEX) with a finished stroke, fill
+// or clear on it, as the engine will draw it: what the canvas goes on from until the engine's own arrives.
+export const MARK_FRAGMENT = `#version 300 es
+precision highp float;
+in vec2 vUv;
+uniform bool uMask;        // a mask's raster (one channel) rather than a layer's
+uniform sampler2D uFrom;   // the raster so far
+uniform mat3 uFromUv;      // grid -> its texture coordinate
+uniform bool uHasFrom;
+uniform sampler2D uWhole;  // the kept picture of the whole canvas, where that one does not reach
+uniform mat3 uWholeUv;
+uniform bool uHasWhole;
+uniform float uEdge;       // what a mask holds past its raster
+uniform bool uInverted;    // the mask is shown inverted
+uniform mat3 uGridDoc;     // grid -> document point
+uniform vec2 uCanvasHalf;  // nothing marks past the canvas's edge
+uniform int uMode;         // 0 nothing, 1 on the mask, 2 paint, 3 erase
+uniform sampler2D uCover;  // how much of it each point takes (red channel), over uCoverView
+uniform vec4 uCoverView;   // centre and half extent, in the document
+uniform sampler2D uColours; // the colour at each point, when it is not all one
+uniform bool uHasColours;
+uniform vec3 uColour;
+uniform float uValue;
+uniform float uOpacity;
+out vec4 outColor;
+${SMOOTHED}
+void main() {
+  vec2 doc = (uGridDoc * vec3(vUv, 1.0)).xy;
+  vec2 uv = (uFromUv * vec3(vUv, 1.0)).xy;
+  vec2 wuv = (uWholeUv * vec3(vUv, 1.0)).xy;
+  vec2 at = 0.5 + 0.5 * (doc - uCoverView.xy) / uCoverView.zw; // rows from the top
+  bool on = uMode != 0 && inside(at) && all(lessThanEqual(abs(doc), uCanvasHalf));
+  float cover = on ? texture(uCover, at).r * uOpacity : 0.0;
+  vec4 paint = uHasColours && on ? texture(uColours, at) : vec4(uColour, 1.0);
+  cover *= paint.a;
+  if (uMask) {
+    float m = uHasFrom && inside(uv) ? texture(uFrom, uv).r : uHasWhole && inside(wuv) ? texture(uWhole, wuv).r : uEdge;
+    float value = uHasColours ? (paint.r + paint.g + paint.b) / 3.0 : uValue;
+    outColor = vec4(mix(m, uInverted ? 1.0 - value : value, cover), 0.0, 0.0, 1.0);
+    return;
+  }
+  vec4 src = uHasFrom && inside(uv) ? smoothed(uFrom, uv) : uHasWhole && inside(wuv) ? smoothed(uWhole, wuv) : vec4(0.0);
+  if (uMode == 2) {
+    float a = cover + src.a * (1.0 - cover);
+    if (a > 0.0) src.rgb = (paint.rgb * cover + src.rgb * src.a * (1.0 - cover)) / a;
+    src.a = a;
+  }
+  if (uMode == 3) src.a *= 1.0 - cover;
+  outColor = src;
+}`;
+
 // One layer over the backdrop accumulated so far.
 export const LAYER_FRAGMENT = `#version 300 es
 precision highp float;
@@ -185,6 +220,7 @@ uniform mat3 uLayerUv;     // document point -> layer texture coordinate
 uniform mat3 uMaskUv;      // document point -> mask texture coordinate
 uniform bool uHasMask;
 uniform bool uMaskInvert;
+uniform float uMaskEdge;   // what the mask holds past its raster
 uniform sampler2D uClip;   // the layer this one is clipped to, drawn alone, in screen space
 uniform bool uHasClip;
 uniform bool uMaskOnly;    // draw the layer's mask itself, in grey
@@ -228,13 +264,8 @@ void main() {
   if (uHasMask) {
     vec2 muv = (uMaskUv * vec3(vDoc, 1.0)).xy;
     vec2 wmuv = (uWholeMaskUv * vec3(vDoc, 1.0)).xy;
-    float m = inside(muv) ? texture(uMask, muv).r : uHasWholeMask && inside(wmuv) ? texture(uWholeMask, wmuv).r : 0.0;
+    float m = inside(muv) ? texture(uMask, muv).r : uHasWholeMask && inside(wmuv) ? texture(uWholeMask, wmuv).r : uMaskEdge;
     shown = uMaskInvert ? 1.0 - m : m;
-  }
-  vec2 pv = pendUv(vDoc);
-  if (uPendMode == 1 && pendHere(pv)) {
-    vec4 pend = smoothed(uPendOver, pv);
-    shown = mix(shown, pend.r, pend.a);
   }
   if (uStrokeMode == 1) shown = mix(shown, uStrokeValue, strokeCover(vScreen));
   if (uMaskOnly) { outColor = vec4(vec3(shown), 1.0); return; }
