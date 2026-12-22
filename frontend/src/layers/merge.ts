@@ -1,7 +1,7 @@
 // Which layers Merge, Merge visible and Stamp visible take: the twin of app/merge.py, so that the menu
 // greys out what the engine would refuse.
 import type { Layer } from "../protocol";
-import { clipUnits, groupOf, inTarget, isGroup, orderOf } from "./tree";
+import { clipUnits, groupOf, isGroup, orderOf } from "./tree";
 
 /** The layers that show, bottom first: id -> whether it is part of the target rather than of the
  * artwork. What is clipped to a hidden layer is hidden too, and belongs where that layer does; what is in a
@@ -57,7 +57,7 @@ export function mergedAway(layers: Layer[], taken: string[], visible = false): s
   const merged = taken.map((id) => order.byId.get(id)!);
   if (!merged.length) return [];
   const gone = new Set(merged.flatMap((l) => order.block(l)));
-  if (!inTarget(order, merged[0])) for (const l of [...gone]) if (l.target) for (const m of order.block(l)) gone.delete(m);
+  if (!showing(layers, true).get(merged[0].id)) for (const l of merged.flatMap((m) => order.flat(m.id))) if (l.target) for (const m of order.block(l)) gone.delete(m);
   const top = merged[merged.length - 1];
   const around = new Set<Layer>(visible ? [] : order.above(top));
   for (const l of order.flat()) {

@@ -16,7 +16,7 @@ from cppn_studio.app.merge import BLENDED
 from cppn_studio.app.session import CommandError, Session
 from cppn_studio.composite.compositor import composite_region, layer_rgba
 from cppn_studio.document.groups import MAX_NESTING, Order, check, clip_units, in_target, is_group, moved_with, placed
-from cppn_studio.document.model import PASS_THROUGH, CPPNLayer, GroupLayer, Transform
+from cppn_studio.document.model import PASS_THROUGH, CPPNLayer, GroupLayer, ImageLayer, Transform
 from cppn_studio.document.serialize import DocumentError, ProjectVersionError, doc_from_json, doc_to_json, validate
 from cppn_studio.effects.registry import effects
 from cppn_studio.net.coords import canvas_region
@@ -1289,3 +1289,38 @@ def test_the_command_line_lists_groups(s, tmp_path, capsys):
 def test_a_document_without_groups_says_nothing_about_them(s):
     state = json.dumps(s.state())
     assert '"group"' not in state and "folded" not in state
+
+
+TREES = json.loads((Path(__file__).parent / "fixtures" / "group_tree.json").read_text(encoding="utf-8"))
+
+
+def test_the_order_after_each_edit_is_what_the_page_works_out(s, monkeypatch):
+    """The same file is read by frontend/src/layers/tree.test.ts: small documents, an edit of each, and what comes of it."""
+    monkeypatch.setattr(s, "_looks_change", lambda doc: False)  # the layers have no pixels
+    marks = {"v": "visible", "c": "clip", "t": "target"}
+
+    def made(i, group, flags):
+        looks = {name: mark in flags for mark, name in marks.items()} | {"group": group}
+        return GroupLayer(id=i, name=i, **looks) if flags[0] == "g" else ImageLayer(id=i, name=i, asset="", kind="pixels", **looks)
+
+    def row(l):
+        return [l.id, l.group, ("g" if is_group(l) else "p") + "".join(m for m, name in marks.items() if getattr(l, name))]
+
+    for case in TREES:
+        s.doc.layers, cmd = [made(*r) for r in case["layers"]], case["cmd"]
+        if cmd["op"].startswith("merge"):
+            try:
+                taken = merging.merged_by(s.doc.layers, cmd)
+            except ValueError:
+                assert "refused" in case, case
+                continue
+            group = "" if cmd["op"] == "merge_visible" else layer(s, taken[-1]).group
+            result = ImageLayer(id=taken[0], name="m", asset="", kind="pixels", group=group)
+            _, gone = merging.stacked(s.doc.layers, taken, result, merging.showing(s.doc.layers, with_groups=True)[taken[0]])
+            assert (taken, sorted(gone)) == (case["taken"], case["gone"]), case
+            continue
+        if "refused" in case:
+            continue
+        doc = copy.deepcopy(s.doc)
+        getattr(s, f"_op_{cmd['op']}")(doc, cmd)
+        assert [row(l) for l in doc.layers] == case["after"], case

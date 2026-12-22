@@ -4,6 +4,7 @@
 import type { CSSProperties, PointerEvent as RPointerEvent, ReactNode, RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
 import { chooseImage, send } from "../net/socket";
+import { othersThan } from "../layers/tree";
 import { DEFAULT_TRAIN, type CPPNLayer, type HistoryRow, type Objective, type TrainEvent, type TrainSpec } from "../protocol";
 import { shownLosses } from "../kit/lastLosses";
 import { EVENT_KINDS, eventMarks, markHelp, rateSteps, type EventMark } from "../kit/events";
@@ -884,7 +885,7 @@ function GoalSettings({ objective: o, index, value, layerId, hasAlpha, onChange,
                 value={o.source === "original" ? "" : (o.layer ?? "")}
                 options={[
                   { value: "", label: "Original" },
-                  ...layers.filter((l) => l.id !== layerId).map((l) => ({ value: l.id, label: l.name })).reverse(),
+                  ...othersThan(layers, layerId).map((l) => ({ value: l.id, label: l.name })).reverse(),
                   ...(o.source === "layer" && !layers.some((l) => l.id === o.layer) ? [{ value: o.layer ?? "?", label: "Missing layer" }] : []),
                 ]}
                 onChange={(id) => onChange(id ? { source: "layer", layer: id } : { source: "original", layer: null })}
@@ -1104,7 +1105,7 @@ export function TrainTab({ layer }: { layer: CPPNLayer }) {
   const setObjective = (id: string, patch: Partial<Objective>, gesture?: string) => set({ objectives: spec.objectives.map((o) => (o.id === id ? { ...o, ...patch } : o)) }, gesture);
   const run = (action: "start" | "pause" | "resume" | "stop") => send({ type: "train", action, layer: layer.id });
 
-  const others = useApp((s) => s.doc!.layers).filter((l) => l.id !== layer.id);
+  const others = othersThan(useApp((s) => s.doc!.layers), layer.id);
   // the goal whose settings show under the tiles; the first while none is chosen
   const [chosenId, setChosenId] = useState<string | null>(null);
   const chosen = selectedGoal(spec.objectives.map((o) => o.id), chosenId);

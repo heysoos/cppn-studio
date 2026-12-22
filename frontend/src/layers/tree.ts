@@ -319,3 +319,9 @@ export const groupsAround = (layers: readonly Layer[], id: string): string[] => 
   const layer = order.byId.get(id);
   return layer ? order.above(layer).map((g) => g.id) : [];
 };
+
+/** The layers that layer `id` can aim at or read: not itself, nor the groups it is in, whose pictures hold it. */
+export const othersThan = (layers: readonly Layer[], id: string): Layer[] => {
+  const around = groupsAround(layers, id);
+  return layers.filter((l) => l.id !== id && !around.includes(l.id));
+};
