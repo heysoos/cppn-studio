@@ -255,7 +255,8 @@ def test_coordinate_noise_still_builds_inputs_every_step(session, monkeypatch):
     layer = session.doc.layers[0].id
     session.apply({"op": "set_train", "id": layer, "props": {"coord_noise": 0.5}})
     session.train_start(layer)
-    session.train_run(0.05)
+    for _ in range(3):  # each takes one step at least, however busy the computer
+        session.train_run(0.05)
     assert len(calls) == session.trainer.step > 1
 
 
