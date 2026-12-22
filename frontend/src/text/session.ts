@@ -150,7 +150,7 @@ export function bakeTextScales(ids: string[], gesture: string): void {
 // every layer is back where it started and nothing is baked
 useApp.subscribe((s, p) => {
   if (!p.transforming || s.transforming || !p.transformEdit) return;
-  const changed = p.transformEdit.starts.filter((start) => {
+  const changed = p.transformEdit.held.layers.filter((start) => {
     const now = s.doc?.layers.find((l) => l.id === start.id)?.transform;
     return now && (now.scale_x !== start.transform.scale_x || now.scale_y !== start.transform.scale_y);
   });

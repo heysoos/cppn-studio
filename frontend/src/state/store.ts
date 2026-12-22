@@ -4,8 +4,10 @@ import { fanOut, pickLayers, type PickMode } from "../multi";
 import type { TargetView } from "../targetView";
 import { create } from "zustand";
 import type { GradHistogram } from "../kit/gradChart";
-import type { Command, Doc, EffectSpec, HistoryRow, Layer, Preset, ProjectInfo, RecentProject, ServerMessage, StateMessage, TrainEvent, TrainStatus, Transform, UndoInfo } from "../protocol";
-import { maySelect, receiveHistory, receivePictures, useHistory } from "../history/steps";
+import type { Command, CopyAsked, Doc, EffectSpec, HistoryRow, Layer, Preset, ProjectInfo, RecentProject, ServerMessage, StateMessage, TrainEvent, TrainStatus, UndoInfo } from "../protocol";
+import { putBack, takeHold, type Held } from "../layers/placing";
+import { groupOf, orderOf, unfolded } from "../layers/tree";
+import { mayPass, receiveHistory, receivePictures, useHistory } from "../history/steps";
 import { applyLocal } from "./applyCmd";
 import { viewAfterResize } from "../render/scheduler";
 import { brushOnPick } from "../layers/kinds";
@@ -80,7 +82,7 @@ export type AppState = {
   setTransforming: (on: boolean) => void;
   /** While transforming: the one gesture every change goes under, where each layer started, and the
    *  tool to give back after (a brush, fill, marquee or text tool is set aside for the box). */
-  transformEdit: { gesture: string; starts: { id: string; transform: Transform }[]; tool?: Tool } | null;
+  transformEdit: { gesture: string; held: Held; tool?: Tool } | null;
   cancelTransform: () => void;
   theme: string;
   status: EngineStatus | null;
@@ -104,6 +106,8 @@ export type AppState = {
   sendCmd: (cmd: Command, gesture?: string) => void;
   send: (message: object) => void;
   select: (id: string | null, mode?: PickMode) => void;
+  /** Make one of the selected layers the main one. */
+  setMain: (id: string) => void;
   setViewport: (v: Viewport) => void;
   setViewSize: (width: number, height: number) => void;
   requestFit: () => void;
@@ -129,6 +133,9 @@ export type AppState = {
   /** The last one asked for that may change the selection, and the last edit sent that does. */
   stepSelecting: number;
   selectionSent: number;
+  /** The same for undos that may change which layers there are, and the last command that did. */
+  stepRegrouping: number;
+  layersSent: number;
   /** Ask for an undo, a redo or a jump. */
   goStep: (message: { type: "undo" } | { type: "redo" } | { type: "jump"; step: number }) => void;
   /** The selection last dropped, for Reselect. */
@@ -182,15 +189,19 @@ const EMPTY_UNDO: UndoInfo = { canUndo: false, canRedo: false, undoLabel: null, 
 
 /** Each copy the page has made and named, and the layer it is a copy of. */
 const copies = new Map<string, string>();
+/** Those of them that were asked for by themselves, not as members of a copied group. */
+const named = new Set<string>();
 export const copySource = (id: string): string | undefined => copies.get(id);
 
 /** What the page knows of copies before the engine answers: their sources' pictures are their own, a
  * solo shows them too, and they are selected, the main layer's copy last. */
-function withCopies(state: AppState, wanted: { id: string; copy?: string }[]): Partial<AppState> {
-  const made = wanted.filter((w): w is { id: string; copy: string } => !!w.copy).sort((a, b) => Number(a.id === state.selectedId) - Number(b.id === state.selectedId));
+function withCopies(state: AppState, wanted: CopyAsked[]): Partial<AppState> {
+  const made = wanted.filter((w): w is CopyAsked & { copy: string } => !!w.copy).sort((a, b) => Number(a.id === state.selectedId) - Number(b.id === state.selectedId));
   if (!made.length) return {};
-  for (const { id, copy } of made) copies.set(copy, id);
-  const keys = <T>(of: Record<string, T>) => ({ ...of, ...Object.fromEntries(made.filter(({ id }) => id in of).map(({ id, copy }) => [copy, of[id]])) });
+  const all = made.flatMap((w) => [[w.id, w.copy], ...Object.entries(w.members ?? {})]); // what a copied group holds is copied too
+  for (const [id, copy] of all) copies.set(copy, id);
+  for (const { copy } of made) named.add(copy);
+  const keys = <T>(of: Record<string, T>) => ({ ...of, ...Object.fromEntries(all.filter(([id]) => id in of).map(([id, copy]) => [copy, of[id]])) });
   const selectedIds = made.map((m) => m.copy);
   return {
     renderKeys: keys(state.renderKeys),
@@ -202,6 +213,13 @@ function withCopies(state: AppState, wanted: { id: string; copy?: string }[]): P
 
 /** Whether an edit or an undo on its way brings a selection only the engine knows. (An undo that passes no change of the selection does not: what is done after it starts at once.) */
 export const selectionComing = (state: AppState): boolean => state.lastAck < state.selecting || state.stepsDone < state.stepSelecting;
+
+/** Whether an undo on its way may change which layers there are, their order or groups: what is done next waits for it
+ *  (see input/gate.ts), or it would be done to the layers from before. */
+export const layersComing = (state: AppState): boolean => state.stepsDone < state.stepRegrouping;
+
+/** The commands that change which layers there are, their order or their groups. */
+const REGROUPING = /^(add_(cppn|image|pixels|text)|remove_layer|duplicate_layers?|paste_layers|merge_\w+|stamp_visible|move_layers?|group|ungroup)$/;
 
 /** The selection as the user makes it: a layer the engine makes for an earlier edit no longer takes it. */
 export function chosen(state: AppState, selectedIds: string[]): Pick<AppState, "selectedIds" | "selectedId" | "picks"> {
@@ -219,12 +237,15 @@ export function noteRedo(pastCopiesTo: number | null = null): void {
   redoTo = pastCopiesTo;
 }
 
+/** Whether an undo step is a duplication. */
+export const isCopying = (label: string | null | undefined): boolean => /^Duplicate (layer|group)/.test(label ?? "");
+
 /** The copies a redo has just made again: they join a solo and are selected, as when they were first made. */
 function copiesAgain(state: AppState, msg: StateMessage): string[] {
-  if (!msg.undo.undoLabel?.startsWith("Duplicate layer") && (redoTo === null || msg.history?.at !== redoTo)) return [];
+  if (!isCopying(msg.undo.undoLabel) && (redoTo === null || msg.history?.at !== redoTo)) return [];
   const had = new Set(state.doc?.layers.map((l) => l.id));
   const back = new Set(msg.doc.layers.map((l) => l.id).filter((id) => !had.has(id)));
-  return [...copies.keys()].filter((id) => back.has(id));
+  return [...named].filter((id) => back.has(id));
 }
 
 /** Each merge the engine has answered, oldest first: the result, the layers that went into it, and what was
@@ -252,13 +273,43 @@ function stillSelected(selected: string[], ids: Set<string>): string[] {
 
 /** After a delete the layer below is selected, as in Photoshop; the bottom layer going selects the new bottom. */
 function selectionAfterDelete(state: AppState, id: string): Partial<AppState> {
-  const layers = state.doc?.layers ?? [];
-  const index = layers.findIndex((l) => l.id === id);
-  const selectedIds = state.selectedIds.filter((s) => s !== id);
-  if (index < 0 || selectedIds.length) return selectedIds.length === state.selectedIds.length ? {} : { selectedIds, selectedId: selectedIds[selectedIds.length - 1] };
-  const rest = layers.filter((l) => l.id !== id);
-  const next = rest.length ? rest[Math.max(0, index - 1)].id : null;
+  const order = orderOf(state.doc?.layers ?? []);
+  const layer = order.byId.get(id);
+  if (!layer) return {};
+  const gone = new Set(order.block(layer).map((l) => l.id));
+  const selectedIds = state.selectedIds.filter((s) => !gone.has(s));
+  if (selectedIds.length) return selectedIds.length === state.selectedIds.length ? {} : { selectedIds, selectedId: selectedIds[selectedIds.length - 1] };
+  // in its own group, whose row is next when nothing is left in it
+  const siblings = order.of(groupOf(layer));
+  const at = siblings.indexOf(layer);
+  const next = (siblings[at - 1] ?? siblings[at + 1])?.id ?? (groupOf(layer) || null);
   return next ? { selectedIds: [next], selectedId: next } : { selectedIds: [], selectedId: null };
+}
+
+/** The layers each group was last made of, or gave up when ungrouped: selected in its place when it goes, by an undo or a redo. */
+const madeOf = new Map<string, string[]>();
+
+/** Layer ids across the groups that came or went between two documents, what they hold staying: a group that went
+ *  gives its place to that, and one that comes back takes its place. */
+function acrossGroups(ids: string[], before: Set<string>, now: Set<string>): string[] {
+  let out = ids;
+  for (const [group, inside] of madeOf) {
+    if (before.has(group) && !now.has(group)) out = out.flatMap((id) => (id === group ? inside : [id]));
+    else if (now.has(group) && !before.has(group) && inside.length && inside.every((id) => out.includes(id))) out = [...out.filter((id) => !inside.includes(id)), group];
+  }
+  return out;
+}
+
+/** A group just made is selected, and what an ungrouped one held. */
+function regrouped(state: AppState, cmd: Command): Partial<AppState> {
+  if (cmd.op === "group" && cmd.id) {
+    madeOf.set(cmd.id, state.selectedIds.filter((id) => cmd.ids.includes(id)));
+    return chosen(state, [cmd.id]);
+  }
+  if (cmd.op !== "ungroup" || !state.selectedIds.includes(cmd.id)) return {};
+  const inside = orderOf(state.doc!.layers).of(cmd.id).map((l) => l.id);
+  madeOf.set(cmd.id, inside);
+  return chosen(state, [...state.selectedIds.filter((id) => id !== cmd.id && !inside.includes(id)), ...inside]);
 }
 
 function applyState(state: AppState, msg: StateMessage): Partial<AppState> {
@@ -281,7 +332,9 @@ function applyState(state: AppState, msg: StateMessage): Partial<AppState> {
   const late = made ? { id: made, picks: asked } : state.madeLate;
   const created = late && ids.has(late.id) ? late.id : undefined;
   const again = copiesAgain(state, msg);
-  let selectedIds = stillSelected(acrossMerges(state.selectedIds, had, ids, "selected"), ids);
+  // (a group made of layers that were there shows no more than they do)
+  const news = created && !msg.doc.layers.some((l) => l.group === created) ? [created] : created ? [] : again;
+  let selectedIds = stillSelected(acrossGroups(acrossMerges(state.selectedIds, had, ids, "selected"), had, ids), ids);
   if (msg.select && ids.has(msg.select)) selectedIds = [msg.select];
   else if (created && late!.picks === state.picks) selectedIds = [created];
   else if (again.length && redoAt === state.picks) selectedIds = again;
@@ -304,7 +357,7 @@ function applyState(state: AppState, msg: StateMessage): Partial<AppState> {
     selectedId,
     selectedIds,
     // a deleted layer leaves the solo; a new one joins it, so what was just made can be seen
-    solo: soloAfter(acrossMerges(state.solo, had, ids, "solo"), ids, created ? [created] : again),
+    solo: soloAfter(acrossMerges(state.solo, had, ids, "solo"), ids, news),
     ...(state.message?.kind === "info" && state.message.text.startsWith(MERGING) ? { message: null } : {}),
     madeLate: null,
     needsFit: state.needsFit || replaced,
@@ -329,10 +382,15 @@ export const mergeGroups: string[][] = [];
 /** Whether a merge is under way: until its reply is in, the document here is the one from before it. */
 export const isMerging = ({ merging, lastSeq, lastAck }: AppState): boolean => !!merging && merging.seq <= lastSeq && lastAck < merging.seq;
 
-/** Whether a command names one of these layers: as the one it changes, goes above or reads from. */
+/** The keys under which a command names a layer: the one it changes, goes beside or in, or reads from. */
+const NAMING = new Set(["id", "above", "below", "group", "layer"]);
+
+/** Whether a command names one of these layers. */
 function names(value: unknown, ids: string[]): boolean {
   if (!value || typeof value !== "object") return false;
-  return Object.entries(value).some(([key, v]) => (typeof v === "string" ? (key === "id" || key === "above" || key === "layer") && ids.includes(v) : names(v, ids)));
+  if (Array.isArray(value)) return value.some((v) => (typeof v === "string" ? ids.includes(v) : names(v, ids)));
+  // (place_layers has the placements under the layers' ids)
+  return Object.entries(value).some(([key, v]) => ids.includes(key) || (typeof v === "string" ? NAMING.has(key) && ids.includes(v) : names(v, ids)));
 }
 
 /** Whether the merge under way keeps these layers from being worked on, saying so. What is done to them
@@ -402,14 +460,13 @@ export const useApp = create<AppState>()((set, get) => ({
       if (!on) return { transforming: false, transformEdit: null, tool: state.transformEdit?.tool ?? state.tool };
       // with a tool that marks the canvas, a press would paint, fill or select instead of grabbing the box
       const aside = BOX_TOOLS.has(state.tool) ? undefined : (state.transformEdit?.tool ?? state.tool);
-      const starts = selectedLayers(state).map((l) => ({ id: l.id, transform: { ...l.transform } }));
-      return { ...over, transforming: true, tool: aside ? "move" : state.tool, transformEdit: { gesture: newGestureId(), starts, tool: aside } };
+      return { ...over, transforming: true, tool: aside ? "move" : state.tool, transformEdit: { gesture: newGestureId(), held: takeHold(state.doc ?? { layers: [] } as unknown as Doc, state.selectedIds), tool: aside } };
     });
   },
   cancelTransform: () => {
     const edit = get().transformEdit;
     // the same gesture, back where it began: the engine keeps no undo step for it
-    for (const start of edit?.starts ?? []) get().sendCmd({ op: "set_layer", id: start.id, props: { transform: start.transform } }, edit!.gesture);
+    for (const cmd of edit ? putBack(edit.held) : []) get().sendCmd(cmd, edit!.gesture);
     set((state) => ({ transforming: false, transformEdit: null, tool: edit?.tool ?? state.tool }));
   },
   theme: "darkroom",
@@ -499,7 +556,7 @@ export const useApp = create<AppState>()((set, get) => ({
     for (const each of cmds) {
       const state = get();
       const seq = state.lastSeq + 1;
-      set({ doc: applyLocal(state.doc!, each), lastSeq: seq, ...(each.op === "remove_layer" ? selectionAfterDelete(state, each.id) : {}), ...(each.op === "set_selection" && { selection: each.selection }), ...((each.op === "set_selection" || each.op === "select_pixels" || (each.op === "paint" && each.on === "selection")) && { selectionSent: seq }), ...((each.op === "select_pixels" || (each.op === "paint" && each.on === "selection")) && { selecting: seq }), ...(each.op === "duplicate_layers" ? withCopies(state, each.copies) : {}) });
+      set({ doc: applyLocal(state.doc!, each), lastSeq: seq, ...(each.op === "remove_layer" ? selectionAfterDelete(state, each.id) : {}), ...(each.op === "set_selection" && { selection: each.selection }), ...((each.op === "set_selection" || each.op === "select_pixels" || (each.op === "paint" && each.on === "selection")) && { selectionSent: seq }), ...((each.op === "select_pixels" || (each.op === "paint" && each.on === "selection")) && { selecting: seq }), ...(REGROUPING.test(each.op) && { layersSent: seq }), ...(each.op === "duplicate_layers" ? withCopies(state, each.copies) : {}), ...regrouped(state, each) });
       sentAt.set(seq, state.picks);
       sender(shared ? { type: "cmd", seq, cmd: each, gesture: shared } : { type: "cmd", seq, cmd: each });
     }
@@ -509,9 +566,10 @@ export const useApp = create<AppState>()((set, get) => ({
   select: (id, mode = "only") =>
     set((state) => {
       if (id === null) return chosen(state, []);
-      const order = state.doc?.layers.map((layer) => layer.id) ?? [];
+      const order = unfolded(state.doc?.layers ?? []).map((layer) => layer.id); // a run is of the rows that show
       return chosen(state, pickLayers(order, state.selectedIds, state.selectedId, id, mode));
     }),
+  setMain: (id) => set((state) => (state.selectedIds.includes(id) ? chosen(state, [...state.selectedIds.filter((i) => i !== id), id]) : {})),
   setViewport: (viewport) => set({ viewport, settleAt: Date.now() + SETTLE_MS, needsFit: false }),
   // the view keeps its place as the space for it changes (see viewAfterResize); a fit still to come is left to it
   setViewSize: (width, height) =>
@@ -547,11 +605,13 @@ export const useApp = create<AppState>()((set, get) => ({
   stepsDone: 0,
   stepSelecting: 0,
   selectionSent: 0,
+  stepRegrouping: 0,
+  layersSent: 0,
   goStep: (message) => {
-    const { stepsAsked, stepsDone, lastAck, selectionSent } = get();
+    const { stepsAsked, stepsDone, lastAck, selectionSent, layersSent } = get();
     const step = stepsAsked + 1;
-    const selects = lastAck < selectionSent || maySelect(useHistory.getState(), step - stepsDone, message.type === "jump" ? message.step : undefined);
-    set({ stepsAsked: step, ...(selects ? { stepSelecting: step } : {}) });
+    const passes = (what: "selects" | "regroups") => mayPass(what, useHistory.getState(), step - stepsDone, message.type === "jump" ? message.step : undefined);
+    set({ stepsAsked: step, ...((lastAck < selectionSent || passes("selects")) && { stepSelecting: step }), ...((lastAck < layersSent || passes("regroups")) && { stepRegrouping: step }) });
     sender({ ...message, asked: step });
   },
   lastSelection: null,

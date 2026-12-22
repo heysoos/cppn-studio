@@ -1,10 +1,10 @@
 // What waits for the selection. The engine works out a selection made of pixels (Ctrl-click on a layer's
 // picture, a stroke in Quick mask) and the one an undo goes back to, and its picture follows. Until they
-// are here, whatever goes by the selection is held. While something is held all that the user does after
+// are here, whatever goes by the selection is held. So is all that is done after an undo that may bring or take layers. While something is held all that the user does after
 // it is held too (input/gate.ts) and then done in order, each on what the one before it left.
 import { onCover } from "../render/covers";
 import { selectionReady } from "./selection";
-import { selectionComing, useApp, type AppState } from "./store";
+import { layersComing, selectionComing, useApp, type AppState } from "./store";
 
 /** `event`: an input event to be given to the page again. `ends`: it lets something go (a button, a key), so it is never dropped. */
 type Held = { run: () => void; event?: boolean; ends?: boolean };
@@ -16,19 +16,21 @@ export function selectionPending(state: AppState): boolean {
   return selectionComing(state) || (!!state.selection && !selectionReady(state.selection));
 }
 
+const pending = (state: AppState): boolean => selectionPending(state) || layersComing(state);
+
 /** Whether something is held: what comes after it has to wait as well. */
 export const holding = (): boolean => held.length > 0 && !releasing;
 
 /** Runs `run` now, or once the selection is known. */
 export function whenSelected(run: () => void, how: Omit<Held, "run"> = {}): void {
-  if (!holding() && !selectionPending(useApp.getState())) run();
+  if (!holding() && !pending(useApp.getState())) run();
   else if (releasing) held.unshift({ run, ...how });
   else held.push({ run, ...how });
 }
 
 function release(): void {
   if (releasing || resting) return;
-  while (held.length && !selectionPending(useApp.getState())) {
+  while (held.length && !pending(useApp.getState())) {
     releasing = true;
     try {
       held.shift()!.run();

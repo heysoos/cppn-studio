@@ -8,19 +8,21 @@ import { describe as describeTarget, isTextEntry } from "../input/keys";
 import { onFrame, onMessage, send } from "../net/socket";
 import type { Command, Doc, Frame, Layer, Region } from "../protocol";
 import { fitView, paddedRegion, passServes, plan, RequestLedger, wantedRegion, type View } from "../render/scheduler";
-import { layerReach } from "../effects/space";
+import { placeHeld, putBack, takeHold, type Held } from "../layers/placing";
+import { reachesOf } from "../layers/stack";
+import { groupsAround, isGroup, orderOf } from "../layers/tree";
 import { Hold, swapped, type Shown } from "../render/hold";
 import { holdsAll } from "../render/strokes";
 import { timings } from "../render/timing";
 import { copyLayers, dropCopies, selectAll } from "../actions";
-import { lockMove, placeGroup, type Copy, type GroupMove } from "../multi";
+import { lockMove, type Copy, type GroupMove } from "../multi";
 import { clickPick, layerUnder } from "../pick";
 import { rememberColours } from "../state/recent";
 import { toolCursor } from "../cursors";
-import { contentExtent, cursorFor, grabAt, handles, inside as insideBox, layerBox, ShownExtents, stretchAt, strokeExtent, turnTo, type Box } from "../transformBox";
+import { boxAround, contentExtent, cursorFor, grabAt, handles, inside as insideBox, layerBox, ShownExtents, stretchAt, strokeExtent, turnTo, cutBox, maskExtent, type Box, type Extent } from "../transformBox";
 import { LoupeChip } from "../palette/ColourPicker";
 import { overBackground, paintDropper, setCanvasReader, showLoupe, withinView, type CanvasReader } from "../palette/eyedropper";
-import { copySource, heldByMerge, marks, mergeGroups, newGestureId, paints, selectedLayer, selectedLayers, useApp, type AppState, type Brush, type Eyedropper } from "../state/store";
+import { copySource, heldByMerge, marks, mergeGroups, newGestureId, paints, selectedLayer, useApp, type AppState, type Brush, type Eyedropper } from "../state/store";
 import { changesColours, strokeCommand } from "../state/brush";
 import { dragMode, fillCommand, fillStops, snapAngle, marqueeLabel, marqueeOutlines, marqueeResult, paintSelection, selectionBounds, selectionFromDrag, selectionReady, type Selection, type SelectionOp } from "../state/selection";
 import { quickErases } from "../state/quick";
@@ -75,8 +77,51 @@ const extents = new ShownExtents<RasterLayer>((layer) => {
   return info.content && contentExtent(info.width, info.height, doc.canvas.width_px / doc.canvas.height_px, info.content, layer.frame);
 });
 
-/** The transform box of a layer: around what it shows. `ready` is called when a missing size arrives. */
+/** The layers in a group that its transform box goes around: those shown, but not what is clipped to another, which
+ *  shows only there; when that leaves none, all of them. */
+function framed(group: Layer): Layer[] {
+  const order = orderOf(useApp.getState().doc?.layers ?? []);
+  const inside = (id: string): Layer[] =>
+    order.of(id).flatMap((l, n) => (!l.visible || (l.clip && n > 0) ? [] : isGroup(l) ? inside(l.id) : [l]));
+  const shown = inside(group.id);
+  return shown.length ? shown : order.flat(group.id).filter((l) => !isGroup(l));
+}
+
+// The box around what each mask's image shows, by the image and how it is read; and, for while that of a new image
+// is on its way, the last one known of each layer's mask.
+const maskInfo = new Map<string, { width: number; height: number; content: Extent | null } | "asking">();
+const lastMask = new Map<string, { width: number; height: number; content: Extent | null }>();
+
+/** What a layer's mask lets show, in the layer's frame; null when that is all of it, or not known. */
+function maskedTo({ id, mask }: Layer, aspect: number, ready: () => void): Extent | null {
+  if (!mask || mask.layer || !mask.linked || !mask.asset) return null;
+  const read = `${mask.asset}/info?mask=${mask.channel}&invert=${mask.invert}`;
+  if (!maskInfo.has(read)) {
+    maskInfo.set(read, "asking");
+    fetch(`/api/assets/${read}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("no such image"))))
+      .then((i) => maskInfo.set(read, { width: i.width, height: i.height, content: i.content ?? null }))
+      .catch(() => maskInfo.delete(read))
+      .finally(ready);
+  }
+  const known = maskInfo.get(read);
+  const info = known && known !== "asking" ? known : lastMask.get(id);
+  if (!info) return null;
+  lastMask.set(id, info);
+  return info.content && maskExtent(contentExtent(info.width, info.height, aspect, null), info.content, mask);
+}
+
+/** The transform box of a layer: around what it shows; a group's around all that is in it, square to how the group
+ *  has been turned. `ready` is called when a missing size arrives. */
 function boxFor(layer: Layer, aspect: number, ready: () => void): Box {
+  if (isGroup(layer)) return boxAround(layer.transform, framed(layer).map((l) => boxFor(l, aspect, ready))) ?? layerBox(layer.transform, aspect, [0, 0, 0, 0]);
+  const on = maskedTo(layer, aspect, ready);
+  const held = heldBox(layer, aspect, ready);
+  return on ? cutBox(layer.transform, held, on) : held;
+}
+
+/** The box around what a layer holds, whatever its mask hides. */
+function heldBox(layer: Layer, aspect: number, ready: () => void): Box {
   if (layer.kind === "text") return textBox(layer, ready) ?? layerBox(layer.transform, aspect);
   if (!isRaster(layer)) return layerBox(layer.transform, aspect);
   askInfo(layer, ready);
@@ -417,11 +462,12 @@ export function CanvasView() {
     const missing = (state: AppState, view: View, cached: ReturnType<Compositor["cached"]>, keys: Pick<Shown, "renderKeys" | "maskKeys">) => {
       const doc = state.doc!;
       // a layer whose effects read around each pixel is rendered that much wider, so they show no seams
-      const reach = Object.fromEntries(doc.layers.map((l) => [l.id, layerReach(l, state.effectCatalogue)]));
+      // (and so is all that a group with such effects holds)
+      const { layer: reach, mask: maskReach } = reachesOf(doc.layers, state.effectCatalogue);
       // only what the canvas shows: nothing under a layer that hides all below it; the selected layer first
       const maskOnly = state.maskView && doc.layers.some((l) => l.id === state.maskView);
       const drawn = maskOnly ? undefined : shownOf(state as Shown, state);
-      return { reach, ...plan({ doc: soloDoc(doc, state.solo), drawn, first: state.selectedId, renderKeys: keys.renderKeys, maskKeys: keys.maskKeys, view, reach, ...cached }) };
+      return { reach, maskReach, ...plan({ doc: soloDoc(doc, state.solo), drawn, first: state.selectedId, renderKeys: keys.renderKeys, maskKeys: keys.maskKeys, view, reach, maskReach, ...cached }) };
     };
     /** Go over to the new layers' pictures once they are all here, but not under a stroke. */
     const swapIn = (state: AppState, view: View) => {
@@ -502,12 +548,12 @@ export function CanvasView() {
       if (compositor.settle(shown.doc, view, shown.renderKeys, shown.maskKeys)) invalidate();
       ledger.keep(new Set(state.doc.layers.map((l) => l.id)));
       const cached = compositor.cached();
-      const { reach, ...needed } = missing(state, view, hold ? hold.cached(cached) : cached, state);
+      const { reach, maskReach, ...needed } = missing(state, view, hold ? hold.cached(cached) : cached, state);
       const request = (id: string, kind: "layer" | "mask", key: string) => {
         // a stroke the engine has not answered: the picture is asked for once its key is known. One it has: once the hand is off
         const seq = hold?.now.has(id) ? hold.ahead() : compositor.ahead(kind, id);
         if (seq !== undefined && (stroke || state.lastAck < seq)) return;
-        const wanted = kind === "layer" ? paddedRegion(region, reach[id] ?? 0, state.doc!) : region;
+        const wanted = paddedRegion(region, (kind === "layer" ? reach : maskReach)[id] ?? 0, state.doc!);
         const req = ledger.want(`${kind}:${id}`, key, JSON.stringify(wanted));
         if (req !== null) {
           send({ type: "render", layer: id, kind, region: wanted, req });
@@ -612,7 +658,7 @@ export function CanvasView() {
       if ((state.lastAck !== previous.lastAck || state.renderKeys !== previous.renderKeys || state.maskKeys !== previous.maskKeys) && compositor.answer(state.lastAck, state.renderKeys, state.maskKeys, hold?.was)) pictures += 1;
       if (state.doc !== previous.doc || state.solo !== previous.solo || state.targetView !== previous.targetView) pictures += 1;
       // the transform box closing (Esc, Enter), or the dragged layers going, ends the drag
-      if (movesLayers(drag) && ((drag.box && !state.transforming) || (state.doc !== previous.doc && !drag.starts.some((s) => state.doc?.layers.some((l) => l.id === s.id))))) endDrag();
+      if (movesLayers(drag) && ((drag.box && !state.transforming) || (state.doc !== previous.doc && !drag.held.layers.some((s) => state.doc?.layers.some((l) => l.id === s.id))))) endDrag();
       // an undo or redo in the middle of a marquee drag ends the drag: it would build on the selection undone
       if (draft?.tool === "marquee" && state.selection !== previous.selection) {
         draft = null;
@@ -762,10 +808,10 @@ export function CanvasView() {
     type Drag = { kind: "pan" | "move" | "rotate" | "scale" | "brush" | "marquee" | "fill" | "pick"; startX: number; startY: number; start: any; gesture: string; id?: string; on?: "mask" | "layer"; middle?: boolean; moved?: boolean } & Partial<Moving>;
     /** A drag that moves, turns or scales the selected layers: where each began, where the pointer
      * pressed and now is, and the selections to go back to. `copying`: a copy is made once it moves. */
-    type Moving = { starts: { id: string; transform: Layer["transform"] }[]; box?: Box; handle?: number; pressed: Pointer; at: Pointer; copying: boolean; copies?: Copy[]; selected: string[]; selection: Selection | null };
+    type Moving = { held: Held; box?: Box; handle?: number; pressed: Pointer; at: Pointer; copying: boolean; copies?: Copy[]; selected: string[]; selection: Selection | null };
     type Pointer = { clientX: number; clientY: number };
     let drag: Drag | null = null;
-    const movesLayers = (d: Drag | null): d is Drag & Moving => !!d?.starts;
+    const movesLayers = (d: Drag | null): d is Drag & Moving => !!d?.held;
     let spaceHeld = false;
     const endDrag = () => {
       drag = null;
@@ -778,9 +824,9 @@ export function CanvasView() {
       if (drag.copying) {
         if (Math.hypot(drag.at.clientX - drag.pressed.clientX, drag.at.clientY - drag.pressed.clientY) < COPY_AFTER) return;
         // what was pressed is copied, whatever is selected by now; the copies are dragged from here on
-        const place = new Map(drag.starts.map((s) => [s.id, s.transform]));
-        const copies = copyLayers([...place.keys()].sort((a, b) => Number(a === drag!.id) - Number(b === drag!.id)), drag.gesture);
-        drag.starts = copies.map(({ source, copy }) => ({ id: copy, transform: place.get(source)! }));
+        const main = groupsAround(useApp.getState().doc!.layers, drag.id!).find((g) => drag!.held!.ids.includes(g)) ?? drag.id;
+        const copies = copyLayers([...drag.held.ids].sort((a, b) => Number(a === main) - Number(b === main)), drag.gesture);
+        drag.held = takeHold(useApp.getState().doc!, copies.map((c) => c.copy)); // they lie where what they were made from does
         drag.copies = copies;
         drag.copying = false;
         showToolCursor();
@@ -804,16 +850,16 @@ export function CanvasView() {
       } else return;
       drag.moved = true;
       const { gesture } = drag;
-      for (const placed of placeGroup(drag.starts, how)) useApp.getState().sendCmd({ op: "set_layer", id: placed.id, props: { transform: placed.transform } }, gesture);
+      for (const cmd of placeHeld(drag.held, how)) useApp.getState().sendCmd(cmd, gesture);
     };
     /** Esc or undo in the middle of a Move drag: the layers go back, a copy goes, and no undo step is left. */
     const cancelMove = () => {
       if (!movesLayers(drag)) return;
-      const { starts, copies, gesture, moved, selected, selection } = drag;
+      const { held, copies, gesture, moved, selected, selection } = drag;
       endDrag();
       if (!moved) return;
       if (copies) dropCopies(copies, gesture, selected);
-      else for (const s of starts) useApp.getState().sendCmd({ op: "set_layer", id: s.id, props: { transform: s.transform } }, gesture);
+      else for (const cmd of putBack(held)) useApp.getState().sendCmd(cmd, gesture);
       // a marquee selection went along: exactly where it was, so the engine sees nothing changed
       if (useApp.getState().selection !== selection) useApp.getState().sendCmd({ op: "set_selection", selection, label: "Move selection" }, gesture);
     };
@@ -841,7 +887,8 @@ export function CanvasView() {
       if (event.button !== 0 && !panning) return;
       // the Move tool selects the layer under the pointer (Shift adds it), then drags it
       if (state.tool === "move" && !state.transforming && !panning) {
-        const pick = clickPick(state.selectedIds, layerUnderPointer(event), event.shiftKey && !event.altKey); // Alt copies what is pressed: Shift then only locks
+        const under = layerUnderPointer(event);
+        const pick = clickPick(state.selectedIds, under, event.shiftKey && !event.altKey, under ? groupsAround(state.doc.layers, under) : []); // Alt copies what is pressed: Shift then only locks
         if (pick) state.select(pick.id, pick.mode);
         state = useApp.getState();
       }
@@ -917,7 +964,7 @@ export function CanvasView() {
         drag = { kind: "marquee", startX: at[0], startY: at[1], start: null, gesture: "" };
       } else if (marks(state.tool) && brushTarget(target, state.brush.on) === "locked") {
         // the eraser on a live layer: it has no pixels to erase until it is rasterized
-        state.notify(`${layer.name} is a live layer: Rasterize it to erase its pixels, or erase its mask.`, "info");
+        state.notify(isGroup(layer) ? `${layer.name} is a group: select a layer in it to erase, or erase its mask.` : `${layer.name} is a live layer: Rasterize it to erase its pixels, or erase its mask.`, "info");
         return;
       } else if (state.tool === "fill") {
         const at = toDoc(event);
@@ -966,7 +1013,7 @@ export function CanvasView() {
         // every selected layer goes along
         const at = { clientX: event.clientX, clientY: event.clientY };
         state.keepSelection(); // the press takes hold of what is selected
-        const moving: Moving = { starts: selectedLayers(state).map((l) => ({ id: l.id, transform: { ...l.transform } })), pressed: at, at, copying: false, selected: state.selectedIds, selection: state.selection };
+        const moving: Moving = { held: takeHold(state.doc!, state.selectedIds), pressed: at, at, copying: false, selected: state.selectedIds, selection: state.selection };
         if (state.transforming) {
           // the box decides: a handle scales, the inside moves, the outside turns; Esc takes all of it back
           const box = boxFor(layer, state.doc!.canvas.width_px / state.doc!.canvas.height_px, invalidate);
@@ -1245,8 +1292,15 @@ export function CanvasView() {
     // For checking the WebGL composite against the engine's (parity checks).
     (window as any).__cppn = {
       compositor,
-      readComposite: (region: Region) => compositor.readComposite(useApp.getState().doc!, region),
+      readComposite: (region: Region) => compositor.readComposite(shownOf(scene(useApp.getState()), useApp.getState()), region), // what the canvas shows
       requestedCount: () => ledger.sent,
+      /** Whether pictures are still to come, for the document or the view as they now are. */
+      waiting: () => {
+        const state = useApp.getState();
+        if (!state.doc || hold || state.lastAck !== state.lastSeq) return true;
+        const { layers, masks } = missing(state, currentView(), compositor.cached(), state as Shown);
+        return layers.length + masks.length > 0;
+      },
       quickMask,
       store: useApp,
     };

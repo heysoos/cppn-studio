@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import dataclasses
 
+from ..document.groups import insert
 from ..document.model import TEXT_SCRIPTS, TextLayer, Transform
 from ..factory import new_text_layer
 from .fonts import default_index
@@ -61,7 +62,7 @@ def _set_props(layer: TextLayer, props: dict, error) -> None:
 class TextOps:
     def _op_add_text(self, doc, cmd):
         """A text layer: point text, or paragraph text when props has a box."""
-        from ..app.session import CommandError, _find
+        from ..app.session import CommandError
 
         layer = new_text_layer("Text")
         _set_props(layer, cmd.get("props", {}), CommandError)
@@ -73,8 +74,7 @@ class TextOps:
                 raise CommandError(f"unknown transform property {sorted(unknown)[0]!r}")
             layer.transform = Transform(**{**dataclasses.asdict(Transform()), **cmd["transform"]})
         self._own_id(doc, layer, cmd)
-        index = doc.layers.index(_find(doc, cmd["above"])) + 1 if cmd.get("above") else len(doc.layers)
-        doc.layers.insert(index, layer)
+        insert(doc, [layer], **self._slot_of(cmd))
         return "Add text", layer.id, {}
 
     def _op_set_text(self, doc, cmd):

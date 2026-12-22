@@ -14,7 +14,7 @@ export function lookOf(layer: Layer): string {
   let look = looks.get(layer);
   if (look === undefined) {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { net, z, train, trained_steps, name, ...rest } = layer as Layer & Record<string, unknown>;
+    const { net, z, train, trained_steps, name, folded, ...rest } = layer as Layer & Record<string, unknown>;
     looks.set(layer, (look = JSON.stringify(rest)));
   }
   return look;

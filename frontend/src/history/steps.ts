@@ -122,11 +122,11 @@ const KINDS: Record<string, StepKind> = {
 };
 
 /** Whether `count` undos or redos from the current step, or a jump to the step `to`, may pass one that
- * changes the selection. Which of them are done already is not known here: all within reach count. */
-export function maySelect({ steps, at }: Pick<HistoryState, "steps" | "at">, count: number, to?: number): boolean {
+ * changes the selection, or (`regroups`) the layers. Which of them are done already is not known here: all within reach count. */
+export function mayPass(what: "selects" | "regroups", { steps, at }: Pick<HistoryState, "steps" | "at">, count: number, to?: number): boolean {
   const cur = place(steps, at);
   const goal = to === undefined ? cur : place(steps, to);
-  return steps.slice(Math.max(0, Math.min(cur, goal) - count + 1), Math.max(cur, goal) + count + 1).some((s) => s.selects);
+  return steps.slice(Math.max(0, Math.min(cur, goal) - count + 1), Math.max(cur, goal) + count + 1).some((s) => s[what]);
 }
 
 /** Which icon a step gets, from the command it began with. */
@@ -139,5 +139,5 @@ export const shortLabel = (step: Step): string => (step.op === "open" ? step.lab
 
 /** Whether going from one step to a later one passes a duplication, whose copies are then selected again. */
 export function passesCopies(steps: Step[], from: number, to: number): boolean {
-  return steps.slice(from + 1, to + 1).some((s) => s.label.startsWith("Duplicate layer"));
+  return steps.slice(from + 1, to + 1).some((s) => /^Duplicate (layer|group)/.test(s.label));
 }

@@ -62,7 +62,7 @@ def _cmd_info(args) -> None:
     print(f"canvas  {c.width_px} x {c.height_px} px at {c.dpi:g} dpi  ({c.width_px / c.dpi:.2f} x {c.height_px / c.dpi:.2f} in)")
     print(f"layers  {len(doc.layers)} (bottom first)")
     for order, layer in enumerate(doc.layers):
-        detail = f"widths {layer.net.widths}" if isinstance(layer, CPPNLayer) else layer.fill if layer.kind == "fill" else f"text {layer.text[:40]!r}" if layer.kind == "text" else f"image {layer.asset}"
+        detail = "" if layer.kind == "group" else f"widths {layer.net.widths}" if isinstance(layer, CPPNLayer) else layer.fill if layer.kind == "fill" else f"text {layer.text[:40]!r}" if layer.kind == "text" else f"image {layer.asset}"
         hidden = "" if layer.visible else "  [hidden]"
         print(f"  {order:2d}  {layer.name:<20} {layer.kind:<6} {layer.blend:<11} {layer.opacity:4.0%}  {detail}{hidden}")
 
@@ -89,12 +89,12 @@ def _cmd_export(args) -> None:
     from .device import get_device
     from .export.export import export_document, export_layers
     from .project.file import load_project
-    from .render.layer import RenderContext, layer_finder
+    from .render.layer import RenderContext, of_doc
 
     device = get_device()
     with tempfile.TemporaryDirectory() as work:
         doc, nets, assets = load_project(Path(args.path), device, Path(work))
-        ctx = RenderContext(device, assets, nets, find_layer=layer_finder(doc.layers))
+        ctx = of_doc(RenderContext(device, assets, nets), doc)
         width, height, dpi = _export_size(args, doc.canvas)
         opts = ExportOptions(width, height, dpi, args.format, args.supersample, args.alpha, args.tile)
 

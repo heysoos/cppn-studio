@@ -25,6 +25,7 @@ BLEND_MODE_NAMES = (
     "color",
     "luminosity",
 )
+PASS_THROUGH = "pass_through"  # a group's own mode: its members blend with what is below the group
 
 
 def new_id() -> str:
@@ -102,7 +103,7 @@ class Mask:
     invert: bool = False
     linked: bool = False  # True: follows the layer's transform; False: fixed in document space
     channel: str = "alpha"  # "alpha" | "luma" | "r" | "g" | "b"
-    fill: float = 0.0  # the mask past the edge of its image: 0 hides (imported masks), 1 shows (painted ones)
+    fill: float = 0.0  # the mask past the edge of its image: 0 hides (imported masks), 1 goes on as at the edge (painted ones)
     # A layer's id: the mask is that layer's picture as it looks (colour settings and its own mask
     # applied), read through `channel`; the layer's own id reads its own picture. It stays live, so
     # a CPPN source follows its network. Empty: the mask is the image `asset`. Transform, linked
@@ -299,6 +300,7 @@ class CPPNLayer:
     clip: bool = False  # clipped to the layer below: it shows only where that layer does (a clipping mask)
     effects: list[Effect] = field(default_factory=list)  # applied in order, after the layer is drawn
     effects_on: bool = True  # the whole stack on or off, keeping each effect's own eye
+    group: str = ""  # the id of the group it is in; empty: none
     train: TrainSpec | None = None
     trained_steps: int = 0  # training steps behind the current weights; 0 = straight from the seed
 
@@ -325,6 +327,7 @@ class ImageLayer:
     clip: bool = False  # clipped to the layer below: it shows only where that layer does (a clipping mask)
     effects: list[Effect] = field(default_factory=list)  # applied in order, after the layer is drawn
     effects_on: bool = True  # the whole stack on or off, keeping each effect's own eye
+    group: str = ""  # the id of the group it is in; empty: none
 
 
 IMAGE_KINDS = ("image", "pixels")
@@ -361,6 +364,7 @@ class FillLayer:
     clip: bool = False  # clipped to the layer below: it shows only where that layer does (a clipping mask)
     effects: list[Effect] = field(default_factory=list)  # applied in order, after the layer is drawn
     effects_on: bool = True  # the whole stack on or off, keeping each effect's own eye
+    group: str = ""  # the id of the group it is in; empty: none
 
 
 TEXT_ALIGNS = ("left", "center", "right", "justify")
@@ -411,9 +415,35 @@ class TextLayer:
     clip: bool = False  # clipped to the layer below: it shows only where that layer does (a clipping mask)
     effects: list[Effect] = field(default_factory=list)  # applied in order, after the layer is drawn
     effects_on: bool = True  # the whole stack on or off, keeping each effect's own eye
+    group: str = ""  # the id of the group it is in; empty: none
 
 
-Layer = CPPNLayer | ImageLayer | FillLayer | TextLayer
+@dataclass(kw_only=True)
+class GroupLayer:
+    """A group of layers. Its members lie directly below it in the document's list, in one unbroken
+    run, each naming the group in `group`; groups may lie in groups (document/groups.py).
+
+    Moving, turning or scaling a group changes its members, and its image mask when that is linked.
+    `transform` follows along, and is only where its effects see it: their points, angles and sizes are
+    placed by it, as by any layer's. It moves nothing the group holds, nor its mask."""
+
+    id: str
+    name: str
+    folded: bool = False  # in the Layers panel; saved, but not part of any undo step
+    kind: str = "group"
+    visible: bool = True
+    opacity: float = 1.0
+    blend: str = PASS_THROUGH
+    transform: Transform = field(default_factory=Transform)
+    mask: Mask | None = None
+    target: bool = False  # part of the training target, with every layer in it
+    clip: bool = False  # clipped to the layer below: it shows only where that layer does (a clipping mask)
+    effects: list[Effect] = field(default_factory=list)  # applied in order, to the group's finished picture
+    effects_on: bool = True  # the whole stack on or off, keeping each effect's own eye
+    group: str = ""  # the id of the group it is in; empty: none
+
+
+Layer = CPPNLayer | ImageLayer | FillLayer | TextLayer | GroupLayer
 
 
 @dataclass

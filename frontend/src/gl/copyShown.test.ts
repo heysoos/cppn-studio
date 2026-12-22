@@ -53,7 +53,7 @@ const drawn = (d: Doc) => {
 };
 const layers = doc(cppn("a", { opacity: 0.5 }), cppn("b", { opacity: 0.5 }), cppn("c", { opacity: 0.5 }));
 const edited = doc(layers.layers[0] as any, layers.layers[1] as any, cppn("c", { opacity: 0.6 }));
-const kept = () => ["targets", "clipTargets", "readback", "last", "kept", "onScreen", "size", "window", "short", "overlay", "maskOnly"].map((k) => (comp as any)[k]);
+const kept = () => ["targets", "readback", "last", "kept", "onScreen", "size", "window", "short", "overlay", "maskOnly"].map((k) => (comp as any)[k]);
 
 beforeEach(() => {
   [live, broken, draws, read, bound] = [new Set(), 0, 0, [], { fbo: null, viewport: [0, 0, 300, 200], program: null, unit: 0 }];

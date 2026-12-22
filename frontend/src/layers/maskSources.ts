@@ -1,5 +1,6 @@
 // Where a layer's mask can come from: nothing, an image, this layer's own picture, or another layer.
 import type { Layer } from "../protocol";
+import { groupsAround } from "./tree";
 
 /** "" no mask, "image" an image, or the id of the layer the mask is read from. */
 export function maskSource(layer: Layer): string {
@@ -9,12 +10,13 @@ export function maskSource(layer: Layer): string {
 
 export function maskSources(layer: Layer, layers: Layer[]): { value: string; label: string }[] {
   const from = layer.mask?.layer;
+  const around = groupsAround(layers, layer.id); // a layer cannot read a group it is in
   return [
     { value: "", label: "None" },
     { value: "image", label: maskSource(layer) === "image" ? "An image" : "An image…" },
-    { value: layer.id, label: "This layer" },
+    { value: layer.id, label: layer.kind === "group" ? "This group" : "This layer" },
     ...layers
-      .filter((l) => l.id !== layer.id)
+      .filter((l) => l.id !== layer.id && !around.includes(l.id))
       .map((l) => ({ value: l.id, label: l.name }))
       .reverse(),
     ...(from && !layers.some((l) => l.id === from) ? [{ value: from, label: "A layer that is gone" }] : []),

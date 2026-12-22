@@ -45,8 +45,29 @@
 - **Export is now `Ctrl+Alt+Shift+S`**; it was `Ctrl+E`.
 - Fixed: undoing a delete, Rasterize or a new seed lost a network's kept original.
 
+### Groups
+
+- **Layers go in groups**, up to 10 deep: `Ctrl+G` or the folder button makes one of the selected layers, and
+  `Ctrl+Shift+G` takes it apart. Groups fold, and layers drag in and out of them. On Pass through a group changes nothing in the picture until it is given an
+  opacity or a mask; on any other blend mode, with effects or in a clip, what it holds is drawn as one picture.
+- Effects on a group follow it when it is moved, turned or scaled, as on a layer.
+- `Ctrl`-click on a group's folder selects its pixels, as on a layer's picture.
+- Several selected layers drag together in the Layers list.
+- A group moves, turns, scales, copies, deletes and merges with all it holds, can be a target, and can be read by masks, image inputs and goals.
+- Layer export lists the groups each layer is in, and the MCP tools have commands for groups.
+- Projects with groups need 0.3.2; those without still open in 0.3.1.
+- Fixed: a key pressed right after an undo or redo that brings back or removes layers acted on the layers from before it.
+- Fixed: a run did not follow changes to the weights of a target layer, or to what its mask or image inputs read.
+- Fixed: inverting a layer's mask did not redraw what reads that layer's picture.
+- Fixed: a text layer read by an image input was drawn at the wrong size.
+- Fixed: flipping several layers together did not flip those turned at an angle.
+
 ### Moving layers
 
+- A layer with a painted mask that is moved, turned or scaled no longer shows a strip where the mask's picture
+  ends: past its edge the mask goes on as it is there. This also changes such layers in projects saved before.
+  Imported masks go on hiding what lies outside them.
+- The transform box (`Ctrl+T`) of a masked layer goes round what its mask shows, when the mask moves with it.
 - **Shift locks a move** to horizontal, vertical or 45°, with the Move tool and in the transform box.
   Pressing or letting go of Shift during the drag switches at once, as it now does for turning in
   15° steps and for scaling.

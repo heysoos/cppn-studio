@@ -186,7 +186,6 @@ export const StampIcon = () => (
     <path d="M3 14h10" />
   </Icon>
 );
-/** Clip: the arrow a clipped row shows. */
 /** Quick mask: a dashed frame with a filled dot, as Photoshop's. */
 export const QuickMaskIcon = () => (
   <Icon>
@@ -204,10 +203,30 @@ export const CheckIcon = () => (
     <path d="M3 8.5l3.5 3.5L13 4.5" />
   </Icon>
 );
-export const ClipIcon = () => (
-  <Icon>
+/** Clip: the arrow a clipped row shows. */
+export const ClipIcon = ({ size }: { size?: number }) => (
+  <Icon size={size}>
     <path d="M4.500 2.500v6a2.500 2.500 0 0 0 2.500 2.500h6" />
     <path d="m10.500 8.500 2.500 2.500-2.500 2.500" />
+  </Icon>
+);
+const FOLDER = "M2 12V4.3a.8.8 0 0 1 .8-.8h3.4l1.5 1.8h5.5a.8.8 0 0 1 .8.8V12a.8.8 0 0 1-.8.8H2.8A.8.8 0 0 1 2 12Z";
+/** A group of layers. */
+export const FolderIcon = ({ size }: { size?: number }) => (
+  <Icon size={size}>
+    <path d={FOLDER} />
+  </Icon>
+);
+/** Ungroup: the folder going. */
+export const UngroupIcon = () => (
+  <Icon>
+    <path d={FOLDER} strokeDasharray="2 1.8" />
+  </Icon>
+);
+/** Folds a group's rows away; turned when they are. */
+export const FoldIcon = () => (
+  <Icon size={14}>
+    <path d="M4.5 6.2 8 9.8l3.5-3.6" />
   </Icon>
 );
 export const LayerIcon = () => (

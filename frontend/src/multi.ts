@@ -1,7 +1,7 @@
 // Working on several layers at once: which layers a click selects, how a group of layers moves,
 // turns and scales together, and which edits made to one selected layer apply to all of them.
+import { isGroup, isLowest, orderOf, PASS_THROUGH } from "./layers/tree";
 import type { Command, Layer, Transform } from "./protocol";
-import { layerGroups } from "./targetView";
 
 export type PickMode = "only" | "toggle" | "range";
 
@@ -31,7 +31,8 @@ export type GroupMove =
 
 /** A layer stretched along a turned frame about a pivot. A layer square to that frame (turned the
  * same, or a quarter turn off) stretches along its own axes; any other is resized evenly by the mean
- * of the two, as a placement cannot shear. */
+ * of the two, as a placement cannot shear, and flipped by turning it the other way. The engine's twin is
+ * `placed` in document/groups.py: tests/fixtures/place_group.json holds both to the same numbers. */
 function stretched(t: Transform, how: Extract<GroupMove, { kind: "stretch" }>): Partial<Transform> {
   const [px, py] = how.pivot;
   const [c, s] = [Math.cos(how.rotation), Math.sin(how.rotation)];
@@ -43,7 +44,8 @@ function stretched(t: Transform, how: Extract<GroupMove, { kind: "stretch" }>): 
   const quarter = Math.abs(turn - Math.round(turn)) < 1e-6;
   if (!quarter) {
     const k = Math.sqrt(Math.abs(how.fx * how.fy));
-    return { tx, ty, scale_x: t.scale_x * k, scale_y: t.scale_y * k };
+    const flipped = how.fx * how.fy < 0 && { rotation: 2 * how.rotation - t.rotation };
+    return { tx, ty, ...flipped, scale_x: t.scale_x * k * Math.sign(how.fx), scale_y: t.scale_y * k * Math.sign(how.fy) };
   }
   const swapped = Math.round(turn) % 2 === 1;
   const [ax, ay] = swapped ? [how.fy, how.fx] : [how.fx, how.fy];
@@ -74,24 +76,28 @@ export function lockMove(dx: number, dy: number): [number, number] {
   return [Math.sign(dx) * along, Math.sign(dy) * along];
 }
 
-export type Copy = { source: string; copy: string; above: string };
+/** `members`: for a group, the copy of each layer in it. */
+export type Copy = { source: string; copy: string; above: string; members?: Record<string, string> };
 
 /** The copies to make of the selected layers, in order. Each goes right above its layer. A layer that
  * others are clipped to has its copy above all of them, or they would be clipped to the copy; those of
- * them that are copied too are clipped to it. */
+ * them that are copied too are clipped to it. A group is copied with all it holds. */
 export function planCopies(layers: Layer[], selected: string[], newId: () => string): Copy[] {
   const out: Copy[] = [];
-  const add = (source: string, above: string) => {
+  const order = orderOf(layers);
+  const chosen = new Set(order.roots(selected));
+  const add = (source: Layer, above: string) => {
     const copy = newId();
-    out.push({ source, copy, above });
+    const members = isGroup(source) && Object.fromEntries(order.flat(source.id).map((l) => [l.id, newId()]));
+    out.push({ source: source.id, copy, above, ...(members && { members }) });
     return copy;
   };
-  for (const { base, clipped } of layerGroups(layers)) {
-    const chosen = clipped.filter((l) => selected.includes(l.id));
-    if (selected.includes(base.id)) {
-      let top = add(base.id, (clipped[clipped.length - 1] ?? base).id);
-      for (const l of chosen) top = add(l.id, top);
-    } else for (const l of chosen) add(l.id, l.id);
+  for (const { base, clipped } of order.units()) {
+    const over = clipped.filter((l) => chosen.has(l));
+    if (chosen.has(base)) {
+      let top = add(base, (clipped[clipped.length - 1] ?? base).id);
+      for (const l of over) top = add(l, top);
+    } else for (const l of over) add(l, l.id);
   }
   return out;
 }
@@ -104,8 +110,9 @@ export function fanOut(cmd: Command, selected: string[], layers: Layer[]): Comma
   if (selected.length < 2 || !("id" in cmd) || !cmd.id || !selected.includes(cmd.id)) return [cmd];
   const others = layers.filter((layer) => layer.id !== cmd.id && selected.includes(layer.id));
   if (cmd.op === "set_layer" && Object.keys(cmd.props).every((key) => SHARED_LAYER_PROPS.has(key))) {
-    const bottom = layers[0]?.id; // the bottom layer has nothing to be clipped to
-    return [cmd, ...others.filter((layer) => !(cmd.props.clip && layer.id === bottom)).map((layer) => ({ ...cmd, id: layer.id }))];
+    // the bottom layer of a group, or of all, has nothing to be clipped to, and only a group can pass through
+    const takes = (layer: Layer) => !(cmd.props.clip && isLowest(layers, layer)) && !(cmd.props.blend === PASS_THROUGH && !isGroup(layer));
+    return [cmd, ...others.filter(takes).map((layer) => ({ ...cmd, id: layer.id }))];
   }
   if (cmd.op === "set_net") return [cmd, ...others.filter((layer) => layer.kind === "cppn").map((layer) => ({ ...cmd, id: layer.id }))];
   return [cmd];

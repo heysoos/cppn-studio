@@ -1,6 +1,8 @@
 // Decides which layer rasters to ask the engine for. A raster is reused until its render key
 // changes or it no longer covers what is on screen at a useful resolution.
 import { shortSide } from "../effects/space";
+import { unitsOf, type Node, type ShownDoc, type Unit } from "../layers/stack";
+import { isGroup } from "../layers/tree";
 import type { Doc, Layer, Region } from "../protocol";
 
 export type View = { cx: number; cy: number; zoom: number; width: number; height: number; dpr: number };
@@ -153,16 +155,26 @@ export function hidesBelow(layer: Layer): boolean {
   return layer.kind === "cppn" && !layer.net.alpha;
 }
 
-/** The layers the canvas will show any of, top first: those under one that hides everything below are left out. */
-export function showing(layers: Layer[]): Layer[] {
+/** The layers the canvas will show any of, top first: those under one that hides everything below are left out.
+ *  A group that is drawn as one is there for its mask, before what it holds. */
+export function showing(doc: ShownDoc | Layer[]): Layer[] {
   const out: Layer[] = [];
-  for (let i = layers.length - 1; i >= 0; i--) {
-    const layer = layers[i];
-    if (!layer.visible) continue;
-    out.push(layer);
-    // a clipped layer above was drawn inside this one; a layer that hides all below ends the list
-    if (hidesBelow(layer)) break;
-  }
+  const see = (units: Unit[]): void => {
+    for (let i = units.length - 1; i >= 0; i--) {
+      const { base, clipped, shape } = units[i];
+      if (!base.layer.visible) continue; // and so is what is clipped to it
+      const add = (node: Node) => {
+        if (!node.layer.visible) return;
+        out.push(node.layer);
+        see(node.kids);
+      };
+      for (let c = clipped.length - 1; c >= 0; c--) add(clipped[c]);
+      add(base);
+      if (shape) add(shape);
+      if (hidesBelow(base.layer)) break;
+    }
+  };
+  see(unitsOf(Array.isArray(doc) ? ({ layers: doc } as unknown as Doc) : doc));
   return out;
 }
 
@@ -187,11 +199,13 @@ export type PlanInput = {
   layers: Map<string, Cached>;
   masks: Map<string, Cached>;
   view: View;
-  /** Each layer's effect reach (canvas units, its scale included); none means 0. */
+  /** How far around the view each layer's picture is read (see reachesOf); none means 0. */
   reach?: Record<string, number>;
+  /** The same for its mask. */
+  maskReach?: Record<string, number>;
   /** What the canvas draws (solo and target view applied): layers it does not show, or shows
    *  under one that hides everything below, are not asked for. Without it, every visible layer is. */
-  drawn?: Doc;
+  drawn?: ShownDoc;
   /** Asked for first (the selected layer); the rest go from the top down. */
   first?: string | null;
 };
@@ -200,14 +214,15 @@ export type PlanInput = {
 export function plan(input: PlanInput): { layers: string[]; masks: string[] } {
   const out = { layers: [] as string[], masks: [] as string[] };
   if (!wantedRegion(input.doc, input.view)) return out;
-  const layers = input.drawn ? showing(input.drawn.layers) : [...input.doc.layers].reverse().filter((l) => l.visible);
+  const layers = input.drawn ? showing(input.drawn) : [...input.doc.layers].reverse().filter((l) => l.visible);
   const first = layers.findIndex((l) => l.id === input.first);
   if (first > 0) layers.unshift(...layers.splice(first, 1));
   for (const layer of layers) {
     const key = input.renderKeys[layer.id];
-    if (key && !isFresh(input.layers.get(layer.id), key, input.doc, input.view, input.reach?.[layer.id] ?? 0)) out.layers.push(layer.id);
+    // a group has no picture to ask for: it is made here, of its members'
+    if (!isGroup(layer) && key && !isFresh(input.layers.get(layer.id), key, input.doc, input.view, input.reach?.[layer.id] ?? 0)) out.layers.push(layer.id);
     const maskKey = input.maskKeys[layer.id];
-    if (layer.mask && maskKey && !isFresh(input.masks.get(layer.id), maskKey, input.doc, input.view)) out.masks.push(layer.id);
+    if (layer.mask && maskKey && !isFresh(input.masks.get(layer.id), maskKey, input.doc, input.view, input.maskReach?.[layer.id] ?? 0)) out.masks.push(layer.id);
   }
   return out;
 }

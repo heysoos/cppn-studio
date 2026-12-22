@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
@@ -10,7 +11,8 @@ import torch
 from ..assets.sample import image_extent, sample_image
 from ..assets.store import AssetStore
 from ..color import parse_hex, parse_hex_alpha
-from ..document.model import Canvas, CPPNLayer, FillLayer, ImageLayer, Layer, NetworkSpec, TextLayer
+from ..document.groups import mask_frame
+from ..document.model import Canvas, CPPNLayer, Document, FillLayer, GroupLayer, ImageLayer, Layer, NetworkSpec, TextLayer
 from ..net import expr
 from ..net.coords import Region, canvas_region, pixel_size, region_grid, to_layer_space
 from ..net.cppn import NetRegistry
@@ -34,10 +36,17 @@ class RenderContext:
     picture_key: Callable[[Layer], str | None] | None = None
     pictures: dict = field(default_factory=dict)  # layer id -> (key, (H, W, 4) picture)
     effect_cache: dict | None = None  # export only: (layer id, pixel region) -> whole-canvas result of effects whose padding takes in half the canvas or more
+    # The document: for drawing what a group holds, and type, whose size is in its canvas's points; None: none.
+    doc: Callable[[], Document] | None = None
 
 
 def layer_finder(layers: list[Layer]) -> Callable[[str], Layer | None]:
     return lambda layer_id: next((l for l in layers if l.id == layer_id), None)
+
+
+def of_doc(ctx: RenderContext, doc: Document) -> RenderContext:
+    """A context like `ctx` that reads this document's layers, keeping no pictures of others."""
+    return dataclasses.replace(ctx, find_layer=layer_finder(doc.layers), doc=lambda: doc, picture_key=None, pictures={})
 
 
 class RenderCancelled(Exception):
@@ -117,8 +126,8 @@ def _layer_picture(layer_id: str, aspect: float, ctx: RenderContext) -> torch.Te
     if hit is not None and hit[0] == key:
         return hit[1]
     w, h = (PICTURE_PX, max(1, round(PICTURE_PX / aspect))) if aspect >= 1 else (max(1, round(PICTURE_PX * aspect)), PICTURE_PX)
-    canvas = Canvas(w, h)
-    region = canvas_region(canvas)
+    canvas = ctx.doc().canvas if ctx.doc is not None else Canvas(w, h)  # the real one: type is measured on it
+    region = canvas_region(canvas, w, h)
     rgb, alpha = _looks(source, canvas, region, ctx)
     mask = render_mask(source, canvas, region, ctx)
     if mask is not None:
@@ -223,7 +232,11 @@ def render_layer(
     ctx: RenderContext,
     should_cancel: Callable[[], bool] | None = None,
 ) -> torch.Tensor:
-    """(H, W, 4) float32 in [0, 1]."""
+    """(H, W, 4) float32 in [0, 1]. A group's is what it holds, composited by itself."""
+    if isinstance(layer, GroupLayer):
+        from ..composite.compositor import group_pixels
+
+        return group_pixels(layer, ctx.doc().layers if ctx.doc is not None else [], canvas, region, ctx, should_cancel)
     if isinstance(layer, TextLayer):
         from ..text.render import render_text
 
@@ -284,9 +297,13 @@ def render_mask(
     xy, px = at if at is not None else (region_grid(region, ctx.device), pixel_size(region))
     px = px / mask.transform.scale
     if mask.linked:
-        xy = to_layer_space(xy, layer.transform)
-        px /= layer.transform.scale
-    sampled = sample_image(ctx.assets, mask.asset, to_layer_space(xy, mask.transform), canvas.width_px / canvas.height_px, px)
+        frame = mask_frame(layer)
+        xy = to_layer_space(xy, frame)
+        px /= frame.scale
+    # past its picture's edge (one that moved with its layer) a painted mask goes on as it is at the edge
+    painted = mask.fill > 0 and not ctx.assets.has_alpha(mask.asset)
+    lxy, aspect = to_layer_space(xy, mask.transform), canvas.width_px / canvas.height_px
+    sampled = sample_image(ctx.assets, mask.asset, lxy, aspect, px, extend=painted)
 
     grey = sampled[..., :3].mean(dim=-1)
     if mask.channel in RGB:
@@ -296,8 +313,6 @@ def render_mask(
         value = sampled[..., 3] if ctx.assets.has_alpha(mask.asset) else grey
     else:
         value = grey * sampled[..., 3]
-    if mask.fill and not ctx.assets.has_alpha(mask.asset):
-        value = value + mask.fill * (1.0 - sampled[..., 3])  # past the image's edge (a mask that moved with its layer)
     return 1.0 - value if mask.invert and apply_invert else value
 
 

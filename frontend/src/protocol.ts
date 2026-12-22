@@ -17,7 +17,7 @@ export type Levels = [number, number, number, number, number];
 export type ChannelCurve = { exposure?: number; contrast?: number; levels?: Levels; points?: CurvePoint[] };
 /** The Tone curve effect's `curves`: a curve by channel, All first, then R, G, B; A bends transparency. */
 export type Curves = Partial<Record<CurveChannel, ChannelCurve>>;
-/** `fill` is the mask past the edge of its image: 0 hides (imported masks), 1 shows (painted ones). */
+/** `fill` is the mask past the edge of its image: 0 hides (imported masks), 1 goes on as at the edge (painted ones). */
 export type MaskChannel = "alpha" | "luma" | "r" | "g" | "b";
 // `layer`: a layer's id (its own included) whose picture makes the mask, live; empty or missing: the image `asset`
 export type Mask = { asset: string; transform: Transform; invert: boolean; linked: boolean; channel: MaskChannel; fill?: number; layer?: string };
@@ -108,6 +108,8 @@ type LayerBase = {
   /** Effects on the layer's pixels, applied in order, and the layer's fx switch for all of them. */
   effects: Effect[];
   effects_on: boolean;
+  /** The id of the group it is in; missing when in none. */
+  group?: string;
 };
 
 /** One setting of an effect, as the engine describes it. */
@@ -385,7 +387,11 @@ export type TextScript = "none" | "sub" | "super";
 export type TextAlign = "left" | "center" | "right" | "justify";
 export type StrokePosition = "outside" | "center" | "inside";
 export type TextLayer = LayerBase & TextProps & { kind: "text"; /** Renamed by hand: the name no longer follows the text. */ named: boolean };
-export type Layer = CPPNLayer | ImageLayer | TextLayer;
+/** A group of layers. Its members lie directly below it in the document's list, in one unbroken run (layers/tree.ts).
+ *  `blend`: "pass_through", or any layer's mode. `transform` places nothing but its effects: moving a group moves
+ *  what it holds, and this along with them (layers/placing.ts). */
+export type GroupLayer = LayerBase & { kind: "group"; /** In the Layers panel: saved, not an undo step. */ folded: boolean };
+export type Layer = CPPNLayer | ImageLayer | TextLayer | GroupLayer;
 
 export type Canvas = { width_px: number; height_px: number; dpi: number; background: string | null };
 /** `selection` is the marquee's: part of the document so that changing it is an undo step. */
@@ -394,6 +400,9 @@ export type Region = { x0: number; y0: number; x1: number; y1: number; width: nu
 
 /** [a, b, c, d, e, f]: x' = a x + c y + e, y' = b x + d y + f */
 export type Affine = [number, number, number, number, number, number];
+
+/** A copy to make: `copy` names it, `above` is the layer it goes above, `members` names the copies of what a group holds. */
+export type CopyAsked = { id: string; copy?: string; above?: string; members?: Record<string, string> };
 
 export type Command =
   | { op: "set_layer"; id: string; props: Partial<Omit<LayerBase, "id" | "mask" | "transform">> & { transform?: Partial<Transform> } }
@@ -425,7 +434,7 @@ export type Command =
   /** `copy` names the copy, `above` the layer it goes above (default: the one copied). */
   | { op: "duplicate_layer"; id: string; copy?: string; above?: string }
   /** Made in turn, as one edit: what these layers read of each other, the copies read of the copies. */
-  | { op: "duplicate_layers"; copies: { id: string; copy?: string; above?: string }[] }
+  | { op: "duplicate_layers"; copies: CopyAsked[] }
   | { op: "rasterize_layer"; id: string }
   /** Into one pixel layer, which keeps the bottom one's id; a single id merges into the layer below. */
   | { op: "merge_layers"; ids: string[] }
@@ -435,6 +444,16 @@ export type Command =
   | { op: "apply_mask"; id: string }
   | { op: "paste_layers"; above?: string | null }
   | { op: "move_layer"; id: string; index: number }
+  /** Layers (a group with all it holds) right above or below another, in the group that one is in; or on top in `group` ("": out of every group). */
+  | { op: "move_layers"; ids: string[]; above?: string; below?: string; group?: string }
+  /** Into a new group at the topmost one's place. With no ids, an empty group where `above`, `below` or `group` say. */
+  | { op: "group"; ids: string[]; id?: string; name?: string; above?: string; below?: string; group?: string }
+  | { op: "ungroup"; id: string }
+  /** What a drag of several layers, or of a group, sends: placements worked out here (`placeGroup`), as one edit. `masks`: groups'
+   *  linked image masks, by the group's id; `ids`: what is selected, which names the undo step. */
+  | { op: "place_layers"; layers: Record<string, Partial<Transform>>; masks?: Record<string, Partial<Transform>>; ids?: string[] }
+  /** How the Layers panel shows a group: saved, not an undo step. */
+  | { op: "fold_group"; id: string; folded: boolean }
   | { op: "add_effect"; id: string; kind: string; at?: number; params?: Effect["params"] }
   | { op: "set_effect"; id: string; effect: string; props: { enabled?: boolean; params?: Effect["params"] } }
   | { op: "move_effect"; id: string; effect: string; to: number }
@@ -454,7 +473,7 @@ export type Preset = { name: string; builtin: boolean; net: Partial<Omit<Network
 export type UndoInfo = { canUndo: boolean; canRedo: boolean; undoLabel: string | null; redoLabel: string | null };
 /** A step of the undo history. `op` is the command it began with, `layer` the name its layer had then
  * ("2 layers" for several; null: none), `on` the same for two steps over the same layers. */
-export type Step = { id: number; label: string; op: string; layer: string | null; on: string | null; /** It changes the selection. */ selects?: boolean };
+export type Step = { id: number; label: string; op: string; layer: string | null; on: string | null; /** It changes the selection. */ selects?: boolean; /** It changes which layers there are, their order or their groups. */ regroups?: boolean };
 /** What changed in the history: of the steps from `first` on the first `keep` stay, then come `steps`. `at`: the one the document is at. */
 export type HistoryPatch = { first: number; keep: number; steps: Step[]; at: number };
 export type ProjectInfo = { path: string | null; name: string; dirty: boolean };

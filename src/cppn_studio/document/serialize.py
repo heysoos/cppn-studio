@@ -10,6 +10,7 @@ import warnings
 
 from ..color import parse_hex, parse_hex_alpha
 from ..net import expr
+from . import groups as layer_groups
 from .model import (
     BLEND_MODE_NAMES,
     Canvas,
@@ -18,11 +19,13 @@ from .model import (
     Effect,
     FILL_STYLES,
     FillLayer,
+    GroupLayer,
     IMAGE_KINDS,
     ImageInputSpec,
     ImageLayer,
     Layer,
     Mask,
+    PASS_THROUGH,
     STROKE_POSITIONS,
     TEXT_ALIGNS,
     TEXT_SCRIPTS,
@@ -60,9 +63,14 @@ def _has_pixel_selection(data: dict) -> bool:
     return bool(chosen) and any(part["shape"] == "pixels" for part in [chosen, *chosen.get("more", ())])
 
 
+def _has_groups(data: dict) -> bool:
+    return any(layer["kind"] == "group" for layer in data["layers"])
+
+
 NEEDS_SCHEMA = (
     (10, _has_weight_groups),  # 10: groups of weights drawn their own way
     (11, _has_pixel_selection),  # 11: a selection made of pixels
+    (12, _has_groups),  # 12: groups of layers (kind "group", and each layer's `group`)
 )
 NEWEST_SCHEMA = max(SCHEMA_VERSION, *(schema for schema, _ in NEEDS_SCHEMA))
 
@@ -71,6 +79,8 @@ def _leave_out_empty(data: dict) -> None:
     for layer in data["layers"]:
         if "net" in layer and not layer["net"]["init_groups"]:
             del layer["net"]["init_groups"]
+        if not layer["group"]:
+            del layer["group"]
 
 
 ACTIVATIONS = ("tanh", "sine", "mfn")
@@ -269,6 +279,8 @@ def _layer(d: dict, schema: int = SCHEMA_VERSION) -> Layer:
         "mask": _mask(d["mask"]),
         "effects": _effects(d.get("effects", [])),
     }
+    if d["kind"] == "group":
+        return GroupLayer(**common)
     if d["kind"] == "cppn":
         net = _net(d["net"])
         train = train_spec(d.get("train"))
@@ -711,27 +723,28 @@ def validate_net(spec: NetworkSpec, z: list[float]) -> None:
 
 def _validate_sources(doc: Document) -> None:
     """A mask may read another layer, or its own layer, and a network's image inputs may read other
-    layers, but no layer may read back round to itself through others."""
-    names = {l.id: l.name for l in doc.layers}
-    reads: dict[str, set[str]] = {l.id: set() for l in doc.layers}
+    layers, but no layer may read back round to itself through others. A group reads all it holds."""
+    reads: dict[str, set[str]] = {}
     for l in doc.layers:
-        if l.mask is not None and l.mask.layer and l.mask.layer != l.id:
-            reads[l.id].add(l.mask.layer)
-        if isinstance(l, CPPNLayer):
-            for i in l.net.image_inputs:
-                if i.layer == l.id:
-                    raise DocumentError(f"layer {l.name!r}: an image input cannot read its own layer")
-                if i.layer:
-                    reads[l.id].add(i.layer)
+        if isinstance(l, CPPNLayer) and any(i.layer == l.id for i in l.net.image_inputs):
+            raise DocumentError(f"layer {l.name!r}: an image input cannot read its own layer")
+        reads[l.id] = layer_groups.reads(l)
+    for l in doc.layers:
+        if l.group:
+            reads[l.group].add(l.id)
 
-    def visit(at: str, path: set[str], start: str) -> None:
+    clear: set[str] = set()  # layers that no loop is reached from
+
+    def loops(at: str, path: set[str]) -> bool:
         for nxt in reads.get(at, ()):
-            if nxt in path:
-                raise DocumentError(f"layer {names[start]!r}: layers would read each other in a loop")
-            visit(nxt, path | {nxt}, start)
+            if nxt in path or (nxt not in clear and loops(nxt, path | {nxt})):
+                return True
+        clear.add(at)
+        return False
 
-    for start in reads:
-        visit(start, {start}, start)
+    for l in doc.layers:
+        if l.id not in clear and loops(l.id, {l.id}):
+            raise DocumentError(f"layer {l.name!r}: layers would read each other in a loop")
 
 
 def validate(doc: Document) -> None:
@@ -745,6 +758,9 @@ def validate(doc: Document) -> None:
             parse_hex(doc.canvas.background)
         except ValueError as e:
             raise DocumentError(f"canvas background {e}") from e
+    problem = layer_groups.check(doc.layers)
+    if problem:
+        raise DocumentError(problem)
     _validate_sources(doc)
 
     seen: set[str] = set()
@@ -758,7 +774,7 @@ def validate(doc: Document) -> None:
         seen.add(layer.id)
         if not _finite(layer.opacity) or not 0.0 <= layer.opacity <= 1.0:
             fail("opacity must be between 0 and 1")
-        if layer.blend not in BLEND_MODE_NAMES:
+        if layer.blend not in BLEND_MODE_NAMES and not (layer.blend == PASS_THROUGH and isinstance(layer, GroupLayer)):
             fail(f"unknown blend mode {layer.blend!r}")
         _validate_transform(layer.transform, "transform", fail)
         _validate_effects(layer, fail)
@@ -770,6 +786,8 @@ def validate(doc: Document) -> None:
                 fail(f"mask channel must be one of {MASK_CHANNELS}, got {layer.mask.channel!r}")
             if not layer.mask.layer and not layer.mask.asset:
                 fail("a mask needs an image or a layer to be made from")
+        if isinstance(layer, GroupLayer) and not isinstance(layer.folded, bool):
+            fail("folded must be true or false")
         if isinstance(layer, ImageLayer) and layer.kind not in IMAGE_KINDS:
             fail(f"an image layer's kind must be one of {IMAGE_KINDS}, got {layer.kind!r}")
         if isinstance(layer, ImageLayer) and layer.frame is not None:

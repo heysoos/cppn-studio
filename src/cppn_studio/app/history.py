@@ -20,7 +20,7 @@ from ..assets.store import AssetStore, _halve
 from ..composite.compositor import composite_region, flatten
 from ..net.coords import canvas_region
 from ..net.cppn import NetRegistry, shape_signature
-from ..render.layer import RenderCancelled, RenderContext, layer_finder
+from ..render.layer import RenderCancelled, RenderContext, of_doc
 
 BOX = (108, 72)  # a picture's largest width and height: twice what the window shows, for dense screens
 CHUNK_PX = 32768
@@ -146,7 +146,7 @@ class StepPictures:
         scale = min(BOX[0] / canvas.width_px, BOX[1] / canvas.height_px)
         region = canvas_region(canvas, max(1, round(canvas.width_px * scale)), max(1, round(canvas.height_px * scale)))
         nets = _Nets(s, step_id, check, self._built)
-        ctx = RenderContext(s.device, self._images, nets, CHUNK_PX, find_layer=layer_finder(doc.layers))
+        ctx = of_doc(RenderContext(s.device, self._images, nets, CHUNK_PX), doc)
         try:
             with torch.no_grad():
                 rgba = composite_region(doc, region, ctx)

@@ -19,6 +19,7 @@ import torch
 import torch.nn.functional as F
 
 from ..composite.compositor import composite_region, flatten, groups, layer_rgba
+from ..document.groups import Order, in_target, is_group
 from ..document.model import Canvas, Document
 from ..net.coords import Region, canvas_region, iter_tiles
 from ..render.layer import RenderCancelled, RenderContext
@@ -152,7 +153,8 @@ def export_layers(
     progress: Progress | None = None,
     should_cancel: Cancel | None = None,
 ) -> list[Path]:
-    """Export each visible layer as its own RGBA file, plus manifest.json, for restacking elsewhere.
+    """Export each visible layer as its own RGBA file, plus manifest.json, for restacking elsewhere. A group
+    has no file: the manifest gives the groups each layer is in, outermost first, with their own look.
 
     Baked in: the layer's transform, effects and mask (as alpha). Not baked: opacity
     and blend mode, which are recorded in the file name and the manifest.
@@ -163,7 +165,12 @@ def export_layers(
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     ext = ".png" if opts.format == "png8" else ".tif"
-    visible = [(order, layer) for order, layer in enumerate(doc.layers) if layer.visible and not layer.target]
+    tree = Order(doc.layers)
+    around = {layer.id: tree.above(layer)[::-1] for layer in doc.layers}
+    visible = [
+        (order, layer) for order, layer in enumerate(doc.layers)
+        if layer.visible and not is_group(layer) and not layer.target and not any(in_target(tree, g) for g in around[layer.id]) and all(g.visible for g in around[layer.id])
+    ]
     total, done = _tile_count(opts) * len(visible), 0
 
     def on_tile() -> None:
@@ -187,7 +194,10 @@ def export_layers(
                 should_cancel,
             )
             written.append(out_dir / name)
-            manifest.append({"file": name, "name": layer.name, "blend": layer.blend, "opacity": layer.opacity, "order": order})
+            entry = {"file": name, "name": layer.name, "blend": layer.blend, "opacity": layer.opacity, "order": order}
+            if around[layer.id]:
+                entry["groups"] = [{"id": g.id, "name": g.name, "blend": g.blend, "opacity": g.opacity} for g in around[layer.id]]
+            manifest.append(entry)
         (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2))
     except BaseException:
         for path in written:

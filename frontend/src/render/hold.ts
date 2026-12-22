@@ -2,8 +2,9 @@
 // at once, and their pictures take a while to come. Until then the canvas goes on drawing the layers from
 // before in their place, from the pictures it has of them: it can be moved about, and every other layer
 // changes as ever. The new pictures are kept aside and go on it together.
-import type { Doc, Frame, Layer } from "../protocol";
+import type { Doc, Frame, Layer, Transform } from "../protocol";
 import { imageOf } from "../gl/affine";
+import { groupOf, isGroup } from "../layers/tree";
 import type { Cached } from "./scheduler";
 import { holdsAll } from "./strokes";
 
@@ -63,12 +64,19 @@ export class Hold {
   /** The document changed. */
   follow(doc: Doc): void {
     const next = new Map(doc.layers.map((l) => [l.id, l]));
-    const [result] = this.now.size === 1 ? doc.layers.filter((l) => this.now.has(l.id)) : [];
+    // the one layer that comes: a merge's result, or, with a merge undone, the group that was merged
+    const roots = doc.layers.filter((l) => this.now.has(l.id) && !this.now.has(groupOf(l)));
+    const result = roots.length === 1 ? roots[0] : undefined;
     // a result that is moved takes what stands in for it along
     const { tx, ty } = result?.transform ?? this.at ?? { tx: 0, ty: 0 };
     const [dx, dy] = this.at ? [tx - this.at.tx, ty - this.at.ty] : [0, 0];
     this.at = result ? { tx, ty } : this.at;
-    const move = (l: Layer): Layer => (dx || dy ? { ...l, transform: { ...l.transform, tx: l.transform.tx + dx, ty: l.transform.ty + dy } } : l);
+    const by = <T extends { transform: Transform }>(it: T): T => ({ ...it, transform: { ...it.transform, tx: it.transform.tx + dx, ty: it.transform.ty + dy } });
+    const move = (l: Layer): Layer => {
+      if (dx || dy) l = isGroup(l) && l.mask?.linked && !l.mask.layer ? { ...by(l), mask: by(l.mask) } : by(l);
+      const group = groupOf(l); // one it was in that is ungrouped meanwhile leaves it where the result now is
+      return !group || this.was.includes(group) || next.has(group) ? l : { ...l, group: result && groupOf(result) };
+    };
     const layers = this.doc.layers.flatMap((l) => (this.was.includes(l.id) ? [move(l)] : next.has(l.id) ? [next.get(l.id)!] : []));
     doc.layers.forEach((l, i) => {
       if (this.now.has(l.id) || layers.some((o) => o.id === l.id)) return;
@@ -90,7 +98,7 @@ export class Hold {
 
   /** The layer a stroke on `id` shows on: the topmost of those standing in for it. */
   standIn(id: string): string {
-    return this.now.has(id) ? (this.doc.layers.filter((l) => this.was.includes(l.id) && l.visible).at(-1)?.id ?? id) : id;
+    return this.now.has(id) ? (this.doc.layers.filter((l) => this.was.includes(l.id) && l.visible && !isGroup(l)).at(-1)?.id ?? id) : id;
   }
 
   /** A stroke was sent for a new layer. */

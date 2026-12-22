@@ -18,6 +18,7 @@ import torch
 import torch.nn.functional as F
 
 from ..device import memory_limit
+from ..document.groups import Order, alone, in_target, read_closure, reads
 from ..document.model import CPPNLayer, Document, Objective
 from ..composite.compositor import composite_region, effected, groups, padded
 from ..effects.base import Space, sample_at, short_side
@@ -190,6 +191,14 @@ def learning_rate(spec, step: int, start_step: int) -> float:
 SLOW = ("first.", "proj.", "amp", "freq", "phase", "waves", "inp.", "zin.")  # what feeds the first hidden layer
 
 
+def _fingerprint(tensors: list[torch.Tensor]) -> list[float]:
+    """Three numbers that change when any of the weights does, read from the card once."""
+    if not tensors:
+        return []
+    flat = torch.cat([t.flatten() for t in tensors])
+    return torch.stack([flat.sum(), flat.abs().sum(), (flat * torch.arange(1, len(flat) + 1, device=flat.device)).sum()]).tolist()
+
+
 def slow_parameters(net) -> list:
     """The Fourier features and the first layer: what `first_lr` slows down."""
     return [p for name, p in net.named_parameters() if name.startswith(SLOW)]
@@ -212,6 +221,7 @@ class Trainer:
         self._opt_key = None
         self._split = False  # whether the optimiser has a slower group for the first layer
         self._targets: dict = {}
+        self._looks: tuple = (None, {})  # a document, and what _looks_key found for it
         self._vgg = None
         self._slice: dict = {}  # what the current slice trains on: document, layer, grid
         self._grid: tuple | None = None  # (key, layer-space coords, network inputs, shared_reads), kept while the key holds
@@ -546,14 +556,11 @@ class Trainer:
         """Changes when the picture an objective compares against would."""
         s = self._slice
         if o.source == "layers":  # the target layers as they are arranged now, with what is clipped onto them
-            marked = [dataclasses.asdict(l) for base, clipped in groups(s["doc"].layers) if base.target for l in (base, *clipped)]
-            return hashlib.sha1(json.dumps(marked, sort_keys=True, default=str).encode()).hexdigest()
+            return self._looks_key(None)
         if o.source == "vignette":
             return (o.size, o.softness)
         if o.source == "layer":  # that layer as it is now: its settings and, for a network, its weights
-            other = next((l for l in s["doc"].layers if l.id == o.layer), None)
-            weights = float(sum(p.detach().sum() for p in self.ctx.nets.get(other).parameters())) if isinstance(other, CPPNLayer) else 0.0
-            return (json.dumps(dataclasses.asdict(other) if other else None, sort_keys=True, default=str), weights)
+            return self._looks_key(o.layer)
         if o.source == "original":  # the layer's kept weights, seen through its current settings
             layer = s["layer"]
             settings = json.dumps([dataclasses.asdict(layer.net), layer.z, dataclasses.asdict(layer.transform), layer.effects_on, [dataclasses.asdict(e) for e in layer.effects], layer.train.through_effects], sort_keys=True, default=str)
@@ -562,6 +569,44 @@ class Trainer:
                 return ("now", *torch.stack([now.sum(), now.abs().sum(), (now * torch.arange(1, len(now) + 1, device=now.device)).sum()]).tolist(), settings)
             return (self.ctx.nets.anchor_version(layer), settings)
         return (o.asset, o.fit)
+
+    def _looks_key(self, layer_id: str | None) -> str:
+        """Changes when a layer's picture would, or (None) that of the target: with their settings, those of what
+        groups hold, of the groups they are in and of the layers they read, and the weights of every network
+        among them. Every edit makes a new document, so an answer holds as long as it is the same one. A target
+        that reads the layer being trained follows it from preview to preview, as the canvas does."""
+        doc = self._slice["doc"]
+        if self._looks[0] is not doc:
+            self._looks = (doc, {})
+        known = self._looks[1]
+        previews = self.step // max(1, self._slice["layer"].train.preview_every) if self._slice["layer"].train else 0
+        if layer_id in known and known[layer_id][0] in (None, previews):
+            return known[layer_id][1]
+        layers = doc.layers
+        order = Order(layers)
+        if layer_id is None:
+            aims = [l for base, clipped in groups(layers) if in_target(order, base) for l in (base, *clipped)]
+            around = {g.id for l in aims for g in order.above(l)}  # a target in a group that is not one has the group's look
+        else:
+            aims, around = [l for l in layers if l.id == layer_id], set()
+        used = read_closure(layers, [l.id for l in aims])
+        used |= read_closure(layers, [r for l in layers if l.id in around for r in reads(l)])
+        looks, tensors = [], []
+        for l in layers:
+            if l.id not in used and l.id not in around:
+                continue
+            row = dataclasses.asdict(l)
+            for key in ("name", "folded", "train", "trained_steps"):  # nothing of the picture
+                row.pop(key, None)
+            looks.append(row)
+            if isinstance(l, CPPNLayer) and l.id != self.layer_id:
+                tensors += [p.detach() for p in self.ctx.nets.get(l).parameters()]
+        follows = previews if self.layer_id in used else None
+        told = [layer_id, dataclasses.asdict(doc.canvas), [l.id for l in aims], looks, _fingerprint(tensors), follows]
+        key = hashlib.sha1(json.dumps(told, sort_keys=True, default=str).encode()).hexdigest()
+        if self.ctx.picture_key is not None:  # a session's document: never changed in place
+            known[layer_id] = (follows, key)
+        return key
 
     def _source_image(self, o: Objective, width: int, height: int) -> torch.Tensor:
         """(H, W, 4): what to compare against; alpha is 0 where nothing is asked for."""
@@ -579,8 +624,9 @@ class Trainer:
                 raise ValueError("the layer this objective aims at is no longer in the project: choose another")
             if other.id == s["layer"].id:
                 raise ValueError("a layer cannot be trained toward itself: choose another layer, or its original")
-            alone = dataclasses.replace(other, visible=True, target=False, clip=False)  # the layer by itself, shown or not
-            return composite_region(Document(s["doc"].canvas, [alone]), s["region"], ctx)
+            if self.layer_id in {l.id for l in Order(s["doc"].layers).block(other)}:
+                raise ValueError("a layer cannot be trained toward a group it is in: choose another layer, or its original")
+            return composite_region(Document(s["doc"].canvas, alone(s["doc"].layers, other)), s["region"], ctx)  # by itself, shown or not
         if o.source == "original":
             layer = s["layer"]
             original = CPPNNet(layer.net)

@@ -16,7 +16,7 @@ from cppn_studio.app.session import Session
 from cppn_studio.document.serialize import doc_to_json
 
 # Commands that are not undo steps, with the reason. Empty: every command is undoable.
-NOT_UNDOABLE: dict[str, str] = {}
+NOT_UNDOABLE: dict[str, str] = {"fold_group": "how the Layers panel shows a group is no edit (tests/test_groups.py)"}
 
 W, H = 64, 48
 
@@ -99,6 +99,14 @@ def _preset_cmd(s, ids):
 
 RECT = {"shape": "rect", "box": [-0.5, -0.4, 0.5, 0.4]}
 
+def _grouped(s, ids):
+    """The network and the image in a group with an opacity and a painted mask."""
+    _anchor(s, ids)
+    s.apply({"op": "group", "ids": [ids["a"], ids["img"]], "id": "g"})
+    s.apply({"op": "set_layer", "id": "g", "props": {"opacity": 0.6}})
+    s.apply({"op": "paint", "id": "g", "on": "mask", "points": [[0.0, 0.0]], "size": 0.5, "opacity": 1.0, "erase": True})
+
+
 # (op, label, setup(s, ids) or None, command(ids) -> dict)  (command may take (s, ids) via `needs_session`)
 EXAMPLES = [
     ("set_layer", "opacity", None, lambda s, i: {"op": "set_layer", "id": i["a"], "props": {"opacity": 0.4}}),
@@ -169,6 +177,14 @@ EXAMPLES = [
     ("merge_layers", "into the one below", None, lambda s, i: {"op": "merge_layers", "ids": [i["b"]]}),
     ("merge_visible", "all", _anchor, lambda s, i: {"op": "merge_visible"}),
     ("stamp_visible", "on top", None, lambda s, i: {"op": "stamp_visible"}),
+    ("remove_layer", "a group with a network", _grouped, lambda s, i: {"op": "remove_layer", "id": "g"}),
+    ("duplicate_layer", "a group with a network", _grouped, lambda s, i: {"op": "duplicate_layer", "id": "g"}),
+    ("merge_layers", "a group with a trained network", _grouped, lambda s, i: {"op": "merge_layers", "ids": ["g"]}),
+    ("group", "a network and an image", _anchor, lambda s, i: {"op": "group", "ids": [i["a"], i["img"]]}),
+    ("ungroup", "a group with an opacity", _grouped, lambda s, i: {"op": "ungroup", "id": "g"}),
+    ("move_layers", "out of a group", _grouped, lambda s, i: {"op": "move_layers", "ids": [i["a"], i["tx"]], "group": ""}),
+    ("place_layers", "a layer and a mask", _grouped, lambda s, i: {"op": "place_layers", "layers": {i["a"]: {"tx": 0.3}}, "masks": {"g": {"tx": 0.3}}}),
+    ("transform_layers", "a group", _grouped, lambda s, i: {"op": "transform_layers", "ids": ["g"], "scale": 0.5, "rotate": 0.3, "move": [0.1, 0.2]}),
     ("move_layer", "to the top", None, lambda s, i: {"op": "move_layer", "id": i["a"], "index": 4}),
     ("select_pixels", "text", None, lambda s, i: {"op": "select_pixels", "id": i["tx"]}),
     ("select_pixels", "a mask, taken from a selection", lambda s, i: s.apply({"op": "set_selection", "selection": RECT}), lambda s, i: {"op": "select_pixels", "id": i["b"], "on": "mask", "mode": "subtract"}),

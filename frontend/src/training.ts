@@ -1,4 +1,5 @@
 // What the rest of the UI needs to know about the training run, beyond the Train tab.
+import { groupsAround } from "./layers/tree";
 import { DEFAULT_TRAIN, type Doc, type Objective, type TrainStatus } from "./protocol";
 
 type Run = Pick<TrainStatus, "layer" | "status"> | null;
@@ -15,9 +16,10 @@ export function trainingMark(run: Run, layerId: string): "running" | "paused" | 
  * it. The layer's own look is left out: it changes with every training step. */
 export function othersKey(doc: Doc, renderKeys: Record<string, string | undefined>, maskKeys: Record<string, string | null | undefined>, layerId: string): string {
   const others = doc.layers.filter((l) => l.id !== layerId);
+  const around = groupsAround(doc.layers, layerId); // their pictures hold this layer's
   return JSON.stringify([
     doc.layers.findIndex((l) => l.id === layerId),
-    others.map((l) => [l.id, renderKeys[l.id] ?? null, maskKeys[l.id] ?? null, l.visible, l.opacity, l.blend, l.target, l.clip, l.effects_on ? l.effects.filter((e) => e.enabled) : [], l.mask?.invert ?? null]),
+    others.map((l) => [l.id, l.group, around.includes(l.id) || (renderKeys[l.id] ?? null), maskKeys[l.id] ?? null, l.visible, l.opacity, l.blend, l.target, l.clip, l.effects_on ? l.effects.filter((e) => e.enabled) : [], l.kind === "group" && l.transform, l.mask?.invert ?? null]),
   ]);
 }
 
