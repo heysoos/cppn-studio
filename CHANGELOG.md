@@ -2,6 +2,14 @@
 
 ## 0.3.2 (not released yet)
 
+### History
+
+- **The last edit's name shows beside undo and redo.** Click it for the steps around it, and click a step
+  to go there: undone steps are faded above the current one, and the same edit made to a layer several
+  times running is one row. Up, Down and Enter work too.
+- **All…** opens the History window: every step, up to the last 200, with a picture of the document as it
+  was. The pictures are drawn while nothing else is going on.
+
 ### Colours
 
 - **One colour window for every colour**: paint colours, gradient and palette stops, effect colours,

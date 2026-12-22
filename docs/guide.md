@@ -28,6 +28,20 @@ key caps. The layer list, the top bar, the tools and dialogs show their help the
 (the palette, All effects, dialogs) move by their title bar, reopen where you left them, and a
 double-click on the bar centres them again.
 
+## History
+
+The name beside undo and redo is the last edit. Click it for the ten steps around it, newest first;
+undone steps are faded above the current one, and the same edit made to the same layer several times
+running is one row (*Paint ×3*). Click a step to go to it, or use Up, Down and Enter; Esc closes the list.
+Later steps can still be gone back to until the next edit.
+
+**All…** opens the History window, which has every step on its own row with a picture of the document as
+it was just after it. It moves by its title bar and resizes from its corner, and can stay open while
+you work. The pictures are drawn while the app has nothing else to do, never during training.
+
+The last 200 steps are kept. Opening or starting a project empties the history; it is not saved in the
+file. Going to another step during training ends the run, which becomes a step of its own, as undo does.
+
 ## Layers
 
 - Add CPPN, image (several at once) and pixel layers (**+ Pixels**, an empty layer to paint on). Drag to reorder, double-click to rename.
@@ -222,7 +236,7 @@ any time.
 | H or Space | pan |
 | Wheel; Ctrl+0 or middle click | zoom; fit |
 | Ctrl+T | transform box: drag a side handle to stretch one way, a corner to stretch both (Shift keeps the proportions, Alt works about the centre; dragging past the opposite side flips), the inside to move (Shift: horizontal, vertical or 45°), outside it to turn (Shift: 15° steps). Enter applies, Esc cancels. Picking another tool or layer, saving, opening, exporting or resizing the canvas first asks "Apply the transformation?": Apply, Don't Apply (puts the layers back) or Cancel (stays in the box); Enter applies, Esc cancels. |
-| Ctrl+Z, Ctrl+Y | undo, redo |
+| Ctrl+Z, Ctrl+Y | undo, redo; for several steps at once, see History |
 | Ctrl+C, Ctrl+V | copy the selection's pixels (or, with none, the selected layers), paste them above the selected layer; Ctrl+Shift+C copies merged; an image from another app pastes as a layer |
 | Ctrl+S, Ctrl+E | save, export |
 

@@ -70,18 +70,23 @@
   color: var(--c-ink-dim);
 }
 
+/* a long layer name gives way, not the step's */
 .hist-what {
-  flex: 0 1 auto;
+  flex: none;
+  max-width: 75%;
+}
+
+.hist-what:last-child {
+  max-width: calc(100% - 24px);
 }
 
 .hist-row .n {
   color: var(--c-ink-faint);
 }
 
-/* a long layer name gives way before the step's does */
 .hist-row .of {
-  flex: 0 1000 auto;
-  min-width: 48px;
+  flex: 0 1 auto;
+  min-width: 0;
   margin-left: auto;
   color: var(--c-ink-faint);
   font-size: var(--fs-small);
@@ -194,6 +199,12 @@
   place-items: center;
   width: 54px;
   height: 36px;
+}
+
+/* not drawn yet */
+.hist-pic:empty {
+  background: var(--c-field);
+  border-radius: 2px;
 }
 
 /* the picture keeps the canvas's shape; the checker is for what is clear in it */
