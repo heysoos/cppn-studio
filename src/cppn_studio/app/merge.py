@@ -186,7 +186,9 @@ class MergeOps:
         with torch.no_grad():
             small = assets.add_array(_bytes(draw(region, self.ctx)))
             try:
-                layers = [dataclasses.replace(result, asset=small) if l is result else l for l in layers]
+                # held to the canvas's box: rounded to whole pixels, its own shape may be a little off the canvas's
+                small_result = dataclasses.replace(result, asset=small, frame=[region.x0, region.y0, region.x1, region.y1])
+                layers = [small_result if l is result else l for l in layers]
                 ctx = dataclasses.replace(self.ctx, find_layer=layer_finder(layers), picture_key=None, pictures={})
                 for target in {l.target for l in self.doc.layers}:
                     before = _premultiplied(composite_region(self.doc, region, self.ctx, target=target))

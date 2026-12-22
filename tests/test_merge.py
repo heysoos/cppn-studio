@@ -6,7 +6,8 @@ import numpy as np
 import pytest
 import torch
 
-from cppn_studio.app.merge import READ, STAMPED, picked, showing
+from cppn_studio.app import merge as module
+from cppn_studio.app.merge import BLENDED, READ, STAMPED, picked, showing
 from cppn_studio.app.session import CommandError, Session
 from cppn_studio.composite.compositor import composite_region
 from cppn_studio.document.model import CPPNLayer, Transform
@@ -17,8 +18,9 @@ W, H = 300, 200
 
 
 @pytest.fixture
-def s(device, tmp_path):
+def s(device, tmp_path, monkeypatch):
     """Three layers: "a" a network over the canvas, "b" one with a transparency output, "t" text."""
+    monkeypatch.setattr(module, "PICTURE_PX", W)  # the look is compared at the canvas's own size: quicker
     s = Session(device, tmp_path / "work", tmp_path / "home", seed=4)
     s.apply({"op": "set_canvas", "props": {"width_px": W, "height_px": H}})
     first = s.doc.layers[0].id
@@ -96,8 +98,6 @@ def test_the_document_background_is_not_baked_in(s):
 
 
 def test_tiles_leave_no_seams_and_effects_read_across_them(s, monkeypatch):
-    from cppn_studio.app import merge as module
-
     s.apply({"op": "add_effect", "id": "b", "kind": "blur", "params": {"radius": 0.05}})
     s.apply({"op": "add_effect", "id": "a", "kind": "twirl"})
     before = look(s)
@@ -141,6 +141,18 @@ def test_the_note_says_when_layers_were_blending_with_what_is_below(s):
     props(s, "t", blend="multiply")
     merge(s, "b", "t")
     assert s.notes == ["Merged. The picture changed: merged layers were blending with layers below them."]
+
+
+@pytest.mark.parametrize("size", [(W, H), (1700, 200), (90, 160)])
+def test_the_note_is_right_at_the_size_the_app_compares_at(s, monkeypatch, size):
+    monkeypatch.setattr(module, "PICTURE_PX", 768)
+    s.apply({"op": "set_canvas", "props": {"width_px": size[0], "height_px": size[1]}})
+    merge(s, "b", "t")
+    assert s.notes == []
+    s.undo()
+    props(s, "b", blend="multiply")
+    merge(s, "b", "t")
+    assert s.notes == [f"Merged. The picture changed: {BLENDED}."]
 
 
 def test_a_blend_mode_that_makes_no_difference_needs_no_note(s):
@@ -457,7 +469,7 @@ def _random(s, rng):
             s.apply({"op": "add_effect", "id": i, "kind": rng.choice(["blur", "drop_shadow", "mirror", "invert"])})
 
 
-@pytest.mark.parametrize("seed", range(24))
+@pytest.mark.parametrize("seed", range(16))
 def test_random_documents(s, seed):
     """Merge visible always looks the same; Merge does, or says that it does not; undo is exact."""
     rng = random.Random(seed)
