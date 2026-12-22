@@ -276,11 +276,29 @@ function selectionAfterDelete(state: AppState, id: string): Partial<AppState> {
   return next ? { selectedIds: [next], selectedId: next } : { selectedIds: [], selectedId: null };
 }
 
+/** The layers each group was last made of, or gave up when ungrouped: selected in its place when it goes, by an undo or a redo. */
+const madeOf = new Map<string, string[]>();
+
+/** Layer ids across the groups that came or went between two documents, what they hold staying: a group that went
+ *  gives its place to that, and one that comes back takes its place. */
+function acrossGroups(ids: string[], before: Set<string>, now: Set<string>): string[] {
+  let out = ids;
+  for (const [group, inside] of madeOf) {
+    if (before.has(group) && !now.has(group)) out = out.flatMap((id) => (id === group ? inside : [id]));
+    else if (now.has(group) && !before.has(group) && inside.length && inside.every((id) => out.includes(id))) out = [...out.filter((id) => !inside.includes(id)), group];
+  }
+  return out;
+}
+
 /** A group just made is selected, and what an ungrouped one held. */
 function regrouped(state: AppState, cmd: Command): Partial<AppState> {
-  if (cmd.op === "group" && cmd.id) return chosen(state, [cmd.id]);
+  if (cmd.op === "group" && cmd.id) {
+    madeOf.set(cmd.id, state.selectedIds.filter((id) => cmd.ids.includes(id)));
+    return chosen(state, [cmd.id]);
+  }
   if (cmd.op !== "ungroup" || !state.selectedIds.includes(cmd.id)) return {};
   const inside = orderOf(state.doc!.layers).of(cmd.id).map((l) => l.id);
+  madeOf.set(cmd.id, inside);
   return chosen(state, [...state.selectedIds.filter((id) => id !== cmd.id && !inside.includes(id)), ...inside]);
 }
 
@@ -304,7 +322,9 @@ function applyState(state: AppState, msg: StateMessage): Partial<AppState> {
   const late = made ? { id: made, picks: asked } : state.madeLate;
   const created = late && ids.has(late.id) ? late.id : undefined;
   const again = copiesAgain(state, msg);
-  let selectedIds = stillSelected(acrossMerges(state.selectedIds, had, ids, "selected"), ids);
+  // (a group made of layers that were there shows no more than they do)
+  const news = created && !msg.doc.layers.some((l) => l.group === created) ? [created] : created ? [] : again;
+  let selectedIds = stillSelected(acrossGroups(acrossMerges(state.selectedIds, had, ids, "selected"), had, ids), ids);
   if (msg.select && ids.has(msg.select)) selectedIds = [msg.select];
   else if (created && late!.picks === state.picks) selectedIds = [created];
   else if (again.length && redoAt === state.picks) selectedIds = again;
@@ -327,7 +347,7 @@ function applyState(state: AppState, msg: StateMessage): Partial<AppState> {
     selectedId,
     selectedIds,
     // a deleted layer leaves the solo; a new one joins it, so what was just made can be seen
-    solo: soloAfter(acrossMerges(state.solo, had, ids, "solo"), ids, created ? [created] : again),
+    solo: soloAfter(acrossMerges(state.solo, had, ids, "solo"), ids, news),
     ...(state.message?.kind === "info" && state.message.text.startsWith(MERGING) ? { message: null } : {}),
     madeLate: null,
     needsFit: state.needsFit || replaced,

@@ -994,6 +994,10 @@ button.swatch {
   outline-offset: 2px;
 }
 
+.layer-list[data-ctrl] .group-folder:hover {
+  outline-offset: 0; /* clear of the fold arrow */
+}
+
 .mask-thumb {
   display: block;
   width: 100%;
