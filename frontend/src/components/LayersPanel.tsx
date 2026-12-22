@@ -11,12 +11,12 @@ import { canvasRect } from "../render/scheduler";
 import { drawOwnLook, lookKey, rawPicture, type RawPicture } from "../render/ownLook";
 import { thumbAsk } from "../render/thumbs";
 import { isSoloing, toggleSolo } from "../solo";
-import { newGestureId, paints, useApp } from "../state/store";
+import { copySource, newGestureId, paints, useApp } from "../state/store";
 import { Icon } from "../effects/icons";
 import { hasPixels, layerKind } from "../layers/kinds";
 import { dropIndex, dropSide, type Side } from "../layers/reorder";
 import { TextThumb } from "../text/CharacterBar";
-import { afterTransform, applyMask, chooseTool, rasterize } from "../actions";
+import { afterTransform, applyMask, chooseTool, duplicateSelected, rasterize } from "../actions";
 import { liveRun, trainingMark } from "../training";
 import { IconButton, pretty, Segmented, Select } from "./controls";
 import { ApplyMaskIcon, BrushIcon, ClipIcon, CopyIcon, DeleteMaskIcon, EyeIcon, GoToIcon, ImageIcon, MaskIcon, PixelsIcon, StopIcon, PlusIcon, TargetIcon, TrashIcon, TypeIcon } from "./icons";
@@ -64,9 +64,12 @@ export function opacityProps(layer: Pick<Layer, "id" | "opacity">, sendCmd: (cmd
   };
 }
 
+/** The last small picture of each layer. */
+const lastThumbs = new Map<string, RawPicture>();
+
 export function Thumb({ layer, view = "list", painting, onPick }: { layer: Layer; view?: string; painting?: boolean; onPick?: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const raw = useRef<RawPicture | null>(null);
+  const raw = useRef<RawPicture | null>(lastThumbs.get(layer.id) ?? lastThumbs.get(copySource(layer.id) ?? "") ?? null); // a new copy shows its source's until its own is here
   const [got, setGot] = useState(0);
   const look = lookKey(layer, Infinity, !!raw.current?.toLocal); // a thumbnail carries its placement: a drag does not redraw it
   const catalogue = useApp((s) => s.effectCatalogue);
@@ -83,6 +86,7 @@ export function Thumb({ layer, view = "list", painting, onPick }: { layer: Layer
     const off = onFrame("thumb", (frame) => {
       if (!ask.takes(frame.header)) return;
       raw.current = rawPicture(frame);
+      lastThumbs.set(layer.id, raw.current);
       setGot((n) => n + 1);
     });
     // wait for the big render to go first; thumbnails are the least urgent thing on screen
@@ -474,7 +478,7 @@ export function LayersPanel() {
           >
             <BrushIcon />
           </IconButton>
-          <IconButton title="Duplicate" help="Duplicates the selected layer." keys="`Ctrl+D`" disabled={!selected || transforming} onClick={() => selected && sendCmd({ op: "duplicate_layer", id: selected.id })}>
+          <IconButton title="Duplicate" help="Duplicates the selected layers in place." keys="`Ctrl+J`" disabled={!selected || transforming} onClick={duplicateSelected}>
             <CopyIcon />
           </IconButton>
           <IconButton title="Delete" help="Deletes the selected layer." keys="`Delete`" disabled={!selected || transforming} onClick={() => selected && sendCmd({ op: "remove_layer", id: selected.id })}>

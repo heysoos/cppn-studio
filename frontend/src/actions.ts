@@ -1,10 +1,11 @@
 // File and edit actions shared by the menus and keyboard shortcuts.
 import { create } from "zustand";
 import { brushTarget } from "./layers/kinds";
+import { planCopies, type Copy } from "./multi";
 import { pick, send, uploadAsset } from "./net/socket";
 import { showClearing } from "./render/clearing";
 import { canvasRect } from "./render/scheduler";
-import { newGestureId, selectedLayer, selectedLayers, useApp, type AppState, type Tool } from "./state/store";
+import { chosen, newGestureId, noteRedo, selectedLayer, selectedLayers, useApp, type AppState, type Tool } from "./state/store";
 import type { Selection } from "./state/selection";
 
 /** A question: Cancel, the action named on its button (`ok`, the default: Enter), and optionally a
@@ -120,14 +121,31 @@ export function undo(): void {
 
 /** Redo: nothing to redo inside a free transform. */
 export function redo(): void {
-  if (!useApp.getState().transforming) send({ type: "redo" });
+  if (useApp.getState().transforming) return;
+  noteRedo();
+  send({ type: "redo" });
 }
 
 export function duplicateSelected(): void {
   const state = useApp.getState();
   if (state.transforming) return; // greyed out during a free transform, as in Photoshop
-  const step = newGestureId();
-  for (const layer of selectedLayers(state)) state.sendCmd({ op: "duplicate_layer", id: layer.id }, step);
+  copyLayers(state.selectedIds, newGestureId());
+}
+
+/** Duplicate layers in place (the main one last) and select the copies, which show at once. */
+export function copyLayers(ids: string[], gesture: string): Copy[] {
+  const { doc, sendCmd } = useApp.getState();
+  const made = planCopies(doc?.layers ?? [], ids, () => `copy-${newGestureId()}`);
+  if (!made.length) return made;
+  useApp.setState((state) => chosen(state, ids)); // the copies take the selection over from their sources
+  sendCmd({ op: "duplicate_layers", copies: made.map(({ source, copy, above }) => ({ id: source, copy, above })) }, gesture);
+  return made;
+}
+
+/** Take copies back in the gesture that made them, which leaves no undo step, and select `selected` again. */
+export function dropCopies(made: Copy[], gesture: string, selected: string[]): void {
+  for (const { copy } of made) useApp.getState().sendCmd({ op: "remove_layer", id: copy }, gesture);
+  useApp.setState((state) => chosen(state, selected));
 }
 
 /** Ctrl+C. With a selection: the pixels inside it of the selected layer as it looks (of its mask
@@ -230,9 +248,10 @@ export function deleteSelected(): void {
   for (const layer of selectedLayers(state)) state.sendCmd({ op: "remove_layer", id: layer.id }, step);
 }
 
-/** Move the selected layer by a number of screen pixels (arrow keys). */
+/** Move the selected layers by a number of the document's pixels (arrow keys). */
 export function nudgeSelected(dx: number, dy: number, gesture: string): void {
   const state = useApp.getState();
-  const k = 1 / state.viewport.zoom;
+  if (!state.doc) return;
+  const k = 2 / state.doc.canvas.height_px; // the canvas is 2 units tall
   for (const layer of selectedLayers(state)) state.sendCmd({ op: "set_layer", id: layer.id, props: { transform: { tx: layer.transform.tx + dx * k, ty: layer.transform.ty + dy * k } } }, gesture);
 }

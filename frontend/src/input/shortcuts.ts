@@ -12,8 +12,16 @@ const TOOLS: Record<string, Tool> = { v: "move", h: "hand", b: "brush", e: "eras
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const NUDGE_GROUP_MS = 600;
 
-let nudge = { gesture: "", at: 0 };
+let nudge = { gesture: "", at: 0, what: "" };
 
+/** The undo step an arrow press belongs to: a held key's, or a quick run of presses', is one step, as
+ * long as they move the same thing. */
+function nudgeGesture(what: string, repeat: boolean): string {
+  const now = Date.now();
+  if (what !== nudge.what || (!repeat && now - nudge.at > NUDGE_GROUP_MS)) nudge.gesture = newGestureId();
+  nudge = { gesture: nudge.gesture, at: now, what };
+  return nudge.gesture;
+}
 
 /** Whether the brush is painting the selected layer's mask. */
 function onMask(state: AppState): boolean {
@@ -30,6 +38,7 @@ export function onShortcut(event: KeyboardEvent): void {
   const ui = useUi.getState();
   const state = useApp.getState();
   const focused = describe(event.target);
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "j") event.preventDefault(); // never the browser's downloads
   if ((focused && isTextEntry(focused)) || ui.dialog || ui.confirm || state.recovery || !state.doc) return;
   const mod = event.ctrlKey || event.metaKey;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
@@ -49,7 +58,9 @@ export function onShortcut(event: KeyboardEvent): void {
     const r = canvasRect(state.doc);
     state.setSelection({ shape: "rect", box: [r.x0, r.y0, r.x1, r.y1] }, "Select all");
   } else if (mod && event.shiftKey && key === "i" && state.selection) state.setSelection(invertSelection(state.selection), "Invert selection");
-  else if (mod && key === "d") duplicateSelected();
+  else if (mod && (key === "d" || (key === "j" && !event.shiftKey))) {
+    if (!event.repeat) duplicateSelected(); // a held key makes one copy
+  }
   else if (mod && key === "t") state.setTransforming(!state.transforming);
   else if (!mod && state.transforming && key === "Escape") state.cancelTransform();
   else if (!mod && state.transforming && key === "Enter") state.setTransforming(false);
@@ -72,20 +83,15 @@ export function onShortcut(event: KeyboardEvent): void {
   else if (!mod && (change = colourKey(state.brush, key, colourOnMask(state)))) state.setBrush(change);
   else if (!mod && TOOLS[key]) chooseTool(TOOLS[key]);
   else if (!mod && paints(state.tool) && (change = brushKey(state.brush, key, event.shiftKey, onMask(state), state.tool))) state.setBrush(change);
+  else if (ARROWS[key] && (event.defaultPrevented || focused?.role === "combobox")) handled = false; // the control in focus had it
   else if (!mod && ARROWS[key] && state.tool === "marquee") {
     // with the marquee, the arrows move the selection, never the layer
     const step = (event.shiftKey ? 10 : 1) / state.viewport.zoom;
-    const now = Date.now();
-    if (now - nudge.at > NUDGE_GROUP_MS) nudge.gesture = newGestureId();
-    nudge.at = now; // a run of nudges is one undo step, as it is for a layer
-    if (state.selection) state.setSelection(moveSelection(state.selection, ARROWS[key][0] * step, ARROWS[key][1] * step), "Move selection", nudge.gesture);
+    if (state.selection) state.setSelection(moveSelection(state.selection, ARROWS[key][0] * step, ARROWS[key][1] * step), "Move selection", nudgeGesture("selection", event.repeat));
   } else if (!mod && ARROWS[key] && !(focused && keepsArrowKeys(focused))) {
-    const now = Date.now();
-    if (now - nudge.at > NUDGE_GROUP_MS) nudge.gesture = newGestureId();
-    nudge.at = now;
     const step = event.shiftKey ? 10 : 1;
     // in transform mode a nudge is part of the transform, which Esc takes back whole
-    nudgeSelected(ARROWS[key][0] * step, ARROWS[key][1] * step, state.transformEdit?.gesture ?? nudge.gesture);
+    nudgeSelected(ARROWS[key][0] * step, ARROWS[key][1] * step, state.transformEdit?.gesture ?? nudgeGesture(state.selectedIds.join(), event.repeat));
   } else handled = false;
 
   if (handled && !native) event.preventDefault();

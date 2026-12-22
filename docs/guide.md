@@ -207,7 +207,9 @@ any time.
 
 | Key | Tool |
 |---|---|
-| V | move: click selects the layer under the pointer (Shift adds it), drag moves the selected layers; double-click text to edit it |
+| V | move: click selects the layer under the pointer (Shift adds it), drag moves the selected layers; Shift during the drag locks it to horizontal, vertical or 45°; Alt-drag moves a copy of the pressed layer (or of all the selected ones, if it is one of them), and with Shift a copy straight across or down; Esc cancels a drag; double-click text to edit it |
+| Arrows | move the selected layers 1 pixel of the document, Shift 10; a held key is one undo step |
+| Ctrl+J | duplicate the selected layers in place (Ctrl+D too, while no area is selected). Layers copied together keep to each other: a mask, image input or goal made from one of them is made from its copy |
 | B | brush: `[` `]` size, Shift+`[` `]` hardness, 0-9 opacity (0 is 100%), X swaps the colours (on a mask, hide and reveal), D: default colours (white over black) |
 | E | eraser: the same keys; removes pixels, on a mask hides |
 | M | marquee: Shift square, Alt from the centre; with a selection Shift-drag adds, Alt-drag subtracts, drag inside or the arrows move it; Ctrl+A all, Ctrl+Shift+I invert, Ctrl+D or Esc deselects, Ctrl+Shift+D reselects; Delete empties the selection, Ctrl+X cuts it; each change to the selection is an undo step |
@@ -215,7 +217,7 @@ any time.
 | T | text: click for point text, drag a box for paragraph text |
 | H or Space | pan |
 | Wheel; Ctrl+0 or middle click | zoom; fit |
-| Ctrl+T | transform box: drag a side handle to stretch one way, a corner to stretch both (Shift keeps the proportions, Alt works about the centre; dragging past the opposite side flips), the inside to move, outside it to turn (Shift: 15° steps). Enter applies, Esc cancels. Picking another tool or layer, saving, opening, exporting or resizing the canvas first asks "Apply the transformation?": Apply, Don't Apply (puts the layers back) or Cancel (stays in the box); Enter applies, Esc cancels. |
+| Ctrl+T | transform box: drag a side handle to stretch one way, a corner to stretch both (Shift keeps the proportions, Alt works about the centre; dragging past the opposite side flips), the inside to move (Shift: horizontal, vertical or 45°), outside it to turn (Shift: 15° steps). Enter applies, Esc cancels. Picking another tool or layer, saving, opening, exporting or resizing the canvas first asks "Apply the transformation?": Apply, Don't Apply (puts the layers back) or Cancel (stays in the box); Enter applies, Esc cancels. |
 | Ctrl+Z, Ctrl+Y | undo, redo |
 | Ctrl+C, Ctrl+V | copy the selection's pixels (or, with none, the selected layers), paste them above the selected layer; Ctrl+Shift+C copies merged; an image from another app pastes as a layer |
 | Ctrl+S, Ctrl+E | save, export |

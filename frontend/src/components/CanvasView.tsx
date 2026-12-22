@@ -11,15 +11,18 @@ import { fitView, paddedRegion, passServes, plan, RequestLedger, wantedRegion, t
 import { layerReach } from "../effects/space";
 import { PendingStrokes } from "../render/strokes";
 import { timings } from "../render/timing";
-import { placeGroup, type GroupMove } from "../multi";
+import { copyLayers, dropCopies } from "../actions";
+import { lockMove, placeGroup, type Copy, type GroupMove } from "../multi";
 import { clickPick, layerUnder } from "../pick";
 import { rememberColours } from "../state/recent";
 import { toolCursor } from "../cursors";
-import { contentExtent, cursorFor, grabAt, handles, inside as insideBox, layerBox, stretchAt, type Box } from "../transformBox";
+import { contentExtent, cursorFor, grabAt, handles, inside as insideBox, layerBox, stretchAt, turnTo, type Box } from "../transformBox";
 
 /** How near (screen pixels) a Move-tool click must come to a pixel or image layer's pixels to pick it. */
 const PICK_REACH = 4;
-import { marks, newGestureId, paints, selectedLayer, selectedLayers, useApp, type Brush, type Eyedropper } from "../state/store";
+/** How far (screen pixels) an Alt-drag goes before it makes its copy: a click makes none. */
+const COPY_AFTER = 3;
+import { copySource, marks, newGestureId, paints, selectedLayer, selectedLayers, useApp, type Brush, type Eyedropper } from "../state/store";
 import { strokeCommand } from "../state/brush";
 import { dragMode, fillCommand, fillStops, snapAngle, marqueeLabel, marqueeOutlines, marqueeResult, paintSelection, selectionBounds, type Selection, type SelectionOp } from "../state/selection";
 import { Ants, MARCH_MS } from "../render/ants";
@@ -305,6 +308,7 @@ export function CanvasView() {
     };
     let frameHandle = 0;
     let pumpTimer = 0;
+    const dressed = new Set<string>(); // the copies given their source's pictures
 
     // The selection's outline: marching ants once it is made, standing still while a marquee is dragged.
     const ants = new Ants();
@@ -353,6 +357,13 @@ export function CanvasView() {
       const state = useApp.getState();
       if (!state.doc || state.viewSize.width === 0) return;
       const view = currentView();
+      // a copy just made shows its source's pictures until the engine has drawn its own
+      for (const { id } of state.doc.layers) {
+        const source = copySource(id);
+        if (!source || dressed.has(id)) continue;
+        dressed.add(id);
+        compositor.copyPictures(source, id);
+      }
       compositor.settle(state.doc, view, state.renderKeys, state.maskKeys);
       const layer = selectedLayer(state);
       const brush = paints(state.tool) && layer ? state.brush : null;
@@ -454,7 +465,11 @@ export function CanvasView() {
     observer.observe(wrap);
     resize();
 
-    wrap.style.cursor = toolCursor(useApp.getState().tool, !!useApp.getState().eyedropper);
+    let altDown = false; // Alt held: the Move tool would drag a copy
+    const showToolCursor = () => {
+      const { tool, eyedropper, transforming } = useApp.getState();
+      wrap.style.cursor = toolCursor(tool, !!eyedropper, !transforming && (altDown || !!drag?.copies));
+    };
     // the gesture the drag under way holds (see holdGesture): released however the drag ends
     let endHold: (() => void) | null = null;
     const release = () => {
@@ -462,6 +477,8 @@ export function CanvasView() {
       endHold = null;
     };
     const unsubscribe = useApp.subscribe((state, previous) => {
+      // the transform box closing (Esc, Enter), or the dragged layers going, ends the drag
+      if (movesLayers(drag) && ((drag.box && !state.transforming) || (state.doc !== previous.doc && !drag.starts.some((s) => state.doc?.layers.some((l) => l.id === s.id))))) endDrag();
       // an undo or redo in the middle of a marquee drag ends the drag: it would build on the selection undone
       if (draft?.tool === "marquee" && state.selection !== previous.selection) {
         draft = null;
@@ -470,7 +487,7 @@ export function CanvasView() {
         invalidate();
       }
       if (state.tool !== previous.tool || state.brush !== previous.brush || state.maskView !== previous.maskView || state.maskOverlay !== previous.maskOverlay || state.selectedId !== previous.selectedId || state.solo !== previous.solo || state.transforming !== previous.transforming || state.eyedropper !== previous.eyedropper) {
-        wrap.style.cursor = toolCursor(state.tool, !!state.eyedropper);
+        showToolCursor();
         invalidate();
       }
       if (state.doc && state.needsFit && state.viewSize.width > 0) {
@@ -505,7 +522,7 @@ export function CanvasView() {
     });
 
     // ---------------------------------------------------------------- tools
-    const toDoc = (event: PointerEvent | WheelEvent): [number, number] => {
+    const toDoc = (event: { clientX: number; clientY: number }): [number, number] => {
       const rect = wrap.getBoundingClientRect();
       const { viewport } = useApp.getState();
       return [viewport.cx + (event.clientX - rect.left - rect.width / 2) / viewport.zoom, viewport.cy + (event.clientY - rect.top - rect.height / 2) / viewport.zoom];
@@ -556,10 +573,69 @@ export function CanvasView() {
     };
     // the last stroke's end, so Shift-click can draw straight on from it
     let lastDab: { id: string; at: [number, number]; above?: string } | null = null;
-    let drag: null | { kind: "pan" | "move" | "rotate" | "scale" | "brush" | "marquee" | "fill" | "pick"; startX: number; startY: number; start: any; gesture: string; id?: string; on?: "mask" | "layer"; starts?: { id: string; transform: Layer["transform"] }[]; middle?: boolean; moved?: boolean; box?: Box; handle?: number } = null;
+    type Drag = { kind: "pan" | "move" | "rotate" | "scale" | "brush" | "marquee" | "fill" | "pick"; startX: number; startY: number; start: any; gesture: string; id?: string; on?: "mask" | "layer"; middle?: boolean; moved?: boolean } & Partial<Moving>;
+    /** A drag that moves, turns or scales the selected layers: where each began, where the pointer
+     * pressed and now is, and the selections to go back to. `copying`: a copy is made once it moves. */
+    type Moving = { starts: { id: string; transform: Layer["transform"] }[]; box?: Box; handle?: number; pressed: Pointer; at: Pointer; copying: boolean; copies?: Copy[]; selected: string[]; selection: Selection | null };
+    type Pointer = { clientX: number; clientY: number };
+    let drag: Drag | null = null;
+    const movesLayers = (d: Drag | null): d is Drag & Moving => !!d?.starts;
     let spaceHeld = false;
+    const endDrag = () => {
+      drag = null;
+      release();
+      showToolCursor();
+    };
+    /** Put the dragged layers where the pointer has them, with Shift and Alt as they are now. */
+    const dragLayers = (shift: boolean, alt: boolean) => {
+      if (!movesLayers(drag)) return;
+      if (drag.copying) {
+        if (Math.hypot(drag.at.clientX - drag.pressed.clientX, drag.at.clientY - drag.pressed.clientY) < COPY_AFTER) return;
+        // what was pressed is copied, whatever is selected by now; the copies are dragged from here on
+        const place = new Map(drag.starts.map((s) => [s.id, s.transform]));
+        const copies = copyLayers([...place.keys()].sort((a, b) => Number(a === drag!.id) - Number(b === drag!.id)), drag.gesture);
+        drag.starts = copies.map(({ source, copy }) => ({ id: copy, transform: place.get(source)! }));
+        drag.copies = copies;
+        drag.copying = false;
+        showToolCursor();
+      }
+      const [x, y] = toDoc(drag.at);
+      const t = drag.start;
+      let how: GroupMove;
+      if (drag.kind === "move") {
+        let [dx, dy] = [x - drag.startX, y - drag.startY];
+        if (shift) [dx, dy] = lockMove(dx, dy);
+        how = { kind: "move", dx, dy };
+      } else if (drag.kind === "rotate") {
+        // the transform box turns about its centre
+        const pivot: [number, number] = drag.box ? drag.box.centre : [t.tx, t.ty];
+        how = { kind: "rotate", pivot, angle: turnTo(pivot, [drag.startX, drag.startY], [x, y], t.rotation, shift) - t.rotation };
+      } else if (drag.box && drag.handle !== undefined) {
+        // a handle of the transform box: a side stretches its axis, a corner both (Shift keeps the
+        // proportions); the opposite handle stays put, or the centre with Alt
+        const { pivot: about, fx, fy } = stretchAt(drag.box, drag.handle, x, y, t.rotation, shift, alt);
+        how = { kind: "stretch", pivot: about, rotation: t.rotation, fx, fy };
+      } else return;
+      drag.moved = true;
+      const { gesture } = drag;
+      for (const placed of placeGroup(drag.starts, how)) useApp.getState().sendCmd({ op: "set_layer", id: placed.id, props: { transform: placed.transform } }, gesture);
+    };
+    /** Esc or undo in the middle of a Move drag: the layers go back, a copy goes, and no undo step is left. */
+    const cancelMove = () => {
+      if (!movesLayers(drag)) return;
+      const { starts, copies, gesture, moved, selected, selection } = drag;
+      endDrag();
+      if (!moved) return;
+      if (copies) dropCopies(copies, gesture, selected);
+      else for (const s of starts) useApp.getState().sendCmd({ op: "set_layer", id: s.id, props: { transform: s.transform } }, gesture);
+      // a marquee selection went along: exactly where it was, so the engine sees nothing changed
+      if (useApp.getState().selection !== selection) useApp.getState().sendCmd({ op: "set_selection", selection, label: "Move selection" }, gesture);
+    };
+    showToolCursor();
 
+    let holding = 1; // the button the drag began with, as in PointerEvent.buttons
     const onPointerDown = (event: PointerEvent) => {
+      holding = event.button === 1 ? 4 : event.button === 2 ? 2 : 1;
       let state = useApp.getState();
       if (!state.doc) return;
       // the type overlay handles its own pointer: React's stopPropagation comes too late for this listener
@@ -568,7 +644,7 @@ export function CanvasView() {
       if (event.button !== 0 && !panning) return;
       // the Move tool selects the layer under the pointer (Shift adds it), then drags it
       if (state.tool === "move" && !state.transforming && !panning) {
-        const pick = clickPick(state.selectedIds, layerUnderPointer(event), event.shiftKey);
+        const pick = clickPick(state.selectedIds, layerUnderPointer(event), event.shiftKey && !event.altKey); // Alt copies what is pressed: Shift then only locks
         if (pick) state.select(pick.id, pick.mode);
         state = useApp.getState();
       }
@@ -656,14 +732,16 @@ export function CanvasView() {
       } else {
         const [x, y] = toDoc(event);
         // every selected layer goes along
-        const starts = selectedLayers(state).map((l) => ({ id: l.id, transform: { ...l.transform } }));
+        const at = { clientX: event.clientX, clientY: event.clientY };
+        state.keepSelection(); // the press takes hold of what is selected
+        const moving: Moving = { starts: selectedLayers(state).map((l) => ({ id: l.id, transform: { ...l.transform } })), pressed: at, at, copying: false, selected: state.selectedIds, selection: state.selection };
         if (state.transforming) {
           // the box decides: a handle scales, the inside moves, the outside turns; Esc takes all of it back
           const box = boxFor(layer, state.doc!.canvas.width_px / state.doc!.canvas.height_px, invalidate);
           const grab = grabAt(box, x, y, 10 / state.viewport.zoom);
-          drag = { kind: grab.kind, startX: x, startY: y, start: { ...layer.transform }, gesture: state.transformEdit?.gesture ?? newGestureId(), id: layer.id, starts, box, handle: grab.kind === "scale" ? grab.handle : undefined };
+          drag = { kind: grab.kind, startX: x, startY: y, start: { ...layer.transform }, gesture: state.transformEdit?.gesture ?? newGestureId(), id: layer.id, ...moving, box, handle: grab.kind === "scale" ? grab.handle : undefined };
         } else if (state.tool === "move") {
-          drag = { kind: "move", startX: x, startY: y, start: { ...layer.transform }, gesture: newGestureId(), id: layer.id, starts };
+          drag = { kind: "move", startX: x, startY: y, start: { ...layer.transform }, gesture: newGestureId(), id: layer.id, ...moving, copying: event.altKey };
         } else return;
       }
       release();
@@ -671,6 +749,8 @@ export function CanvasView() {
     };
 
     const onPointerMove = (event: PointerEvent) => {
+      // letting go of the drag's button while another is held comes as a move, not as pointerup
+      if (drag && !(event.buttons & holding)) return onPointerUp(event);
       const state = useApp.getState();
       if (paints(state.tool)) {
         hover = toDoc(event);
@@ -689,7 +769,18 @@ export function CanvasView() {
           wrap.style.cursor = cursorFor(grabAt(box, x, y, 10 / state.viewport.zoom), box);
         }
       }
-      if (!drag) return;
+      if (!drag) {
+        if (altDown !== event.altKey) {
+          altDown = event.altKey; // pressed or let go while another window had the keys
+          if (state.tool === "move" && !state.transforming) showToolCursor();
+        }
+        return;
+      }
+      if (movesLayers(drag)) {
+        drag.at = { clientX: event.clientX, clientY: event.clientY };
+        dragLayers(event.shiftKey, event.altKey);
+        return;
+      }
       if (drag.kind === "pick") {
         picking?.pick(sampleAt(event, picking.without), false);
         return;
@@ -719,27 +810,7 @@ export function CanvasView() {
         if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) > 3) drag.moved = true;
         const v = drag.start;
         state.setViewport({ zoom: v.zoom, cx: v.cx - (event.clientX - drag.startX) / v.zoom, cy: v.cy - (event.clientY - drag.startY) / v.zoom });
-        return;
       }
-      const [x, y] = toDoc(event);
-      const t = drag.start;
-      // the transform box turns about its centre
-      const pivot: [number, number] = drag.box ? drag.box.centre : [t.tx, t.ty];
-      let how: GroupMove;
-      if (drag.kind === "move") {
-        how = { kind: "move", dx: x - drag.startX, dy: y - drag.startY };
-      } else if (drag.kind === "rotate") {
-        const from = Math.atan2(drag.startY - pivot[1], drag.startX - pivot[0]);
-        let rotation = t.rotation + Math.atan2(y - pivot[1], x - pivot[0]) - from;
-        if (event.shiftKey) rotation = Math.round(rotation / (Math.PI / 12)) * (Math.PI / 12);
-        how = { kind: "rotate", pivot, angle: rotation - t.rotation };
-      } else if (drag.box && drag.handle !== undefined) {
-        // a handle of the transform box: a side stretches its axis, a corner both (Shift keeps the
-        // proportions); the opposite handle stays put, or the centre with Alt
-        const { pivot: about, fx, fy } = stretchAt(drag.box, drag.handle, x, y, t.rotation, event.shiftKey, event.altKey);
-        how = { kind: "stretch", pivot: about, rotation: t.rotation, fx, fy };
-      } else return;
-      for (const placed of placeGroup(drag.starts ?? [{ id: drag.id!, transform: t }], how)) state.sendCmd({ op: "set_layer", id: placed.id, props: { transform: placed.transform } }, drag.gesture);
     };
 
     const onPointerUp = (event: PointerEvent) => {
@@ -814,9 +885,12 @@ export function CanvasView() {
         invalidate();
       }
       if (drag.kind === "pan" && drag.middle && !drag.moved) useApp.getState().requestFit(); // a middle click, not a drag
-      drag = null;
+      altDown = event.altKey;
       wrap.releasePointerCapture(event.pointerId);
+      const moved = movesLayers(drag);
+      drag = null;
       release();
+      if (moved && !useApp.getState().transforming) showToolCursor();
     };
 
     const onWheel = (event: WheelEvent) => {
@@ -836,8 +910,37 @@ export function CanvasView() {
       spaceHeld = event.type === "keydown";
       event.preventDefault(); // otherwise releasing Space clicks whichever button was used last
     };
+    // Before the shortcuts get a key: what it does to layers being dragged.
+    const onDragKey = (event: KeyboardEvent) => {
+      const down = event.type === "keydown";
+      if (event.key === "Alt" && altDown !== down) {
+        altDown = down;
+        const state = useApp.getState();
+        if (state.tool === "move" && !state.transforming) showToolCursor();
+      }
+      if (!movesLayers(drag)) return;
+      const stop = () => {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      };
+      if (event.key === "Shift" || event.key === "Alt") {
+        if (event.key === "Alt") event.preventDefault(); // the browser's menu would take the keys
+        if (drag.moved && !event.repeat) dragLayers(event.shiftKey, event.altKey); // at once, not at the next move
+        return;
+      }
+      if (!down) return;
+      if (["Control", "Meta", "CapsLock"].includes(event.key)) return;
+      const undo = (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z";
+      if (!drag.box && (event.key === "Escape" || (undo && drag.moved))) {
+        cancelMove(); // this drag is what undo takes back
+        stop();
+      } else if (undo) endDrag(); // then the undo itself (in the transform box, back to where it began)
+      else if (event.key !== "Escape") stop(); // every other key waits for the drag to end
+    };
     const onBlur = () => {
       spaceHeld = false;
+      altDown = false;
+      if (!drag) showToolCursor();
     };
 
     wrap.addEventListener("pointerdown", onPointerDown);
@@ -850,6 +953,8 @@ export function CanvasView() {
     };
     wrap.addEventListener("pointerleave", onLeave);
     wrap.addEventListener("wheel", onWheel, { passive: false });
+    window.addEventListener("keydown", onDragKey, true);
+    window.addEventListener("keyup", onDragKey, true);
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", onKey);
     window.addEventListener("blur", onBlur);
@@ -925,6 +1030,8 @@ export function CanvasView() {
       window.clearTimeout(strokeTimer);
       if (landing) window.clearTimeout(landing.timer);
       wrap.removeEventListener("wheel", onWheel);
+      window.removeEventListener("keydown", onDragKey, true);
+      window.removeEventListener("keyup", onDragKey, true);
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onKey);
       window.removeEventListener("blur", onBlur);

@@ -457,3 +457,134 @@ def test_a_copied_image_layer_can_be_pasted_into_another_project(session, tmp_pa
     layer = session.doc.layers[-1]
     assert (layer.id, layer.asset, layer.mask.asset) == (pasted, asset["id"], mask["id"])
     assert float(_image(session)[..., 3].max()) > 0  # and it draws
+
+
+# ---- a copy dragged off its layer (Alt-drag): the copy and its moves are one gesture ----
+
+
+def test_a_named_copy_moved_in_the_same_gesture_is_one_undo_step(session):
+    base = _first(session)
+    top = session.apply({"op": "add_cppn"})
+    with torch.no_grad():
+        session.ctx.nets.get(base).readout.weight.add_(0.5)
+    steps = len(session._undo)
+    assert session.apply({"op": "duplicate_layer", "id": base.id, "copy": "c1", "above": top}, "g") == "c1"
+    for x in (0.1, 0.2):
+        session.apply({"op": "set_layer", "id": "c1", "props": {"transform": {"tx": x}}}, "g")
+    assert [l.id for l in session.doc.layers] == [base.id, top, "c1"]
+    assert len(session._undo) == steps + 1 and session._undo[-1].label == "Duplicate layer"
+    session.undo()
+    assert [l.id for l in session.doc.layers] == [base.id, top]
+    session.redo()
+    moved = session.find_layer("c1")
+    assert moved.transform.tx == 0.2
+    assert torch.equal(session.ctx.nets.get(moved).readout.weight, session.ctx.nets.get(session.find_layer(base.id)).readout.weight)
+
+
+def test_a_copy_taken_back_in_its_own_gesture_leaves_no_undo_step(session):
+    base = _first(session)
+    session.apply({"op": "set_layer", "id": base.id, "props": {"opacity": 0.5}})
+    steps = len(session._undo)
+    session.apply({"op": "duplicate_layer", "id": base.id, "copy": "c1"}, "g")
+    session.apply({"op": "set_layer", "id": "c1", "props": {"transform": {"tx": 0.1}}}, "g")
+    session.apply({"op": "remove_layer", "id": "c1"}, "g")
+    assert len(session._undo) == steps
+    session.undo()  # the step before it
+    assert session.doc.layers[0].opacity == 1.0
+
+
+def test_a_layer_made_and_removed_in_a_gesture_that_did_more_undoes_and_redoes(session):
+    base = _first(session)
+    session.apply({"op": "duplicate_layer", "id": base.id, "copy": "c1"}, "g")
+    session.apply({"op": "set_layer", "id": base.id, "props": {"opacity": 0.5}}, "g")
+    session.apply({"op": "remove_layer", "id": "c1"}, "g")
+    session.undo()
+    assert [(l.id, l.opacity) for l in session.doc.layers] == [(base.id, 1.0)]
+    session.redo()
+    assert [(l.id, l.opacity) for l in session.doc.layers] == [(base.id, 0.5)]
+
+
+def test_a_copy_needs_a_name_of_its_own(session):
+    base = _first(session)
+    with pytest.raises(CommandError, match="already used"):
+        session.apply({"op": "duplicate_layer", "id": base.id, "copy": base.id})
+
+
+# ---- layers copied together keep to each other ----
+
+
+def _reading_each_other(session):
+    """b is masked by a, reads a's picture and trains toward a; c is masked by a too."""
+    a = _first(session).id
+    b, c = session.apply({"op": "add_cppn"}), session.apply({"op": "add_cppn"})
+    session.apply({"op": "set_net", "id": b, "props": {"image_inputs": [{"asset": "", "layer": a}]}})
+    session.apply({"op": "set_train", "id": b, "props": {"objectives": [{"id": "o", "kind": "image", "source": "layer", "layer": a}]}})
+    for i in (b, c):
+        session.apply({"op": "set_mask", "id": i, "mask": {"layer": a, "channel": "luma"}})
+    return a, b, c
+
+
+def _reads(session, layer_id):
+    layer = session.find_layer(layer_id)
+    return [layer.mask.layer, layer.net.image_inputs[0].layer, layer.train.objectives[0].layer]
+
+
+@pytest.mark.parametrize("order", [("a", "b"), ("b", "a")])
+def test_layers_duplicated_together_read_each_others_copies(session, order):
+    a, b, c = _reading_each_other(session)
+    with torch.no_grad():
+        session.ctx.nets.get(session.find_layer(b)).readout.weight.add_(0.5)
+    ids = {"a": a, "b": b}
+    steps = len(session._undo)
+    session.apply({"op": "duplicate_layers", "copies": [{"id": ids[k], "copy": f"{k}2"} for k in order]})
+    assert _reads(session, "b2") == ["a2"] * 3
+    assert _reads(session, b) == [a] * 3 and session.find_layer(c).mask.layer == a
+    assert len(session._undo) == steps + 1 and session._undo[-1].label == "Duplicate layers"
+    nets = [session.ctx.nets.get(session.find_layer(i)).state_dict() for i in (b, "b2")]
+    assert all(torch.equal(nets[0][k], nets[1][k]) for k in nets[0])
+
+
+def test_a_layer_duplicated_alone_goes_on_reading_what_it_read(session):
+    a, b, _ = _reading_each_other(session)
+    assert _reads(session, session.apply({"op": "duplicate_layer", "id": b})) == [a] * 3
+
+
+def test_layers_pasted_together_read_each_others_copies(session):
+    a, b, c = _reading_each_other(session)
+    session.copy_layers([a, b])
+    b2 = session.apply({"op": "paste_layers"})
+    a2 = session.doc.layers[-2].id
+    assert a2 not in (a, b, c) and _reads(session, b2) == [a2] * 3
+    session.copy_layers([b])
+    assert _reads(session, session.apply({"op": "paste_layers"})) == [a] * 3
+
+
+@pytest.mark.parametrize("how", ["duplicate", "paste"])
+def test_a_copy_of_the_bottom_layer_is_never_clipped_to_it(session, how):
+    base = _first(session)
+    top = session.apply({"op": "add_cppn"})
+    session.apply({"op": "set_layer", "id": top, "props": {"clip": True}})
+    session.apply({"op": "remove_layer", "id": base.id})  # the clip flag is left on the bottom layer
+    if how == "duplicate":
+        made = session.apply({"op": "duplicate_layer", "id": top})
+    else:
+        session.copy_layers([top])
+        made = session.apply({"op": "paste_layers"})
+    assert not session.find_layer(made).clip
+
+
+def test_a_gesture_that_leaves_no_step_leaves_what_could_be_redone(session):
+    base = _first(session)
+    session.apply({"op": "set_layer", "id": base.id, "props": {"opacity": 0.5}})
+    session.undo()
+    move = lambda x, g: session.apply({"op": "set_layer", "id": base.id, "props": {"transform": {"tx": x}}}, g)
+    for x in (0.1, 0.0, 0.2, 0.0):  # through where it began and out again
+        move(x, "g")
+    session.apply({"op": "duplicate_layer", "id": base.id, "copy": "c1"}, "h")
+    session.apply({"op": "remove_layer", "id": "c1"}, "h")
+    assert session.state()["undo"]["canRedo"]
+    session.redo()
+    assert session.doc.layers[0].opacity == 0.5
+    session.undo()
+    move(0.1, "i")  # a real edit still clears it
+    assert not session.state()["undo"]["canRedo"]

@@ -2,6 +2,25 @@
 
 ## 0.3.2 (not released yet)
 
+### Moving layers
+
+- **Shift locks a move** to horizontal, vertical or 45°, with the Move tool and in the transform box.
+  Pressing or letting go of Shift during the drag switches at once, as it now does for turning in
+  15° steps and for scaling.
+- **Alt-drag with the Move tool moves a copy** of the selected layers. Add Shift for a copy straight
+  across or down. One undo takes back the copy and the move.
+- **Ctrl+J duplicates** the selected layers in place. A copy of a layer that others are clipped to
+  goes above them, so they stay clipped to the original.
+- **Layers copied together keep to each other**, pasted ones too: a mask, an image input or a training
+  goal made from a layer that is copied along reads the copy, not the original.
+- **Redoing a copy selects it again**, and cancelling a drag keeps what could be redone.
+- **Dragging an opaque network** shows the layers under it where it has moved away, not an empty strip.
+- A new layer that arrives late no longer takes the selection from what you picked since.
+- Letting go of the left button ends a drag even while the right one is held.
+- **Arrow keys move layers by the document's pixels** (Shift: 10), whatever the zoom; they used to move
+  by the screen's. A held key is one undo step.
+- **Esc cancels a Move drag**, and undo in the middle of one takes that drag back.
+
 ### Training goals
 
 - **Every goal's card is laid out alike**: the target's picture with its facts beside it, the settings

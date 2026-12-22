@@ -1,6 +1,7 @@
 // Working on several layers at once: which layers a click selects, how a group of layers moves,
 // turns and scales together, and which edits made to one selected layer apply to all of them.
 import type { Command, Layer, Transform } from "./protocol";
+import { layerGroups } from "./targetView";
 
 export type PickMode = "only" | "toggle" | "range";
 
@@ -60,6 +61,39 @@ export function placeGroup(starts: { id: string; transform: Transform }[], how: 
     const [c, s] = [Math.cos(how.angle), Math.sin(how.angle)];
     return { id, transform: { tx: px + c * x - s * y, ty: py + s * x + c * y, rotation: t.rotation + how.angle } };
   });
+}
+
+/** A move held to the direction it mostly follows (Shift): across, down or diagonal. */
+export function lockMove(dx: number, dy: number): [number, number] {
+  const [ax, ay] = [Math.abs(dx), Math.abs(dy)];
+  if (Math.max(ax, ay) === 0) return [0, 0];
+  const steep = Math.tan(Math.PI / 8); // halfway between an axis and the diagonal
+  if (ay <= ax * steep) return [dx, 0];
+  if (ax <= ay * steep) return [0, dy];
+  const along = (ax + ay) / 2; // the nearest point on the diagonal
+  return [Math.sign(dx) * along, Math.sign(dy) * along];
+}
+
+export type Copy = { source: string; copy: string; above: string };
+
+/** The copies to make of the selected layers, in order. Each goes right above its layer. A layer that
+ * others are clipped to has its copy above all of them, or they would be clipped to the copy; those of
+ * them that are copied too are clipped to it. */
+export function planCopies(layers: Layer[], selected: string[], newId: () => string): Copy[] {
+  const out: Copy[] = [];
+  const add = (source: string, above: string) => {
+    const copy = newId();
+    out.push({ source, copy, above });
+    return copy;
+  };
+  for (const { base, clipped } of layerGroups(layers)) {
+    const chosen = clipped.filter((l) => selected.includes(l.id));
+    if (selected.includes(base.id)) {
+      let top = add(base.id, (clipped[clipped.length - 1] ?? base).id);
+      for (const l of chosen) top = add(l.id, top);
+    } else for (const l of chosen) add(l.id, l.id);
+  }
+  return out;
 }
 
 const SHARED_LAYER_PROPS = new Set(["visible", "opacity", "blend", "target", "clip"]);

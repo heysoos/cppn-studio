@@ -87,7 +87,10 @@ export type AppState = {
 
   lastSeq: number;
   /** A layer the engine made whose reply came behind newer edits: selected when they land. */
-  madeLate: string | null;
+  madeLate: { id: string; picks: number } | null;
+  /** How many times the user has chosen what is selected (a press that begins a drag counts). */
+  picks: number;
+  keepSelection: () => void;
   /** The newest edit the engine has answered. */
   lastAck: number;
   gestures: number;
@@ -159,6 +162,57 @@ export type Eyedropper = { pick: (hex: string, done: boolean) => void; cancel?: 
 
 const EMPTY_UNDO: UndoInfo = { canUndo: false, canRedo: false, undoLabel: null, redoLabel: null };
 
+/** Each copy the page has made and named, and the layer it is a copy of. */
+const copies = new Map<string, string>();
+export const copySource = (id: string): string | undefined => copies.get(id);
+
+/** What the page knows of copies before the engine answers: their sources' pictures are their own, a
+ * solo shows them too, and they are selected, the main layer's copy last. */
+function withCopies(state: AppState, wanted: { id: string; copy?: string }[]): Partial<AppState> {
+  const made = wanted.filter((w): w is { id: string; copy: string } => !!w.copy).sort((a, b) => Number(a.id === state.selectedId) - Number(b.id === state.selectedId));
+  if (!made.length) return {};
+  for (const { id, copy } of made) copies.set(copy, id);
+  const keys = <T>(of: Record<string, T>) => ({ ...of, ...Object.fromEntries(made.filter(({ id }) => id in of).map(({ id, copy }) => [copy, of[id]])) });
+  const selectedIds = made.map((m) => m.copy);
+  return {
+    renderKeys: keys(state.renderKeys),
+    maskKeys: keys(state.maskKeys),
+    ...(state.solo.length ? { solo: [...state.solo, ...selectedIds] } : {}),
+    ...chosen(state, selectedIds),
+  };
+}
+
+/** The selection as the user makes it: a layer the engine makes for an earlier edit no longer takes it. */
+export function chosen(state: AppState, selectedIds: string[]): Pick<AppState, "selectedIds" | "selectedId" | "picks"> {
+  return { selectedIds, selectedId: selectedIds[selectedIds.length - 1] ?? null, picks: state.picks + 1 };
+}
+
+/** `picks` when each edit not answered yet was sent. */
+const sentAt = new Map<number, number>();
+/** `picks` when a redo was last asked for. */
+let redoAt = -1;
+export function noteRedo(): void {
+  redoAt = useApp.getState().picks;
+}
+
+/** The copies a redo has just made again: they join a solo and are selected, as when they were first made. */
+function copiesAgain(state: AppState, msg: StateMessage): string[] {
+  if (!msg.undo.undoLabel?.startsWith("Duplicate layer")) return [];
+  const had = new Set(state.doc?.layers.map((l) => l.id));
+  const back = new Set(msg.doc.layers.map((l) => l.id).filter((id) => !had.has(id)));
+  return [...copies.keys()].filter((id) => back.has(id));
+}
+
+/** The selected layers that are still there; a copy that is gone (undone, refused) gives its place to its source. */
+function stillSelected(selected: string[], ids: Set<string>): string[] {
+  const kept = selected.map((id) => {
+    let at: string | undefined = id;
+    while (at && !ids.has(at)) at = copies.get(at);
+    return at;
+  });
+  return kept.filter((id, i): id is string => !!id && kept.indexOf(id) === i);
+}
+
 /** After a delete the layer below is selected, as in Photoshop; the bottom layer going selects the new bottom. */
 function selectionAfterDelete(state: AppState, id: string): Partial<AppState> {
   const layers = state.doc?.layers ?? [];
@@ -173,12 +227,20 @@ function selectionAfterDelete(state: AppState, id: string): Partial<AppState> {
 function applyState(state: AppState, msg: StateMessage): Partial<AppState> {
   // A reply to an older edit: newer local edits are still in flight, and applying it would snap them back.
   // What it made is still selected once the newer edits land (a stroke right after its new pixel layer).
-  if (msg.ack !== undefined && msg.ack < state.lastSeq) return msg.created ? { madeLate: msg.created } : {};
+  // (A copy the page named was selected when it was made.)
+  const made = msg.created && copies.has(msg.created) ? undefined : msg.created;
+  // `picks`: the user's selections when it was asked for. One made since is left alone.
+  const asked = (msg.ack === undefined ? undefined : sentAt.get(msg.ack)) ?? state.picks;
+  if (msg.ack !== undefined) for (const seq of sentAt.keys()) if (seq <= msg.ack) sentAt.delete(seq);
+  if (msg.ack !== undefined && msg.ack < state.lastSeq) return made ? { madeLate: { id: made, picks: asked } } : {};
   const ids = new Set(msg.doc.layers.map((l) => l.id));
-  const created = msg.created ?? (state.madeLate && ids.has(state.madeLate) ? state.madeLate : undefined);
-  let selectedIds = state.selectedIds.filter((id) => ids.has(id));
+  const late = made ? { id: made, picks: asked } : state.madeLate;
+  const created = late && ids.has(late.id) ? late.id : undefined;
+  const again = copiesAgain(state, msg);
+  let selectedIds = stillSelected(state.selectedIds, ids);
   if (msg.select && ids.has(msg.select)) selectedIds = [msg.select];
-  else if (created && ids.has(created)) selectedIds = [created];
+  else if (created && late!.picks === state.picks) selectedIds = [created];
+  else if (again.length && redoAt === state.picks) selectedIds = again;
   else if (!selectedIds.length && msg.doc.layers.length) selectedIds = [msg.doc.layers[msg.doc.layers.length - 1].id];
   const selectedId = selectedIds.length ? selectedIds[selectedIds.length - 1] : null;
   const replaced = !state.doc || state.project.path !== msg.project.path || canvasChanged(state.doc, msg.doc);
@@ -197,7 +259,7 @@ function applyState(state: AppState, msg: StateMessage): Partial<AppState> {
     selectedId,
     selectedIds,
     // a deleted layer leaves the solo; a new one joins it, so what was just made can be seen
-    solo: soloAfter(state.solo, ids, created),
+    solo: soloAfter(state.solo, ids, created ? [created] : again),
     madeLate: null,
     needsFit: state.needsFit || replaced,
     selectedEffect: effectAfter(state.selectedEffect, msg),
@@ -212,9 +274,9 @@ function effectAfter(selected: Record<string, string>, msg: StateMessage): Recor
   return owner ? { ...selected, [owner.id]: msg.created! } : selected;
 }
 
-function soloAfter(solo: string[], ids: Set<string>, created: string | undefined): string[] {
+function soloAfter(solo: string[], ids: Set<string>, created: string[]): string[] {
   const kept = solo.filter((id) => ids.has(id));
-  const next = kept.length && created && ids.has(created) && !kept.includes(created) ? [...kept, created] : kept;
+  const next = kept.length ? [...kept, ...created.filter((id) => !kept.includes(id))] : kept;
   return next.length === solo.length && next.every((id, i) => id === solo[i]) ? solo : next;
 }
 
@@ -283,6 +345,8 @@ export const useApp = create<AppState>()((set, get) => ({
 
   lastSeq: 0,
   madeLate: null,
+  picks: 0,
+  keepSelection: () => set((state) => ({ picks: state.picks + 1 })),
   lastAck: 0,
   gestures: 0,
   settleAt: 0,
@@ -352,7 +416,8 @@ export const useApp = create<AppState>()((set, get) => ({
     for (const each of cmds) {
       const state = get();
       const seq = state.lastSeq + 1;
-      set({ doc: applyLocal(state.doc!, each), lastSeq: seq, ...(each.op === "remove_layer" ? selectionAfterDelete(state, each.id) : {}), ...(each.op === "set_selection" && { selection: each.selection }) });
+      set({ doc: applyLocal(state.doc!, each), lastSeq: seq, ...(each.op === "remove_layer" ? selectionAfterDelete(state, each.id) : {}), ...(each.op === "set_selection" && { selection: each.selection }), ...(each.op === "duplicate_layers" ? withCopies(state, each.copies) : {}) });
+      sentAt.set(seq, state.picks);
       sender(shared ? { type: "cmd", seq, cmd: each, gesture: shared } : { type: "cmd", seq, cmd: each });
     }
   },
@@ -360,11 +425,9 @@ export const useApp = create<AppState>()((set, get) => ({
   send: (message) => sender(message),
   select: (id, mode = "only") =>
     set((state) => {
-      if (id === null) return { selectedId: null, selectedIds: [] };
+      if (id === null) return chosen(state, []);
       const order = state.doc?.layers.map((layer) => layer.id) ?? [];
-      const selectedIds = pickLayers(order, state.selectedIds, state.selectedId, id, mode);
-      const selectedId = selectedIds[selectedIds.length - 1] ?? null;
-      return { selectedIds, selectedId };
+      return chosen(state, pickLayers(order, state.selectedIds, state.selectedId, id, mode));
     }),
   setViewport: (viewport) => set({ viewport, settleAt: Date.now() + SETTLE_MS, needsFit: false }),
   // the view keeps its place as the space for it changes (see viewAfterResize); a fit still to come is left to it
@@ -412,7 +475,7 @@ export const useApp = create<AppState>()((set, get) => ({
     set((state) => {
       const id = state.training?.layer;
       if (!id || !state.doc?.layers.some((l) => l.id === id)) return {};
-      return { selectedIds: [id], selectedId: id, panelTab: "train" };
+      return { ...chosen(state, [id]), panelTab: "train" };
     }),
   setMaskView: (maskView) => set({ maskView }),
   solo: [],

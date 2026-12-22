@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MoveIcon } from "./components/icons";
-import { MOVE_SHAPE, toolCursor } from "./cursors";
+import { COPY_SHAPE, MOVE_SHAPE, toolCursor } from "./cursors";
 import type { Tool } from "./state/store";
 
 describe("the canvas cursor", () => {
@@ -28,5 +28,11 @@ describe("the Move tool", () => {
     const cursor = toolCursor("move", false);
     expect(cursor).toContain(encodeURIComponent(MOVE_SHAPE));
     expect(cursor).toMatch(/\) \d+ \d+, default$/); // hotspot at the arrow's tip; a plain arrow where SVG cursors fail
+  });
+
+  it("shows two arrows while Alt would drag a copy; no other tool does", () => {
+    expect(toolCursor("move", false, true)).toContain(encodeURIComponent(COPY_SHAPE));
+    expect(toolCursor("marquee", false, true)).toBe("crosshair");
+    expect(toolCursor("move", true, true)).toBe("copy"); // the eyedropper still wins
   });
 });
