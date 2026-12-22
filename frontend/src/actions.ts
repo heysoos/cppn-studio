@@ -6,7 +6,7 @@ import { planCopies, type Copy } from "./multi";
 import { pick, send, uploadAsset } from "./net/socket";
 import { showClearing } from "./render/clearing";
 import { canvasRect } from "./render/scheduler";
-import { chosen, MERGING, newGestureId, noteRedo, selectedLayer, selectedLayers, useApp, type AppState, type Tool } from "./state/store";
+import { chosen, heldByMerge, isMerging, MERGING, newGestureId, noteRedo, selectedLayer, selectedLayers, useApp, type AppState, type Tool } from "./state/store";
 import type { Selection } from "./state/selection";
 import { commitText } from "./text/session";
 import type { Command } from "./protocol";
@@ -140,7 +140,7 @@ export function redo(): void {
 
 export function duplicateSelected(): void {
   const state = useApp.getState();
-  if (state.transforming) return; // greyed out during a free transform, as in Photoshop
+  if (state.transforming || heldByMerge(state.selectedIds)) return; // greyed out during a free transform, as in Photoshop
   copyLayers(state.selectedIds, newGestureId());
 }
 
@@ -171,7 +171,7 @@ export function copySelected(merged = false): void {
   const state = useApp.getState();
   const layers = selectedLayers(state);
   const layer = selectedLayer(state);
-  if (!state.doc) return;
+  if (!state.doc || heldByMerge(layers.map((each) => each.id))) return; // by the time they are copied they are gone
   if (merged) {
     const r = canvasRect(state.doc);
     const selection = state.selection ?? { shape: "rect" as const, box: [r.x0, r.y0, r.x1, r.y1] as [number, number, number, number] };
@@ -194,7 +194,7 @@ export function copySelected(merged = false): void {
  * A layer with no pixels of its own (a CPPN, text, an imported image) is hidden there by its mask. */
 export function clearInside(state: AppState): void {
   const layer = selectedLayer(state);
-  if (!layer || !state.selection) return;
+  if (!layer || !state.selection || heldByMerge([layer.id])) return;
   const on = brushTarget(layer, state.brush.on) === "mask" ? "mask" : "layer";
   state.sendCmd({ op: "clear", id: layer.id, on, selection: state.selection });
   showClearing(layer.id, on, state.selection); // on screen now, not when the engine's picture comes
@@ -253,23 +253,22 @@ export function applyMask(id: string): void {
   state.sendCmd({ op: "apply_mask", id });
 }
 
-let merging = 0; // the last merge sent
-
-/** Send a merge. One that is not done within a moment says so. */
-function sendMerge(cmd: Command): void {
+/** Send a merge, which takes the layers `ids` away. One that is not done within a moment says so. */
+function sendMerge(cmd: Command, ids: string[]): void {
   useApp.getState().sendCmd(cmd);
-  const seq = (merging = useApp.getState().lastSeq);
+  const merging = { seq: useApp.getState().lastSeq, ids };
+  useApp.setState({ merging });
   setTimeout(() => {
     const state = useApp.getState();
-    if (merging === seq && state.lastAck < seq) state.notify(MERGING, "info");
+    if (state.merging === merging && isMerging(state)) state.notify(MERGING, "info");
   }, 300);
 }
 
 /** Whether layers can be merged now: not during a drag or a free transform (greyed out, as in
  * Photoshop), nor while a merge is under way. */
 function mayMerge(): boolean {
-  const { doc, transforming, gestures, lastSeq, lastAck } = useApp.getState();
-  return !!doc && !transforming && !gestures && !(merging <= lastSeq && lastAck < merging);
+  const state = useApp.getState();
+  return !!state.doc && !state.transforming && !state.gestures && !isMerging(state);
 }
 
 /** Ctrl+E: the selected layers into one pixel layer, or a single one into the layer below it. */
@@ -283,7 +282,7 @@ export function mergeSelected(): void {
   const taken = toMerge(layers, ids);
   if (!taken.length) return state.notify(ids.length > 1 ? "Select two or more visible layers to merge." : "No visible layer below to merge into.", "info");
   if (state.maskView && taken.includes(state.maskView)) state.setMaskView(null);
-  sendMerge({ op: "merge_layers", ids });
+  sendMerge({ op: "merge_layers", ids }, taken);
 }
 
 /** Ctrl+Shift+E: everything showing into one pixel layer. */
@@ -294,7 +293,7 @@ export function mergeVisible(): void {
   const taken = showingArtwork(state.doc!.layers);
   if (taken.length < 2) return state.notify("Fewer than two layers show.", "info");
   if (state.maskView && taken.includes(state.maskView)) state.setMaskView(null);
-  sendMerge({ op: "merge_visible" });
+  sendMerge({ op: "merge_visible" }, taken);
 }
 
 /** Ctrl+Alt+Shift+E: everything showing as a new pixel layer on top. */
@@ -303,7 +302,7 @@ export function stampVisible(): void {
   commitText();
   const state = useApp.getState();
   if (!showingArtwork(state.doc!.layers).length) return state.notify("No layer shows.", "info");
-  sendMerge({ op: "stamp_visible" });
+  sendMerge({ op: "stamp_visible" }, []);
 }
 
 export function deleteSelected(): void {

@@ -9,7 +9,7 @@ import { onFrame, onMessage, send } from "../net/socket";
 import type { Command, Doc, Frame, Layer, Region } from "../protocol";
 import { fitView, paddedRegion, passServes, plan, RequestLedger, wantedRegion, type View } from "../render/scheduler";
 import { layerReach } from "../effects/space";
-import { allHere, HOLD_MS, swapped } from "../render/hold";
+import { Hold, swapped, type Shown } from "../render/hold";
 import { holdsAll } from "../render/strokes";
 import { timings } from "../render/timing";
 import { copyLayers, dropCopies } from "../actions";
@@ -20,7 +20,7 @@ import { toolCursor } from "../cursors";
 import { contentExtent, cursorFor, grabAt, handles, inside as insideBox, layerBox, ShownExtents, stretchAt, strokeExtent, turnTo, type Box } from "../transformBox";
 import { LoupeChip } from "../palette/ColourPicker";
 import { overBackground, paintDropper, setCanvasReader, showLoupe, withinView, type CanvasReader } from "../palette/eyedropper";
-import { copySource, marks, newGestureId, paints, selectedLayer, selectedLayers, useApp, type Brush, type Eyedropper } from "../state/store";
+import { copySource, heldByMerge, marks, newGestureId, paints, selectedLayer, selectedLayers, useApp, type AppState, type Brush, type Eyedropper } from "../state/store";
 import { changesColours, strokeCommand } from "../state/brush";
 import { dragMode, fillCommand, fillStops, snapAngle, marqueeLabel, marqueeOutlines, marqueeResult, paintSelection, selectionBounds, type Selection, type SelectionOp } from "../state/selection";
 import { Ants, MARCH_MS } from "../render/ants";
@@ -273,6 +273,11 @@ export function CanvasView() {
     let chrome: Chrome = { well: cssColour("--c-well"), checkA: cssColour("--c-check-a"), checkB: cssColour("--c-check-b") };
     const ledger = new RequestLedger();
     let dirty = true;
+    let hold: Hold | null = null; // after a merge: what is drawn until the new pictures are here
+    /** What the canvas draws from: the document, or while a hold lasts what stands in for it. */
+    const scene = (state: AppState): Shown => (hold ? hold.shown(state as Shown) : (state as Shown));
+    /** The layers of it that show. */
+    const shownOf = ({ doc, solo }: Shown, state: AppState): Doc => (isSoloing(doc, solo) ? soloDoc(doc, solo) : shownDoc(doc, state.targetView));
     const offPreview = attachPreview({ compositor, invalidate: () => invalidate(), view: currentView }); // text drawn in the page while it is typed
     let stroke: Stroke | null = null;
     const strokeCanvas = document.createElement("canvas"); // the stroke's coverage, in screen pixels
@@ -328,6 +333,12 @@ export function CanvasView() {
       const state = useApp.getState();
       if (!state.doc) return;
       const seq = state.lastSeq;
+      if (hold?.now.has(id)) {
+        hold.struck(seq);
+        compositor.mark(kind, hold.standIn(id), hold.doc, currentView(), seq, undefined, make);
+        pictures += 1;
+        return invalidate();
+      }
       const known = state.lastAck >= seq - 1; // nothing else is on its way: the keys are those from before it
       if (compositor.ahead(kind, id) === undefined) markedAt = performance.now();
       compositor.mark(kind, id, state.doc, currentView(), seq, known ? (kind === "mask" ? state.maskKeys : state.renderKeys)[id] : undefined, make);
@@ -349,7 +360,6 @@ export function CanvasView() {
     let draft: { tool: "marquee" | "fill"; from: [number, number]; to: [number, number]; mode?: SelectionOp | "move"; base?: Selection | null } | null = null;
     let frameHandle = 0;
     let pumpTimer = 0;
-    let waiting: { until: number; view: string } | null = null; // the last picture stays on the canvas (see render/hold.ts)
     const dressed = new Set<string>(); // the copies given their source's pictures
 
     // The selection's outline: marching ants once it is made, standing still while a marquee is dragged.
@@ -392,6 +402,30 @@ export function CanvasView() {
       if (!frameHandle) frameHandle = requestAnimationFrame(paint);
     };
 
+    /** The layers and masks the view needs a picture of, going by the pictures `cached` and these keys. */
+    const missing = (state: AppState, view: View, cached: ReturnType<Compositor["cached"]>, keys: Pick<Shown, "renderKeys" | "maskKeys">) => {
+      const doc = state.doc!;
+      // a layer whose effects read around each pixel is rendered that much wider, so they show no seams
+      const reach = Object.fromEntries(doc.layers.map((l) => [l.id, layerReach(l, state.effectCatalogue)]));
+      // only what the canvas shows: nothing under a layer that hides all below it; the selected layer first
+      const maskOnly = state.maskView && doc.layers.some((l) => l.id === state.maskView);
+      const drawn = maskOnly ? undefined : shownOf(state as Shown, state);
+      return { reach, ...plan({ doc: soloDoc(doc, state.solo), drawn, first: state.selectedId, renderKeys: keys.renderKeys, maskKeys: keys.maskKeys, view, reach, ...cached }) };
+    };
+    /** Go over to the new layers' pictures once they are all here, but not under a stroke. */
+    const swapIn = (state: AppState, view: View) => {
+      if (!hold || !wantedRegion(state.doc!, view) || (compositor.stroke && hold.was.includes(compositor.stroke.layer))) return;
+      const cached = hold.cached(compositor.cached());
+      if (!hold.over(state as Shown, (keys) => missing(state, view, cached, keys))) return;
+      const { was, now } = hold;
+      const { layers, masks } = hold.taken();
+      hold = null;
+      compositor.drop([...was, ...now]);
+      for (const frame of layers) compositor.setLayerFrame(frame, state.doc!);
+      for (const frame of masks) compositor.setMaskFrame(frame, state.doc!);
+      pictures += 1;
+    };
+
     const paint = () => {
       frameHandle = 0;
       if (!dirty) return;
@@ -399,16 +433,17 @@ export function CanvasView() {
       const state = useApp.getState();
       if (!state.doc || state.viewSize.width === 0) return;
       const view = currentView();
-      compositor.settle(state.doc, view, state.renderKeys, state.maskKeys);
+      swapIn(state, view);
+      const shown = scene(state);
+      compositor.settle(shown.doc, view, shown.renderKeys, shown.maskKeys);
       const layer = selectedLayer(state);
       const brush = paints(state.tool) && layer ? state.brush : null;
       const onMask = brush && layer && brushTarget(layer, brush.on) === "mask";
-      compositor.maskOnly = state.maskView && state.doc.layers.some((l) => l.id === state.maskView) ? state.maskView : null;
+      compositor.maskOnly = state.maskView && shown.doc.layers.some((l) => l.id === state.maskView) ? state.maskView : null;
       compositor.overlay = onMask && state.maskOverlay ? layer!.id : null;
       compositor.setEffectCatalogue(state.effectCatalogue);
-      const drawn = compositor.maskOnly ? state.doc : isSoloing(state.doc, state.solo) ? soloDoc(state.doc, state.solo) : shownDoc(state.doc, state.targetView);
-      if (waiting && (compositor.stroke || performance.now() >= waiting.until || waiting.view !== JSON.stringify(view) || allHere(drawn, state.renderKeys, state.maskKeys, compositor.cached()))) waiting = null;
-      if (!waiting) timings.time("composite", () => compositor.draw(drawn, view, chrome, timings.on), { n: drawn.layers.length });
+      const drawn = compositor.maskOnly ? shown.doc : shownOf(shown, state);
+      timings.time("composite", () => compositor.draw(drawn, view, chrome, timings.on), { n: drawn.layers.length });
       if (strokeDown && compositor.stroke) {
         timings.add({ what: "stroke-shown", ms: performance.now() - strokeDown, layer: compositor.stroke.layer });
         strokeDown = 0;
@@ -440,18 +475,15 @@ export function CanvasView() {
       const view = currentView();
       const region = wantedRegion(state.doc, view);
       if (!region) return;
-      compositor.prune(state.doc);
-      if (compositor.settle(state.doc, view, state.renderKeys, state.maskKeys)) invalidate();
+      const shown = scene(state);
+      compositor.prune(shown.doc);
+      if (compositor.settle(shown.doc, view, shown.renderKeys, shown.maskKeys)) invalidate();
       ledger.keep(new Set(state.doc.layers.map((l) => l.id)));
-      // a layer whose effects read around each pixel is rendered that much wider, so they show no seams
-      const reach = Object.fromEntries(state.doc.layers.map((l) => [l.id, layerReach(l, state.effectCatalogue)]));
-      // only what the canvas shows: nothing under a layer that hides all below it; the selected layer first
-      const maskOnly = state.maskView && state.doc.layers.some((l) => l.id === state.maskView);
-      const drawn = maskOnly ? undefined : isSoloing(state.doc, state.solo) ? soloDoc(state.doc, state.solo) : shownDoc(state.doc, state.targetView);
-      const needed = plan({ doc: soloDoc(state.doc, state.solo), drawn, first: state.selectedId, renderKeys: state.renderKeys, maskKeys: state.maskKeys, view, reach, ...compositor.cached() });
+      const cached = compositor.cached();
+      const { reach, ...needed } = missing(state, view, hold ? hold.cached(cached) : cached, state);
       const request = (id: string, kind: "layer" | "mask", key: string) => {
         // a stroke the engine has not answered: the picture is asked for once its key is known. One it has: once the hand is off
-        const seq = compositor.ahead(kind, id);
+        const seq = hold?.now.has(id) ? hold.ahead() : compositor.ahead(kind, id);
         if (seq !== undefined && (stroke || state.lastAck < seq)) return;
         const wanted = kind === "layer" ? paddedRegion(region, reach[id] ?? 0, state.doc!) : region;
         const req = ledger.want(`${kind}:${id}`, key, JSON.stringify(wanted));
@@ -464,9 +496,19 @@ export function CanvasView() {
       needed.masks.forEach((id) => request(id, "mask", state.maskKeys[id]!));
     };
 
+    /** A picture of a new layer waits for the others while a hold lasts. */
+    const keptAside = (kind: "layer" | "mask", frame: Frame): boolean => {
+      const { layer } = frame.header;
+      if (!hold?.now.has(layer)) return false;
+      const state = useApp.getState();
+      hold.take(kind, frame, state.lastAck, (kind === "mask" ? state.maskKeys : state.renderKeys)[layer]);
+      invalidate();
+      return true;
+    };
     const offLayer = onFrame("layer", (frame) => {
       if (!ledger.accepts(`layer:${frame.header.layer}`, frame.header.req, frame.header.final)) return; // superseded
       const doc = useApp.getState().doc;
+      if (keptAside("layer", frame)) return;
       if (!doc || !settles("layer", frame)) return;
       if (holdFrame(frame)) return; // a text layer drawn in the page until the engine catches up
       // a rough first pass does not blur a sharp picture of the same thing that still fills the screen
@@ -477,11 +519,15 @@ export function CanvasView() {
       invalidate();
     });
     const offNone = onMessage((message) => {
-      if (message.type === "render_none" && message.kind !== "thumb") ledger.settle(`${message.kind}:${message.layer}`, message.req);
+      if (message.type !== "render_none" || message.kind === "thumb") return;
+      if (!ledger.settle(`${message.kind}:${message.layer}`, message.req) || !hold) return;
+      hold.fail(message.kind, message.layer);
+      invalidate();
     });
     const offMask = onFrame("mask", (frame) => {
       if (!ledger.accepts(`mask:${frame.header.layer}`, frame.header.req, frame.header.final)) return;
       const doc = useApp.getState().doc;
+      if (keptAside("mask", frame)) return;
       if (!doc || !settles("mask", frame)) return;
       timings.add({ what: "frame", layer: frame.header.layer, kind: "mask", n: frame.header.width * frame.header.height, note: frame.header.final ? "final" : "pass" });
       timings.time("upload", () => compositor.setMaskFrame(frame, doc), { layer: frame.header.layer, kind: "mask" });
@@ -497,7 +543,6 @@ export function CanvasView() {
         canvas.height = Math.max(1, Math.round(rect.height * dpr));
       }
       compositor.cleared();
-      waiting = null;
       useApp.getState().setViewSize(rect.width, rect.height);
       // Setting a canvas's size clears it. Draw again now, before the browser shows the frame, or
       // dragging a divider flashes the cleared canvas.
@@ -525,22 +570,24 @@ export function CanvasView() {
         const source = copySource(id);
         if (!source || dressed.has(id)) continue;
         dressed.add(id);
-        compositor.copyPictures(source, id);
+        if (!hold?.now.has(source)) compositor.copyPictures(source, id);
         extents.copy(source, id);
       }
     };
     const unsubscribe = useApp.subscribe((state, previous) => {
       if (state.doc && state.doc !== previous.doc) {
         if (previous.doc) {
-          compositor.follow(previous.doc, state.doc);
+          const before = scene(previous);
           if (swapped(previous.doc, state.doc)) {
-            waiting = { until: performance.now() + HOLD_MS, view: JSON.stringify(currentView()) };
-            window.setTimeout(invalidate, HOLD_MS + 5);
-          }
+            const next = new Hold(before, state as Shown);
+            hold = next.now.size ? next : null; // none: undone before the pictures came
+            ledger.keep(new Set(state.doc.layers.map((l) => l.id).filter((id) => !next.now.has(id)))); // a picture still to come is of the old layer
+          } else hold?.follow(state.doc);
+          compositor.follow(before.doc, hold ? hold.doc : state.doc);
         }
         dress(state.doc);
       }
-      if ((state.lastAck !== previous.lastAck || state.renderKeys !== previous.renderKeys || state.maskKeys !== previous.maskKeys) && compositor.answer(state.lastAck, state.renderKeys, state.maskKeys)) pictures += 1;
+      if ((state.lastAck !== previous.lastAck || state.renderKeys !== previous.renderKeys || state.maskKeys !== previous.maskKeys) && compositor.answer(state.lastAck, state.renderKeys, state.maskKeys, hold?.was)) pictures += 1;
       if (state.doc !== previous.doc || state.solo !== previous.solo || state.targetView !== previous.targetView) pictures += 1;
       // the transform box closing (Esc, Enter), or the dragged layers going, ends the drag
       if (movesLayers(drag) && ((drag.box && !state.transforming) || (state.doc !== previous.doc && !drag.starts.some((s) => state.doc?.layers.some((l) => l.id === s.id))))) endDrag();
@@ -597,7 +644,7 @@ export function CanvasView() {
     const reader: CanvasReader = {
       begin: (live, without) => {
         reader.end();
-        reading = { live, without, doc: useApp.getState().doc, copy: null, view: currentView(), of: "" };
+        reading = { live, without, doc: scene(useApp.getState()).doc, copy: null, view: currentView(), of: "" };
       },
       read: (clientX, clientY) => {
         const state = useApp.getState();
@@ -615,9 +662,10 @@ export function CanvasView() {
         const of = JSON.stringify([view, glCanvas.width, glCanvas.height, reading.live && pictures]);
         if (!reading.copy || (reading.of !== of && (reading.live || reading.without || !reaches()))) {
           reading.copy?.free();
-          const doc = (reading.live ? state.doc : reading.doc) ?? state.doc;
+          const now = scene(state);
+          const doc = (reading.live ? now.doc : reading.doc) ?? now.doc;
           // an effect's eyedropper reads its layer as the effect receives it; any other reads what is on screen
-          const shown = reading.without ? beforeEffect(doc, reading.without) : compositor.maskOnly ? doc : isSoloing(doc, state.solo) ? soloDoc(doc, state.solo) : shownDoc(doc, state.targetView);
+          const shown = reading.without ? beforeEffect(doc, reading.without) : compositor.maskOnly ? doc : shownOf({ ...now, doc }, state);
           reading.copy = compositor.copyShown(shown, view, !!reading.without);
           reading.of = of;
           reading.view = { ...view, dpr: glCanvas.width / view.width };
@@ -654,8 +702,7 @@ export function CanvasView() {
     /** The topmost shown layer with pixels under the pointer, read off each layer's own composite. */
     const layerUnderPointer = (event: PointerEvent): string | null => {
       const state = useApp.getState();
-      const doc = state.doc!;
-      const shown = isSoloing(doc, state.solo) ? soloDoc(doc, state.solo) : shownDoc(doc, state.targetView);
+      const shown = shownOf(scene(state), state);
       const [x, y] = toDoc(event);
       // right under the pointer, and the most alpha within PICK_REACH screen pixels of it
       const around = (px: number) => {
@@ -677,7 +724,8 @@ export function CanvasView() {
         },
       });
       invalidate(); // reading back rebuilt the screen's targets
-      return found;
+      // a layer drawn in place of a merge's result is the result
+      return found && !state.doc!.layers.some((l) => l.id === found) ? ([...(hold?.now ?? [])].at(-1) ?? null) : found;
     };
     // the last stroke's end, so Shift-click can draw straight on from it
     let lastDab: { id: string; at: [number, number]; above?: string } | null = null;
@@ -773,6 +821,8 @@ export function CanvasView() {
         if (dropper.without) endHold = state.holdGesture(); // a paint colour changes no picture: training goes on showing
         return;
       }
+      const taken = state.tool === "move" || state.transforming ? state.selectedIds : marks(state.tool) ? [layer?.id] : [];
+      if (!panning && heldByMerge(taken)) return;
       // pixels asked of a live layer go on a new pixel layer above it, added in the stroke's undo step
       let target = layer;
       let paintGesture: string | undefined;
@@ -806,7 +856,7 @@ export function CanvasView() {
         strokeDown = performance.now();
         timings.add({ what: "input", note: "stroke-down" });
         const on = brushTarget(target, state.brush.on) === "layer" ? "layer" : "mask";
-        if (on === "layer") compositor.prepare(target.id, state.doc!, currentView());
+        if (on === "layer") compositor.prepare(hold?.standIn(target.id) ?? target.id, scene(state).doc, currentView());
         drag = { kind: "brush", startX: x, startY: y, start: null, gesture: "", id: target.id };
         // from here the stroke is stamped into the picture as it grows, dab for dab as the engine will on release
         const view = currentView();
@@ -830,7 +880,7 @@ export function CanvasView() {
         const erase = strokeCommand(brush, state.tool, on, target.id, [], seed).erase;
         const hex = brush.colour.replace("#", "");
         compositor.stroke = {
-          layer: target.id,
+          layer: hold?.standIn(target.id) ?? target.id,
           mode: on === "mask" ? 1 : erase ? 3 : 2,
           opacity: brush.opacity,
           value: erase ? 0 : 1,

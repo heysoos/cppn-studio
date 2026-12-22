@@ -87,6 +87,8 @@ export type AppState = {
   exporting: ExportState;
 
   lastSeq: number;
+  /** The last merge sent: its command, and the layers it takes away. */
+  merging: { seq: number; ids: string[] } | null;
   /** A layer the engine made whose reply came behind newer edits: selected when they land. */
   madeLate: { id: string; picks: number } | null;
   /** How many times the user has chosen what is selected (a press that begins a drag counts). */
@@ -302,6 +304,24 @@ function effectAfter(selected: Record<string, string>, msg: StateMessage): Recor
 /** What a merge that takes a while says; the engine adds how far it is. Gone once it is done. */
 export const MERGING = "Merging…";
 
+/** Whether a merge is under way: until its reply is in, the document here is the one from before it. */
+export const isMerging = ({ merging, lastSeq, lastAck }: AppState): boolean => !!merging && merging.seq <= lastSeq && lastAck < merging.seq;
+
+/** Whether a command names one of these layers: as the one it changes, goes above or reads from. */
+function names(value: unknown, ids: string[]): boolean {
+  if (!value || typeof value !== "object") return false;
+  return Object.entries(value).some(([key, v]) => (typeof v === "string" ? (key === "id" || key === "above" || key === "layer") && ids.includes(v) : names(v, ids)));
+}
+
+/** Whether the merge under way keeps these layers from being worked on, saying so. What is done to them
+ * would be lost: the result is drawn from them as they were, and only one of their ids is left after it. */
+export function heldByMerge(ids: (string | null | undefined)[]): boolean {
+  const state = useApp.getState();
+  if (!isMerging(state) || !ids.some((id) => !!id && state.merging!.ids.includes(id))) return false;
+  state.notify(MERGING, "info");
+  return true;
+}
+
 function soloAfter(solo: string[], ids: Set<string>, created: string[]): string[] {
   const kept = solo.filter((id) => ids.has(id));
   const next = kept.length ? [...kept, ...created.filter((id) => !kept.includes(id))] : kept;
@@ -352,14 +372,16 @@ export const useApp = create<AppState>()((set, get) => ({
   tool: "move",
   transforming: false,
   transformEdit: null,
-  setTransforming: (on) =>
+  setTransforming: (on) => {
+    if (on && heldByMerge(get().selectedIds)) return;
     set((state) => {
       if (!on) return { transforming: false, transformEdit: null, tool: state.transformEdit?.tool ?? state.tool };
       // with a tool that marks the canvas, a press would paint, fill or select instead of grabbing the box
       const aside = BOX_TOOLS.has(state.tool) ? undefined : (state.transformEdit?.tool ?? state.tool);
       const starts = selectedLayers(state).map((l) => ({ id: l.id, transform: { ...l.transform } }));
       return { transforming: true, tool: aside ? "move" : state.tool, transformEdit: { gesture: newGestureId(), starts, tool: aside } };
-    }),
+    });
+  },
   cancelTransform: () => {
     const edit = get().transformEdit;
     // the same gesture, back where it began: the engine keeps no undo step for it
@@ -372,6 +394,7 @@ export const useApp = create<AppState>()((set, get) => ({
   exporting: null,
 
   lastSeq: 0,
+  merging: null,
   madeLate: null,
   picks: 0,
   keepSelection: () => set((state) => ({ picks: state.picks + 1 })),
@@ -441,6 +464,8 @@ export const useApp = create<AppState>()((set, get) => ({
     if (!first.doc) return;
     // a setting changed on one of several selected layers is changed on all of them, as one undo step
     const cmds = fanOut(cmd, first.selectedIds, first.doc.layers);
+    // places in the list are other places once layers are gone from it
+    if (isMerging(first) && first.merging!.ids.length && cmds.some((c) => c.op === "move_layer" || names(c, first.merging!.ids))) return first.notify(MERGING, "info");
     // a selection goes with its layer's pixels when the layer is moved, scaled or turned, in the same undo step
     const after = cmds.reduce(applyLocal, first.doc);
     const followed = cmd.op === "set_selection" ? first.selection : selectionAfterDoc(first.selection, first.doc, after, first.selectedId);
