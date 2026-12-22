@@ -980,9 +980,9 @@ def create_app(session: Session, static_dir: Path | None, picker=None, mads_per_
         }
 
     @app.get("/api/debug/composite")
-    async def debug_composite(x0: float, y0: float, x1: float, y1: float, width: int, height: int):
+    async def debug_composite(x0: float, y0: float, x1: float, y1: float, width: int, height: int, target: bool = False):
         region = Region(x0, y0, x1, y1, width, height)
-        data = await asyncio.wrap_future(worker.submit(lambda: _to_bytes(composite_region(session.doc, region, session.ctx))))
+        data = await asyncio.wrap_future(worker.submit(lambda: _to_bytes(composite_region(session.doc, region, session.ctx, target=target))))
         return Response(data, media_type="application/octet-stream")
 
     add_font_routes(app)

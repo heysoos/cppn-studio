@@ -1150,8 +1150,15 @@ export function CanvasView() {
     // For checking the WebGL composite against the engine's (parity checks).
     (window as any).__cppn = {
       compositor,
-      readComposite: (region: Region) => compositor.readComposite(useApp.getState().doc!, region),
+      readComposite: (region: Region) => compositor.readComposite(shownOf(scene(useApp.getState()), useApp.getState()), region), // what the canvas shows
       requestedCount: () => ledger.sent,
+      /** Whether pictures are still to come, for the document or the view as they now are. */
+      waiting: () => {
+        const state = useApp.getState();
+        if (!state.doc || hold || state.lastAck !== state.lastSeq) return true;
+        const { layers, masks } = missing(state, currentView(), compositor.cached(), state as Shown);
+        return layers.length + masks.length > 0;
+      },
       store: useApp,
     };
 
