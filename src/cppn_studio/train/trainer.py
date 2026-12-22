@@ -27,6 +27,7 @@ from ..net.cppn import CPPNNet, fourier_window
 from ..net import weights as wview
 from ..render.layer import RenderContext, build_inputs, render_mask, to_rgba
 from . import losses as L
+from . import maps as M
 from . import sampling as S
 
 MAX_HISTORY = 2000
@@ -212,6 +213,8 @@ class Trainer:
         self._split = False  # whether the optimiser has a slower group for the first layer
         self._targets: dict = {}
         self._vgg = None
+        self.map_scores: dict[str, list[float]] = {}  # map goals: the score at every step, for the chart
+        self._map_signs: dict[str, tuple[int, float]] = {}  # "either": (steps looked at, the sign or the running score)
         self._slice: dict = {}  # what the current slice trains on: document, layer, grid
         self._grid: tuple | None = None  # (key, layer-space coords, network inputs, shared_reads), kept while the key holds
         self._focus: tuple | None = None  # (key, (region, crop)): the grid fitted to the targets' area
@@ -778,7 +781,7 @@ class Trainer:
             key = (o.kind, o.beta)
         else:
             fade = (o.feather, o.edge) if o.kind == "image" and o.outside == "fade" else None
-            look = (o.style_scale, o.style_colour) if o.kind == "style" else (o.spectrum_colour,) if o.kind == "spectral" else ()
+            look = (o.style_scale, o.style_colour) if o.kind == "style" else (o.spectrum_colour,) if o.kind == "spectral" else M.target_key(o) if o.kind == "map" else ()
             key = (o.kind, o.source, self._slice["keys"].setdefault(o.id, self._source_key(o)), self._slice["region"], fade, look)
         if key not in self._targets:
             if len(self._targets) >= MAX_TARGETS:  # a long session of moving things about: start over
@@ -797,6 +800,8 @@ class Trainer:
                     if o.outside == "fade":  # solid on the target, fading out around its outline
                         aim = L.feathered_alpha(image[..., 3], o.feather, o.edge)
                     value = torch.cat([image, aim[..., None]], dim=-1)
+                elif o.kind == "map":
+                    value = M.target_maps(image, o)
                 elif o.kind == "spectral":
                     value = L.radial_spectrum(image[..., :3], colour=o.spectrum_colour)
                 else:
@@ -919,6 +924,13 @@ class Trainer:
         _, boxes, zoom, there, _, drawn = cut
         return {"step": None, "zoom": zoom, "size": spec.patch_size, "boxes": boxes, "drawn": drawn, "target": there[..., :5], "made": None}
 
+    def _map_sign(self, o: Objective) -> float | None:
+        """1 or -1: the way a map goal asks the layer to follow. None scores the size of the correlation."""
+        if o.map_sign != "either":
+            return 1.0 if o.map_sign == "positive" else -1.0
+        n, seen = self._map_signs.get(o.id, (0, 0.0))
+        return None if o.map_either != "lock" or n < 1 else (1.0 if seen >= 0 else -1.0)
+
     def _loss(self, o: Objective, rgba: torch.Tensor, weight, net, target=None) -> torch.Tensor:
         """`target` is given when the pixels are scattered points and not the slice's grid."""
         if o.kind == "anchor":
@@ -950,6 +962,14 @@ class Trainer:
                 alpha_weight = pixel_weight if o.outside == "free" else weight
                 loss = loss + L.image_loss(rgba[..., 3], target[..., 4], "mse", False, alpha_weight, o.detail, o.error, o.scales)
             return loss
+        if o.kind == "map":
+            score, r = M.score(rgba, target, o, weight, self._map_sign(o))
+            self.map_scores.setdefault(o.id, []).append(score.detach())
+            if o.map_sign == "either" and o.map_either == "lock":
+                n, seen = self._map_signs.get(o.id, (0, 0.0))
+                if n < M.SIGN_STEPS:  # the sign is chosen from the first steps' correlation, then kept
+                    self._map_signs[o.id] = (n + 1, seen + float(r.detach()))
+            return torch.relu(o.map_goal - score) / o.map_goal
         if o.kind == "spectral":
             return L.spectral_loss(rgb, target, o.band_low, o.band_high, o.spectrum_colour)
         if o.kind == "style":

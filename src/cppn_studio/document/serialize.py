@@ -53,11 +53,12 @@ OUTPUTS = ("rgb", "mono", "hsv", "oklab")
 GRADIENT_SPACES = ("rgb", "oklab")
 MASK_CHANNELS = ("alpha", "luma", "r", "g", "b")
 IMAGE_INPUT_CHANNELS = ("grey", "rgb", "rgba")
-OBJECTIVE_KINDS = ("image", "style", "spectral", "anchor")
+OBJECTIVE_KINDS = ("image", "style", "spectral", "anchor", "map")
 OBJECTIVE_SOURCES = {
     "image": ("image", "layers", "layer", "original", "vignette"),
     "style": ("image", "layers", "layer", "original"),
     "spectral": ("image", "layers", "layer", "original"),
+    "map": ("image", "layers", "layer", "original"),
 }
 IMAGE_METRICS = ("mse", "luma", "ssim")
 FITS = ("cover", "contain", "stretch")
@@ -558,7 +559,7 @@ def _validate_train(spec: TrainSpec, fail) -> None:
             bad(f"the {o.kind} objective cannot compare against {o.source!r}")
         if not _finite(o.detail) or not 0.01 <= o.detail <= 1:
             bad("detail must be between 0.01 and 1")
-        needs_image = o.source == "image" and (o.kind in ("image", "style") or (o.kind == "spectral" and o.spectrum == "image"))
+        needs_image = o.source == "image" and (o.kind in ("image", "style", "map") or (o.kind == "spectral" and o.spectrum == "image"))
         if needs_image and not o.asset:
             bad(f"the {o.kind} objective needs an image")
         if not isinstance(o.channels, str) or set(o.channels) - set("rgba") or len(set(o.channels)) != len(o.channels):
