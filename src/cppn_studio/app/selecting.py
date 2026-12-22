@@ -2,7 +2,8 @@
 
 A selection's picture is a grey raster on the canvas's own pixels, cut down to what is selected, kept
 as an asset like any other (paint/selection.py reads it). Every change makes a new one, so undo goes
-back to the old; those that no step, copied layer or image of the document has left are deleted.
+back to the old; those that no step, copied layer, image of the document or open window has left are
+deleted.
 """
 
 from __future__ import annotations
@@ -195,7 +196,7 @@ class SelectionOps:
         return new
 
     def _assets_in_use(self) -> set[str]:
-        """Every image the document, its history or what was copied may still ask for."""
+        """Every image the document, its history, what was copied or an open window may still ask for."""
         texts = [doc_to_json(self.doc)]
         for e in self.steps():
             for entry in (e, *e.redo):
@@ -203,4 +204,4 @@ class SelectionOps:
         used = {i for text in set(texts) for i in _ID.findall(text)}
         for item in self._clipboard if isinstance(self._clipboard, list) else ():
             used.update(item.images)
-        return used
+        return used.union(*self.remembered.values())

@@ -121,8 +121,15 @@ export type AppState = {
   quick: Quick | null;
   /** The last edit sent whose selection only the engine can work out: until it is answered, `selection` is the one before. */
   selecting: number;
+  /** Undos, redos and jumps in the history: how many were asked for, and how many the document here has had. */
+  stepsAsked: number;
+  stepsDone: number;
+  /** Ask for one of them. */
+  goStep: (message: { type: "undo" } | { type: "redo" } | { type: "jump"; step: number }) => void;
   /** The selection last dropped, for Reselect. */
   lastSelection: Selection | null;
+  /** The selection the last copy of pixels came from: a paste lands them there and selects them. */
+  copiedFrom: Selection | null;
   /** While set, a press on the canvas picks the colour under it, live as the pointer moves. */
   eyedropper: Eyedropper | null;
   setEyedropper: (eyedropper: Eyedropper | null) => void;
@@ -187,6 +194,9 @@ function withCopies(state: AppState, wanted: { id: string; copy?: string }[]): P
     ...chosen(state, selectedIds),
   };
 }
+
+/** Whether an edit or an undo on its way brings a selection only the engine knows. */
+export const selectionComing = (state: AppState): boolean => state.lastAck < state.selecting || state.stepsDone < state.stepsAsked;
 
 /** The selection as the user makes it: a layer the engine makes for an earlier edit no longer takes it. */
 export function chosen(state: AppState, selectedIds: string[]): Pick<AppState, "selectedIds" | "selectedId" | "picks"> {
@@ -265,6 +275,7 @@ function applyState(state: AppState, msg: StateMessage): Partial<AppState> {
     project: msg.project,
     recovery: msg.recovery ?? null,
     lastAck: Math.max(state.lastAck, msg.ack ?? 0),
+    stepsDone: Math.max(state.stepsDone, msg.stepped ?? 0),
     selectedId,
     selectedIds,
     // a deleted layer leaves the solo; a new one joins it, so what was just made can be seen
@@ -427,7 +438,7 @@ export const useApp = create<AppState>()((set, get) => ({
     // a selection goes with its layer's pixels when the layer is moved, scaled or turned, in the same undo step
     const after = cmds.reduce(applyLocal, first.doc);
     // (one the engine is still working out stays where it will be)
-    const followed = cmd.op === "set_selection" || first.lastAck < first.selecting ? first.selection : selectionAfterDoc(first.selection, first.doc, after, first.selectedId);
+    const followed = cmd.op === "set_selection" || selectionComing(first) ? first.selection : selectionAfterDoc(first.selection, first.doc, after, first.selectedId);
     if (followed !== first.selection) cmds.push({ op: "set_selection", selection: followed, label: "Move selection" });
     const shared = gesture ?? (cmds.length > 1 ? newGestureId() : undefined);
     for (const each of cmds) {
@@ -477,7 +488,15 @@ export const useApp = create<AppState>()((set, get) => ({
   setMarqueeOp: (marqueeOp) => set({ marqueeOp }),
   quick: null,
   selecting: 0,
+  stepsAsked: 0,
+  stepsDone: 0,
+  goStep: (message) => {
+    const step = get().stepsAsked + 1;
+    set({ stepsAsked: step });
+    sender({ ...message, asked: step });
+  },
   lastSelection: null,
+  copiedFrom: null,
   eyedropper: null,
   setEyedropper: (eyedropper) => set({ eyedropper }),
   fill: { ...DEFAULT_FILL },
@@ -504,7 +523,8 @@ export const useApp = create<AppState>()((set, get) => ({
   setMaskOverlay: (maskOverlay) => set({ maskOverlay }),
   setTheme: (theme) => set({ theme }),
   setStatus: (status) => set({ status }),
-  setConnected: (connected) => set({ connected }),
+  // (an undo asked for without a connection, or as it went, is not answered)
+  setConnected: (connected) => set((state) => ({ connected, stepsDone: state.stepsAsked })),
   notify: (text, kind = "info") => set({ message: { text, kind } }),
   clearMessage: () => set({ message: null }),
   beginExport: () => set({ exporting: { stage: "image", done: 0, total: 0 } }),

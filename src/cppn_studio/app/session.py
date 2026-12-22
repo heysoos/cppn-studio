@@ -431,6 +431,7 @@ class Session(TextOps, SelectionOps):
         self.presets = PresetStore(self.home)
         self.doc = Document(Canvas(3000, 2000, 300.0), [new_cppn_layer("Layer 1", self._seed(seed))])
         self._clipboard: list[_Copied] | _CopiedPixels = []  # outlives undo, and opening another project
+        self.remembered: dict[object, set[str]] = {}  # for each open window, the pictures of selections it may bring back (selecting.py)
         self._originals: dict[str, dict] = {}  # for the edit being applied: new layer id -> its original weights
         self._edits: dict[str, dict] = {}  # and layer id -> its weights edited by hand (training carries on)
         self._trainings: dict[str, dict] = {}  # and new layer id -> where the layer it copies left off training

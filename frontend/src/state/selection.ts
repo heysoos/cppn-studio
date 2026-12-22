@@ -109,7 +109,7 @@ function partHas(p: Part, at: [number, number]): number {
   return ((x - (x0 + x1) / 2) / rx) ** 2 + ((y - (y0 + y1) / 2) / ry) ** 2 <= 1 ? 1 : 0;
 }
 
-const picturesOf = (sel: Selection): string[] => [sel, ...(sel.more ?? [])].flatMap((p) => p.asset ?? []);
+export const picturesOf = (sel: Selection): string[] => [sel, ...(sel.more ?? [])].flatMap((p) => p.asset ?? []);
 
 /** Whether the pictures a selection is drawn with are here. */
 export function selectionReady(sel: Selection): boolean {

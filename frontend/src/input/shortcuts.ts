@@ -49,7 +49,9 @@ export function onShortcut(event: KeyboardEvent, waited = false): void {
   if ((focused && isTextEntry(focused)) || ui.dialog || ui.confirm || state.recovery || !state.doc) return;
   const mod = event.ctrlKey || event.metaKey;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-  if (needsSelection(key, mod) && (holding() || selectionPending(state))) {
+  // an arrow key that steps the control in focus has nothing to wait for
+  const taken = !!ARROWS[key] && !waited && (event.defaultPrevented || (!!focused && keepsArrowKeys(focused)));
+  if (!taken && !(mod && key === "v") && (holding() || (needsSelection(key, mod) && selectionPending(state)))) {
     if (!mod || !"cx".includes(key)) event.preventDefault(); // (the browser's clipboard event is to follow)
     return whenSelected(() => onShortcut(event, true));
   }
@@ -65,6 +67,7 @@ export function onShortcut(event: KeyboardEvent, waited = false): void {
   else if (mod && key === "e") openExport();
   else if (mod && event.shiftKey && key === "d" && state.lastSelection) state.setSelection(state.lastSelection, "Reselect");
   else if (mod && key === "d" && state.selection) state.setSelection(null, "Deselect");
+  else if (mod && key === "d" && state.quick) {} // nothing is selected: the keys work on the mask, not on the layer
   else if (mod && key === "a") {
     const r = canvasRect(state.doc);
     state.setSelection({ shape: "rect", box: [r.x0, r.y0, r.x1, r.y1] }, "Select all");
@@ -88,7 +91,7 @@ export function onShortcut(event: KeyboardEvent, waited = false): void {
     native = true;
   } else if (mod && key === "x") {
     cutSelected();
-    native = true;
+    native = !state.quick; // nothing is cut there: the clipboard stays as it is
   } else if (mod && key === "v") {
     pasteSoon();
     native = true;

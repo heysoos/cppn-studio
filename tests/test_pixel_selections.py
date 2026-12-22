@@ -444,3 +444,21 @@ def test_a_moved_selection_can_be_painted_on(session):
     a = _held(session)
     session.apply({**STROKE, "erase": True, "opacity": 0.5})
     assert np.abs(_held(session) - a * (1 - 0.5 * _stroke_cover(session))).max() < 0.02
+
+
+def test_a_picture_an_open_window_may_bring_back_is_kept_until_it_no_longer_may(session, monkeypatch):
+    monkeypatch.setattr("cppn_studio.app.session.UNDO_DEPTH", 5)
+    session.apply({**STROKE, "points": [[0.0, 0.0]], "size": 0.2})
+    first = session.doc.selection
+    many = [{**STROKE, "points": [[-1.2 + i * 0.03, 0.4]], "size": 0.1} for i in range(40)]
+    session.remembered["a window"] = {first["asset"]}
+    for cmd in many:
+        session.apply(cmd)
+    assert first["asset"] in session.ctx.assets.ids()
+    session.apply({"op": "set_selection", "selection": first})  # Esc in Quick mask, Reselect, a paste
+    assert _held(session).max() > 0.9
+    session.remembered.clear()
+    for cmd in many:
+        session.apply({**cmd, "erase": True})
+        session.apply({**cmd, "size": 0.15})
+    assert first["asset"] not in session.ctx.assets.ids()

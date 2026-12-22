@@ -445,6 +445,8 @@ export type ProjectInfo = { path: string | null; name: string; dirty: boolean };
 export type StateMessage = {
   type: "state";
   ack?: number;
+  /** The newest undo, redo or jump of this window's that the state includes. */
+  stepped?: number;
   created?: string;
   /** A layer the engine wants selected (the one an example is about); `created` is then its effect. */
   select?: string;

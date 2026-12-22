@@ -110,6 +110,7 @@ class Connection:
         self.closed = False
         self._going: deque[Future] = deque()  # what was sent from other threads and is not yet out, oldest first
         self.last_seq = 0  # the newest edit of this client's that the engine has applied
+        self.stepped = 0  # the newest undo, redo or jump this client asked for that is done
         self.steps: tuple[list[dict], int] | None = None  # the history as this client has it: its steps, and the one it is at
         self.wants_pictures = False  # its History window is open
         self.pictured: dict[int, int] = {}  # the pictures of steps it has: step id -> the version drawn
@@ -213,7 +214,7 @@ class Engine:
         can ignore a state that is older than edits it is already showing."""
         self._dirty_told = self.session.dirty
         history = self._history(conn)
-        return {"type": "state", **self.session.state(), **extra, **({"history": history} if history else {}), "ack": conn.last_seq}
+        return {"type": "state", **self.session.state(), **extra, **({"history": history} if history else {}), "ack": conn.last_seq, "stepped": conn.stepped}
 
     def _history(self, conn: Connection) -> dict | None:
         """What has changed in the history since this client was last told: its steps from `first` on, the
@@ -307,6 +308,15 @@ class Engine:
 
         self.worker.submit(job, command=command)
 
+    def _step(self, conn: Connection, msg: dict, go) -> None:
+        """Queue an undo, a redo or a jump; the state that follows says it is done, whether it worked or not."""
+
+        def run():
+            conn.stepped = max(conn.stepped, int(msg.get("asked", 0)))
+            return go()
+
+        self._run(conn, run, what=msg["type"])
+
     # -------------------------------------------------------------- messages
 
     def handle(self, conn: Connection, msg: dict) -> None:
@@ -355,12 +365,15 @@ class Engine:
 
             self._run(conn, place, what="place_example")
         elif kind == "undo":
-            self._run(conn, s.undo, what="undo")
+            self._step(conn, msg, s.undo)
         elif kind == "redo":
-            self._run(conn, s.redo, what="redo")
+            self._step(conn, msg, s.redo)
         elif kind == "jump":  # to a step picked in the history
             step = int(msg["step"])
-            self._run(conn, lambda: s.jump(step), what="jump")
+            self._step(conn, msg, lambda: s.jump(step))
+        elif kind == "remember":  # pictures of selections the window may still ask for (among the edits, in their order)
+            pictures = {str(i) for i in msg["pictures"]}
+            self.worker.submit(lambda: s.remembered.__setitem__(conn, pictures), command=True)
         elif kind == "step_pictures":  # the History window opened or closed
             conn.wants_pictures = bool(msg.get("on"))
             self.worker.submit(lambda: None, priority=BACKGROUND)  # what it needs is drawn once there is nothing else to do
@@ -801,6 +814,7 @@ def create_app(session: Session, static_dir: Path | None, picker=None, mads_per_
             conn.closed = True
             with engine._connections_lock:
                 engine.connections.discard(conn)
+            worker.submit(lambda: session.remembered.pop(conn, None), command=True)
 
     @app.post("/api/assets")
     async def upload(request: Request, name: str = "image.png"):

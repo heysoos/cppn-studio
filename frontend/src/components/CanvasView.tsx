@@ -23,6 +23,7 @@ import { copySource, marks, newGestureId, paints, selectedLayer, selectedLayers,
 import { changesColours, strokeCommand } from "../state/brush";
 import { dragMode, fillCommand, fillStops, snapAngle, marqueeLabel, marqueeOutlines, marqueeResult, paintSelection, selectionBounds, selectionFromDrag, selectionReady, type Selection, type SelectionOp } from "../state/selection";
 import { quickErases } from "../state/quick";
+import { holdEvent } from "../input/gate";
 import { holding, selectionPending, whenSelected } from "../state/selecting";
 import { onCover } from "../render/covers";
 import { QuickMask, type QuickStroke } from "../render/quickMask";
@@ -1096,6 +1097,7 @@ export function CanvasView() {
 
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
+      if (holding()) return whenSelected(() => onWheel(event)); // a press that waits is to land where it was made
       const state = useApp.getState();
       const [x, y] = toDoc(event);
       const factor = Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.0015));
@@ -1146,27 +1148,19 @@ export function CanvasView() {
       if (!drag) showToolCursor();
     };
 
-    // a press that goes by the selection waits for one still on its way, and the rest of its drag with it
-    let pressHeld = false;
+    // a press that goes by the selection waits for one still on its way (and the rest of its drag with it: input/gate.ts)
     const down = (event: PointerEvent) => {
       const state = useApp.getState();
       const paintsQuick = !!state.quick && paints(state.tool);
       const bySelection = event.button === 0 && !spaceHeld && (state.tool === "marquee" || state.tool === "move" || marks(state.tool)) && !paintsQuick;
-      if (drag || !bySelection || !(holding() || selectionPending(state))) return onPointerDown(event);
+      if (drag || !bySelection || !selectionPending(state)) return onPointerDown(event);
       event.preventDefault();
-      pressHeld = true;
-      whenSelected(() => onPointerDown(event));
-    };
-    const move = (event: PointerEvent) => (pressHeld ? whenSelected(() => onPointerMove(event)) : onPointerMove(event));
-    const up = (event: PointerEvent) => {
-      if (!pressHeld) return onPointerUp(event);
-      pressHeld = false;
-      whenSelected(() => onPointerUp(event));
+      holdEvent(event);
     };
     wrap.addEventListener("pointerdown", down);
-    wrap.addEventListener("pointermove", move);
-    wrap.addEventListener("pointerup", up);
-    wrap.addEventListener("pointercancel", up);
+    wrap.addEventListener("pointermove", onPointerMove);
+    wrap.addEventListener("pointerup", onPointerUp);
+    wrap.addEventListener("pointercancel", onPointerUp);
     const onLeave = () => {
       hover = null;
       invalidate();
@@ -1210,9 +1204,9 @@ export function CanvasView() {
       cancelAnimationFrame(frameHandle);
       stopMarch();
       wrap.removeEventListener("pointerdown", down);
-      wrap.removeEventListener("pointermove", move);
-      wrap.removeEventListener("pointerup", up);
-      wrap.removeEventListener("pointercancel", up);
+      wrap.removeEventListener("pointermove", onPointerMove);
+      wrap.removeEventListener("pointerup", onPointerUp);
+      wrap.removeEventListener("pointercancel", onPointerUp);
       wrap.removeEventListener("pointerleave", onLeave);
       wrap.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onDragKey, true);

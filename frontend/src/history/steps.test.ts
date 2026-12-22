@@ -112,14 +112,14 @@ describe("the history from the engine", () => {
   it("is gone to by the step's id", () => {
     receive({ first: 0, keep: 0, steps: [base, step(1, "Paint")], at: 1 });
     goToStep(0);
-    expect(sent).toEqual([{ type: "jump", step: 0 }]);
+    expect(sent).toMatchObject([{ type: "jump", step: 0 }]);
   });
 
   it("is told of the step marked current too: a jump or an edit may still be on its way", () => {
     receive({ first: 0, keep: 0, steps: [base, step(1, "Paint")], at: 1 });
     goToStep(0);
     goToStep(1); // the answer to the first is not here yet
-    expect(sent).toEqual([{ type: "jump", step: 0 }, { type: "jump", step: 1 }]);
+    expect(sent).toMatchObject([{ type: "jump", step: 0 }, { type: "jump", step: 1 }]);
   });
 
   it("asks nothing about an open transform for the step it is at, with nothing on its way", () => {
@@ -138,6 +138,6 @@ describe("the history from the engine", () => {
     goToStep(0);
     useApp.setState({ training: null });
     goToStep(2);
-    expect(sent).toEqual([{ type: "jump", step: 0 }, { type: "jump", step: 2 }]);
+    expect(sent).toMatchObject([{ type: "jump", step: 0 }, { type: "jump", step: 2 }]);
   });
 });

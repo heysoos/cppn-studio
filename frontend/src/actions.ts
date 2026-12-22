@@ -6,7 +6,7 @@ import { pick, send, uploadAsset } from "./net/socket";
 import { showClearing } from "./render/clearing";
 import { canvasRect } from "./render/scheduler";
 import { chosen, newGestureId, noteRedo, selectedLayer, selectedLayers, useApp, type AppState, type Tool } from "./state/store";
-import { invertSelection, type Selection } from "./state/selection";
+import { invertSelection, picturesOf } from "./state/selection";
 import { leaveQuick } from "./state/quick";
 import { quickOn } from "./state/quickMode";
 import { whenSelected } from "./state/selecting";
@@ -94,9 +94,9 @@ export async function replaceDocument(message: { type: "open"; path: string } | 
 /** Another document comes: Quick mask ends, and selections kept from this one go if their pictures do. */
 function sendReplacing(message: object): void {
   leaveQuick();
-  if (copiedFrom?.asset || copiedFrom?.more?.some((p) => p.asset)) copiedFrom = null;
-  const { lastSelection: last } = useApp.getState();
-  if (last?.asset || last?.more?.some((p) => p.asset)) useApp.setState({ lastSelection: null });
+  const { copiedFrom, lastSelection } = useApp.getState();
+  if (copiedFrom && picturesOf(copiedFrom).length) useApp.setState({ copiedFrom: null });
+  if (lastSelection && picturesOf(lastSelection).length) useApp.setState({ lastSelection: null });
   send(message);
 }
 
@@ -135,7 +135,7 @@ export function openExport(): void {
  * as Photoshop's undo steps back inside the transform. */
 export function undo(): void {
   const state = useApp.getState();
-  if (!state.transforming) return send({ type: "undo" });
+  if (!state.transforming) return state.goStep({ type: "undo" });
   const edit = state.transformEdit;
   for (const start of edit?.starts ?? []) state.sendCmd({ op: "set_layer", id: start.id, props: { transform: start.transform } }, edit!.gesture);
 }
@@ -144,7 +144,7 @@ export function undo(): void {
 export function redo(): void {
   if (useApp.getState().transforming) return;
   noteRedo();
-  send({ type: "redo" });
+  useApp.getState().goStep({ type: "redo" });
 }
 
 export function duplicateSelected(): void {
@@ -173,9 +173,6 @@ export function dropCopies(made: Copy[], gesture: string, selected: string[]): v
  * when the brush is on the mask). `merged` (Ctrl+Shift+C): everything that shows, inside the
  * selection or the whole canvas. Without a selection: the selected layers whole, with their weights,
  * original, training settings and mask. */
-/** The selection the last copy of pixels came from: a paste lands them there and selects them. */
-let copiedFrom: Selection | null = null;
-
 export function copySelected(merged = false): void {
   const state = useApp.getState();
   const layers = selectedLayers(state);
@@ -185,18 +182,18 @@ export function copySelected(merged = false): void {
     const r = canvasRect(state.doc);
     const selection = state.selection ?? { shape: "rect" as const, box: [r.x0, r.y0, r.x1, r.y1] as [number, number, number, number] };
     state.send({ type: "copy", layers: layer ? [layer.id] : [], selection, on: "layer", merged: true });
-    copiedFrom = state.selection; // the whole canvas, copied without one, is not selected on paste
+    useApp.setState({ copiedFrom: state.selection }); // the whole canvas, copied without one, is not selected on paste
     return;
   }
   if (state.selection && layer) {
     const on = brushTarget(layer, state.brush.on) === "mask" ? "mask" : "layer";
     state.send({ type: "copy", layers: [layer.id], selection: state.selection, on });
-    copiedFrom = state.selection;
+    useApp.setState({ copiedFrom: state.selection });
     return;
   }
   if (!layers.length) return;
   state.send({ type: "copy", layers: layers.map((each) => each.id) });
-  copiedFrom = null;
+  useApp.setState({ copiedFrom: null });
 }
 
 /** Delete inside the selection, on the selected layer: its pixels, or its mask as the brush is set.
@@ -209,9 +206,10 @@ export function clearInside(state: AppState): void {
   showClearing(layer.id, on, state.selection); // on screen now, not when the engine's picture comes
 }
 
-/** Ctrl+X: copy the selection, then clear it (one undo step: the copy is not an edit). */
+/** Ctrl+X: copy the selection, then clear it (one undo step: the copy is not an edit). Not in Quick mask, where keys work on the mask. */
 export function cutSelected(): void {
   const state = useApp.getState();
+  if (state.quick) return;
   if (!state.selection) {
     state.notify("Select an area to cut with the Marquee, `M`.", "info");
     return;
@@ -231,7 +229,7 @@ function pasteNow(): void {
   const step = newGestureId();
   state.sendCmd({ op: "paste_layers", above: state.selectedId }, step);
   // pixels land where they were copied from: they are selected, as Photoshop does, in the paste's undo step
-  if (copiedFrom) state.setSelection(copiedFrom, "Paste", step);
+  if (state.copiedFrom) state.setSelection(state.copiedFrom, "Paste", step);
 }
 
 /** Images pasted from another app: each a new image layer above the selected one, one undo step. */
