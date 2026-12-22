@@ -1,6 +1,9 @@
 # Changes
 
-## 0.3.2 (not released yet)
+## 0.3.2
+
+Projects from older versions open as before. A project that uses layer groups, a selection made of pixels,
+weights set per group or a Map goal needs 0.3.2; all others still open in 0.3.1.
 
 ### History
 
@@ -119,6 +122,10 @@
 
 ### Training goals
 
+- **Map goal** (new, and its settings may still change): one quality of a picture steers another quality of the
+  layer, so a photo's brightness can become the layer's detail. Choose brightness, colour, saturation, edges,
+  detail, transparency or one colour channel for each side. **Invert** swaps high and low, and **Local** compares
+  within a neighbourhood of a chosen size.
 - **Every goal's card is laid out alike**: the target's picture with its facts beside it, the settings
   in the same order, then the charts. Point at any chart to read its values.
 - **Style and Detail goals have a histogram** of the target's tones and the layer's.
@@ -138,7 +145,6 @@
   request, and pictures and charts follow every setting they are drawn from.
 - The vignette's picture reads the same in the light theme: light stays, dark fades.
 - Fixed: with In colour on, Detail's chart showed a difference where there was none.
-
 - Fixed: "An image's" no longer spills out of its button on the narrowest panel.
 
 ### Effects

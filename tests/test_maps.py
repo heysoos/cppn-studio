@@ -1,13 +1,14 @@
 """The Map goal (prototype): each feature reads what it says, the loss follows Invert and Local, and it trains, saves and validates."""
 
 import dataclasses
+import json
 
 import pytest
 import torch
 from test_training_logic import Run
 
-from cppn_studio.document.model import Objective
-from cppn_studio.document.serialize import MAP_FEATURES
+from cppn_studio.document.model import Canvas, CPPNLayer, Document, NetworkSpec, Objective, TrainSpec
+from cppn_studio.document.serialize import MAP_FEATURES, doc_from_json, doc_to_json
 from cppn_studio.train import maps as M
 
 N = 64
@@ -105,3 +106,25 @@ def test_it_undoes_and_survives_a_save(tmp_path):
 def test_bad_values_are_refused(tmp_path, props):
     with pytest.raises(Exception, match="map"):
         Run(tmp_path, objectives=[{"id": "m", "kind": "map", **props}])
+
+
+def test_only_a_file_with_a_map_goal_needs_the_newer_schema():
+    """0.3.1 reads schema 9 and knows no map_ settings: it must open a file with other goals and refuse one with a Map goal."""
+    doc = Document(canvas=Canvas(64, 64), layers=[CPPNLayer(id="a", name="a", net=NetworkSpec(widths=[4]), z=[0.0] * NetworkSpec(widths=[4]).z_dim, train=TrainSpec())])
+    train = doc.layers[0].train
+
+    def saved():
+        text = doc_to_json(doc)
+        assert doc_from_json(text) == doc
+        data = json.loads(text)
+        return data["schema"], data["layers"][0]["train"]["objectives"]
+
+    train.objectives = [Objective(id="k", kind="anchor")]
+    schema, goals = saved()
+    assert schema == 9 and not [f for f in goals[0] if f.startswith("map_")]
+    train.objectives.append(goal(source="original"))
+    schema, goals = saved()
+    assert schema == 13 and "map_from" in goals[1] and "map_from" not in goals[0]
+    train.objectives = [Objective(id="k", kind="image", source="original", map_to="edges")]  # was a Map goal: its settings are kept
+    schema, goals = saved()
+    assert schema == 13 and goals[0]["map_to"] == "edges"

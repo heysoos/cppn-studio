@@ -17,7 +17,7 @@ from cppn_studio.app.session import CommandError, Session
 from cppn_studio.composite.compositor import composite_region, layer_rgba
 from cppn_studio.document.groups import MAX_NESTING, Order, check, clip_units, in_target, is_group, mask_extent, moved_with, placed
 from cppn_studio.document.model import PASS_THROUGH, CPPNLayer, GroupLayer, ImageLayer, Mask, Transform
-from cppn_studio.document.serialize import DocumentError, ProjectVersionError, doc_from_json, doc_to_json, validate
+from cppn_studio.document.serialize import NEWEST_SCHEMA, DocumentError, ProjectVersionError, doc_from_json, doc_to_json, validate
 from cppn_studio.effects.registry import effects
 from cppn_studio.net.coords import canvas_region
 from cppn_studio.paint import brush
@@ -137,7 +137,7 @@ def test_files(s, tmp_path):
     assert data["schema"] == 12 and [l.get("group") for l in data["layers"]] == [None, "g", "g", None, None, None]
     assert doc_from_json(text) == s.doc
     with pytest.raises(ProjectVersionError):
-        doc_from_json(text.replace('"schema": 12', '"schema": 13'))
+        doc_from_json(text.replace('"schema": 12', f'"schema": {NEWEST_SCHEMA + 1}'))
     s.save(tmp_path / "g.cppn")
     s.open(tmp_path / "g.cppn")
     assert doc_to_json(s.doc) == text and layer(s, "g").folded and levels(before, look(s)) == 0

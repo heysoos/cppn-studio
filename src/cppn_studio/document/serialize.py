@@ -67,12 +67,20 @@ def _has_groups(data: dict) -> bool:
     return any(layer["kind"] == "group" for layer in data["layers"])
 
 
+def _has_map_goal(data: dict) -> bool:
+    return any("map_from" in goal for layer in data["layers"] for goal in (layer.get("train") or {}).get("objectives", ()))
+
+
 NEEDS_SCHEMA = (
     (10, _has_weight_groups),  # 10: groups of weights drawn their own way
     (11, _has_pixel_selection),  # 11: a selection made of pixels
     (12, _has_groups),  # 12: groups of layers (kind "group", and each layer's `group`)
+    (13, _has_map_goal),  # 13: training goals of kind "map" (and their settings, map_from and the rest)
 )
 NEWEST_SCHEMA = max(SCHEMA_VERSION, *(schema for schema, _ in NEEDS_SCHEMA))
+
+
+MAP_DEFAULTS = {f.name: f.default for f in dataclasses.fields(Objective) if f.name.startswith("map_")}
 
 
 def _leave_out_empty(data: dict) -> None:
@@ -81,6 +89,10 @@ def _leave_out_empty(data: dict) -> None:
             del layer["net"]["init_groups"]
         if not layer["group"]:
             del layer["group"]
+        for goal in (layer.get("train") or {}).get("objectives", ()):
+            if goal["kind"] != "map" and all(goal[name] == value for name, value in MAP_DEFAULTS.items()):
+                for name in MAP_DEFAULTS:
+                    del goal[name]
 
 
 ACTIVATIONS = ("tanh", "sine", "mfn")
