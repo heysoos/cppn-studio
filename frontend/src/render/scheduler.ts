@@ -292,9 +292,9 @@ export class RequestLedger {
     return true;
   }
 
-  /** The engine answered that there is nothing to draw (or failed): the request is over. */
-  settle(slot: string, req: number): void {
-    if (this.pending.get(slot)?.req === req) this.pending.delete(slot);
+  /** The engine answered that there is nothing to draw (or failed): the request is over. False when it was not the newest. */
+  settle(slot: string, req: number): boolean {
+    return this.pending.get(slot)?.req === req && this.pending.delete(slot);
   }
 
   /** Nothing sent so far will be answered (the connection dropped). */

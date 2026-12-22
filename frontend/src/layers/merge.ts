@@ -1,7 +1,7 @@
 // Which layers Merge, Merge visible and Stamp visible take: the twin of app/merge.py, so that the menu
 // greys out what the engine would refuse.
 import type { Layer } from "../protocol";
-import { clipUnits, groupOf, isGroup, orderOf } from "./tree";
+import { clipUnits, groupOf, inTarget, isGroup, orderOf } from "./tree";
 
 /** The layers that show, bottom first: id -> whether it is part of the target rather than of the
  * artwork. What is clipped to a hidden layer is hidden too, and belongs where that layer does; what is in a
@@ -47,6 +47,25 @@ export function toMerge(layers: Layer[], ids: string[]): string[] {
   const found = roots.map((l) => l.id).filter((i) => shown.has(i));
   const taken = found.every((i) => shown.get(i)) ? found : found.filter((i) => !shown.get(i));
   return taken.length > 1 || (taken.length === 1 && isGroup(order.byId.get(taken[0]))) ? taken : [];
+}
+
+/** Every layer that is gone once `taken` (toMerge, or showingArtwork: `visible`) are merged into one, or was one of them: what
+ * groups hold, hidden or not, and the groups left with nothing. A target in a merged group of the artwork stays. The
+ * twin of `stacked`. */
+export function mergedAway(layers: Layer[], taken: string[], visible = false): string[] {
+  const order = orderOf(layers);
+  const merged = taken.map((id) => order.byId.get(id)!);
+  if (!merged.length) return [];
+  const gone = new Set(merged.flatMap((l) => order.block(l)));
+  if (!inTarget(order, merged[0])) for (const l of [...gone]) if (l.target) for (const m of order.block(l)) gone.delete(m);
+  const top = merged[merged.length - 1];
+  const around = new Set<Layer>(visible ? [] : order.above(top));
+  for (const l of order.flat()) {
+    // the inner ones of nested groups come first
+    const inside = order.of(l.id);
+    if (inside.length && !around.has(l) && inside.every((m) => gone.has(m))) gone.add(l);
+  }
+  return layers.filter((l) => gone.has(l)).map((l) => l.id);
 }
 
 /** The layers of the artwork that show, bottom first: what Merge visible (two or more) and Stamp visible (any) take. */

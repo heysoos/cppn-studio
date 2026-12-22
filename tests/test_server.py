@@ -831,3 +831,32 @@ def test_a_group_is_drawn_as_what_it_holds(served):
                 assert np.abs(got.astype(np.float64) - want[..., : got.shape[-1]]).max() <= 1.0
                 assert header["toLocal"] == [1, 0, 0, 1, 0, 0]
     assert client.get("/api/layers/g/mask").status_code == 200
+def test_an_export_asked_for_during_a_merge_is_of_the_merged_document(served, monkeypatch, tmp_path):
+    import cppn_studio.app.merge as merge
+
+    client, session, _ = served
+    session.apply({"op": "add_cppn", "id": "b", "seed": 2})
+    session.apply({"op": "add_cppn", "id": "c", "seed": 3})
+    exported = []
+    monkeypatch.setattr(server_module, "export_document", lambda doc, *a: exported.append([l.id for l in doc.layers]))
+    asked, tiles = threading.Event(), merge.iter_tiles
+
+    def slowly(region, tile):
+        asked.wait(10)  # the export is queued before the first tile
+        return tiles(region, 200)
+
+    monkeypatch.setattr(merge, "iter_tiles", slowly)
+    first = session.doc.layers[0].id
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "cmd", "seq": 1, "cmd": {"op": "merge_layers", "ids": ["b", "c"]}})
+        ws.send_json({"type": "export", "path": str(tmp_path / "x.png"), "options": {"width": 30, "height": 20}})
+        ws.send_json({"type": "render", "layer": first, "kind": "thumb", "region": REGION, "req": 1})
+        ws.send_json({"type": "cancel_export_probe"})  # answered by the event loop, so the export is queued by then
+        assert recv_json(ws, "error")["quiet"]
+        asked.set()
+        order = []
+        while "export_done" not in order:
+            kind, msg = recv(ws)[:2]
+            order.append(msg["type"] if kind == "json" else "picture")
+    assert exported == [[first, "b"]]
+    assert order.index("picture") < order.index("state") < order.index("export_done")  # the canvas is still drawn meanwhile

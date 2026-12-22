@@ -39,6 +39,8 @@
   layer's right-click menu.
 - Effects, masks, opacity, clipping and blending are baked in. Layers that share a blend mode keep it where
   the picture needs it. When no single layer can look the same, a note says that the picture changed.
+- While a merge runs, the layers going into it cannot be changed, and layers cannot be reordered; the others
+  can be edited. An export asked for meanwhile is of the merged picture.
 - One undo brings every merged layer back, with its weights, training and restore points.
 - **Export is now `Ctrl+Alt+Shift+S`**; it was `Ctrl+E`.
 - Fixed: undoing a delete, Rasterize or a new seed lost a network's kept original.
@@ -146,6 +148,11 @@
 - `duplicate_layers` reports the id of every copy, not only the last.
 - Fixed: a message that was not a JSON object ended the server and lost the unsaved document. It is now
   refused with an error.
+
+### Speed
+
+- **Training Fourier networks is about 1.5x faster**, and they draw about 15% faster. The Structure goal and the
+  weight anchor cost less in every network.
 
 ## 0.3.1 (not released yet)
 

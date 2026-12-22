@@ -486,6 +486,32 @@ def test_out_of_memory_changes_nothing_and_says_so(s, monkeypatch):
     assert doc_to_json(s.doc) == before and s.notes == ["Not merged: this canvas needs more memory than there is."]
 
 
+@pytest.mark.parametrize("cmd", [{"op": "merge_layers", "ids": ["a", "b"]}, {"op": "merge_visible"}, {"op": "stamp_visible"}])
+@pytest.mark.parametrize("small", [True, False], ids=["comparing", "drawing"])
+@pytest.mark.parametrize("error", [MemoryError(), torch.OutOfMemoryError("CUDA out of memory"), RuntimeError("DefaultCPUAllocator: not enough memory: you tried to allocate 1600000000 bytes."), RuntimeError("CUDA error: out of memory")], ids=["python", "cuda", "cpu", "driver"])
+def test_every_way_memory_runs_out_says_so(s, monkeypatch, cmd, small, error):
+    """While the look is compared as well as while the result is drawn: the first note is the only one."""
+    def fail(*a, **k):
+        raise error
+
+    if small:
+        monkeypatch.setattr(module.MergeOps, "_keeping", fail)
+    else:
+        monkeypatch.setattr(module, "iter_tiles", fail)
+    props(s, "a", blend="multiply")
+    before = doc_to_json(s.doc)
+    with pytest.raises(CommandError):
+        s.apply(cmd)
+    assert doc_to_json(s.doc) == before and s.notes == ["Not merged: this canvas needs more memory than there is."]
+
+
+def test_other_failures_are_not_called_a_lack_of_memory(s, monkeypatch):
+    monkeypatch.setattr(module, "iter_tiles", lambda *a: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        merge(s, "a", "b")
+    assert not any("memory" in n for n in s.notes)
+
+
 def test_a_jump_in_the_history_across_a_merge_brings_all_of_it_back(s):
     from cppn_studio.app.history import StepPictures
 

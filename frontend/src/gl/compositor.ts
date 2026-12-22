@@ -272,6 +272,14 @@ export class Compositor {
     if (raster) this.free(raster);
   }
 
+  /** Forget every raster of these layers. */
+  drop(ids: Iterable<string>): void {
+    for (const id of ids) {
+      for (const map of this.rasters) this.forget(map, id);
+      this.dropEffected(id);
+    }
+  }
+
   /**
    * Put back the kept picture of the whole canvas wherever it now serves better than the one on
    * show (see `showWhole`). Returns whether anything changed. Kept pictures of a layer that has
@@ -358,13 +366,14 @@ export class Compositor {
     return (kind === "mask" ? this.masks : this.layers).get(id)?.seq;
   }
 
-  /** The engine's state came in: a stroke that was undone or refused leaves the raster it was on. Returns whether any did. */
-  answer(lastAck: number, renderKeys: Record<string, string>, maskKeys: Record<string, string | null>): boolean {
+  /** The engine's state came in: a stroke that was undone or refused leaves the raster it was on. Returns whether any did.
+   *  `except`: layers whose rasters are not of the document as it is now (see render/hold.ts). */
+  answer(lastAck: number, renderKeys: Record<string, string>, maskKeys: Record<string, string | null>, except: string[] = []): boolean {
     let changed = false;
     for (const map of this.rasters) {
       const keys = map === this.layers || map === this.wholeLayers ? renderKeys : maskKeys;
       for (const [id, raster] of map) {
-        if (raster.frozen) continue; // in the layer's pixels: it goes when their picture comes
+        if (raster.frozen || except.includes(id)) continue; // in the layer's pixels: it goes when their picture comes
         const next = answered(raster, lastAck, keys[id]);
         if (next === raster) continue;
         if (next) map.set(id, next);

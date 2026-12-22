@@ -52,7 +52,7 @@ from .presets import PRESET_FIELDS, PresetError
 from .session import CommandError, Session, apply_net_props, mask_key
 from ..train.losses import vgg_weights_present
 from ..text.routes import add_font_routes
-from .worker import BACKGROUND, FAST, RENDER, Worker
+from .worker import BACKGROUND, EXPORT, FAST, RENDER, Worker
 
 INIT_FIELDS = ("init", "init_weight", "init_bias", "init_nu", "init_k", "init_groups")  # what a starting-weights preview may change
 
@@ -725,7 +725,7 @@ class Engine:
                 self._log_error("export", e)
                 conn.send({"type": "error", "message": message})
 
-        self.worker.submit(job)
+        self.worker.submit(job, priority=EXPORT)
 
 
 LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})

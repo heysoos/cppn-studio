@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import functools
 from collections.abc import Callable
 
 import numpy as np
@@ -167,6 +168,30 @@ def _on(way: Way, blend: str) -> Way:
     return result, [result if l is way[0] else l for l in way[1]], way[2]
 
 
+def _out_of_memory(e: BaseException) -> bool:
+    """Whether `e` says that memory ran out: PyTorch's own allocator, and some drivers, only say so in words."""
+    return isinstance(e, (MemoryError, torch.OutOfMemoryError)) or (isinstance(e, RuntimeError) and "memory" in str(e).lower())
+
+
+def _or_says_why(op):
+    """A merge that runs out of memory, wherever it does, leaves that as its only note."""
+
+    @functools.wraps(op)
+    def run(self, doc, cmd):
+        from .session import CommandError
+
+        said = len(self.notes)
+        try:
+            return op(self, doc, cmd)
+        except Exception as e:
+            if not _out_of_memory(e):
+                raise
+            self.notes[said:] = ["Not merged: this canvas needs more memory than there is."]
+            raise CommandError(f"out of memory: {e}") from e
+
+    return run
+
+
 class MergeOps:
     # Called with (done, total) between the tiles of a merge: the server lets waiting pictures be drawn
     # and says how far it has got.
@@ -186,6 +211,7 @@ class MergeOps:
         order = Order(self.doc.layers)
         return {l.id for i in self._merging(cmd) for l in order.block(order.by_id[i])}
 
+    @_or_says_why
     def _op_merge_layers(self, doc, cmd):
         from .session import _find
 
@@ -193,9 +219,11 @@ class MergeOps:
         name = _find(self.doc, ids[0] if len(set(cmd["ids"])) == 1 else ids[-1]).name
         return self._merge(doc, ids, name, "Merge layers")
 
+    @_or_says_why
     def _op_merge_visible(self, doc, cmd):
         return self._merge(doc, self._merging(cmd), "Merged", "Merge visible", group="")
 
+    @_or_says_why
     def _op_stamp_visible(self, doc, cmd):
         from .session import CommandError
 
@@ -287,19 +315,13 @@ class MergeOps:
 
     def _flattened(self, draw) -> str:
         """What `draw` draws over the canvas at its full resolution, tile by tile, as an image."""
-        from .session import CommandError
-
         canvas = self.doc.canvas
         ctx = dataclasses.replace(self.ctx, effect_cache={})  # as an export: effects that read far are worked out once
         tiles = list(iter_tiles(canvas_region(canvas), TILE))
-        try:
-            pixels = np.empty((canvas.height_px, canvas.width_px, 4), np.uint8)
-            with torch.no_grad():
-                for n, (x, y, region) in enumerate(tiles):
-                    if n and self.on_merge is not None:
-                        self.on_merge(n, len(tiles))
-                    pixels[y : y + region.height, x : x + region.width] = _bytes(draw(region, ctx))
-            return self.ctx.assets.add_array(pixels)
-        except (MemoryError, torch.OutOfMemoryError) as e:
-            self.notes.append("Not merged: this canvas needs more memory than there is.")
-            raise CommandError(f"out of memory: {e}") from e
+        pixels = np.empty((canvas.height_px, canvas.width_px, 4), np.uint8)
+        with torch.no_grad():
+            for n, (x, y, region) in enumerate(tiles):
+                if n and self.on_merge is not None:
+                    self.on_merge(n, len(tiles))
+                pixels[y : y + region.height, x : x + region.width] = _bytes(draw(region, ctx))
+        return self.ctx.assets.add_array(pixels)

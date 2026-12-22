@@ -3,7 +3,7 @@
 // set_text under the editing session's one gesture, so a whole edit is one undo step.
 import { create } from "zustand";
 import type { TextLayer, TextProps, Transform } from "../protocol";
-import { newGestureId, useApp } from "../state/store";
+import { heldByMerge, newGestureId, useApp } from "../state/store";
 import { chooseTool } from "../actions";
 import { caret, lengthOf, type Selection } from "./editing";
 import { isText, newTextId, TEXT_DEFAULTS } from "./model";
@@ -88,6 +88,7 @@ export function startText(transform: Transform, box: [number, number] | null): s
   const id = newTextId();
   const gesture = newGestureId();
   const above = app.selectedId ?? undefined;
+  if (heldByMerge([above])) return id;
   app.sendCmd({ op: "add_text", id, props: { color: app.brush.colour, ...defaults, text: "", box }, transform, ...(above && { above }) }, gesture);
   app.select(id);
   useTextEdit.setState({ editing: { id, sel: caret(0), gesture, fresh: true, goalX: null } });
@@ -101,6 +102,7 @@ export function editText(layer: TextLayer, sel?: Selection): void {
     if (sel) useTextEdit.getState().setSel(sel);
     return;
   }
+  if (heldByMerge([layer.id])) return;
   if (current) commitText();
   useApp.getState().select(layer.id);
   useTextEdit.setState({ editing: { id: layer.id, sel: sel ?? { anchor: 0, focus: lengthOf(layer.text) }, gesture: newGestureId(), fresh: false, goalX: null } });

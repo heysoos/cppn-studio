@@ -22,6 +22,17 @@ For the canvas, open the app with `?timings` and read `window.__cppnTimings.log`
 9. **Prove a shortcut changes nothing**: test it against the slow way (`tests/test_speed.py`), and
    compare the canvas with the engine (`__cppn.readComposite` against `/api/debug/composite`).
 
+10. **Count the jobs a step gives the card.** Launching each one costs Python 10-20 µs, so many small ones leave
+   the card waiting. A 256 px step on a saved project took about 400; folding the Fourier waves into the matrices, blurring
+   SSIM's five pictures together and measuring the weight anchor in one row made it about 250, and 1.5x faster.
+
+## Where a training step's time goes (2026-12-22, RTX 3080 Laptop, a Fourier network, three goals)
+
+- In the app: 88% training steps, 10% previews (one every 60 steps), 1% everything else. The engine thread never idles.
+- At 256 px the card was busy 40-70% of the time: the pictures are too small to fill it between jobs. At 512 px, over 90%.
+- The laptop card runs at 1.0-1.5 GHz of its 2.1 at 80 °C, whatever the code does.
+- Not done: reading the losses one step late (5-10% faster; a loss that is not a number would be noticed a step late).
+
 ## Tried and rejected
 
 - **TF32 matrix products**: 10-25% faster, but up to 131 of 255 levels off on Fourier networks.

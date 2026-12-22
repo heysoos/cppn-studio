@@ -278,3 +278,78 @@ def test_messages_arrive_in_order_and_a_slow_window_holds_the_engine_back():
 
     got, ahead = asyncio.run(asyncio.wait_for(run(), 10))
     assert got == list(range(12)) and max(ahead) <= IN_FLIGHT + 1
+
+
+class _Counted(torch.utils._python_dispatch.TorchDispatchMode):
+    """Counts the operations run on tensors of at least `size` numbers (0: all of them)."""
+
+    def __init__(self, size=0):
+        super().__init__()
+        self.size, self.names = size, []
+
+    def __torch_dispatch__(self, func, types, args=(), kwargs=None):
+        out = func(*args, **(kwargs or {}))
+        views = ("view", "expand", "split", "slice", "select", "t.", "transpose", "detach", "unsqueeze", "unbind", "alias", "chunk")
+        if isinstance(out, torch.Tensor) and out.numel() >= max(self.size, 1) and not any(v in str(func) for v in views):
+            self.names.append(str(func))
+        return out
+
+
+@pytest.mark.parametrize("mode", ["classic", "gaussian", "octaves"])
+def test_fourier_waves_are_folded_into_the_layers_around_them(mode):
+    """Each wave's frequency, phase and size go into the matrices once, not into every pixel."""
+    spec = NetworkSpec(widths=[128, 32, 16], fourier=True, fourier_mode=mode, fourier_dim=64, seed=5)
+    net = build_network(spec, "cpu").double()
+    if mode != "classic":
+        net.band.copy_(torch.linspace(1, 0, 64))  # half open, as in a coarse-to-fine run
+    g = torch.Generator().manual_seed(0)
+    x, z = torch.rand(500, 3, generator=g).double() * 4 - 2, torch.randn(spec.z_dim, generator=g).double()
+    want = _layer_by_layer(net, x, z)
+    with torch.no_grad(), _Counted(500 * 64) as wide:
+        got = net(x, z)
+    assert torch.allclose(got, want, atol=1e-11)
+    assert len(wide.names) <= 5, wide.names  # the angles, a cosine, a sine, both side by side
+    params = list(net.parameters())
+    a = torch.autograd.grad((want**2).mean(), params)
+    b = torch.autograd.grad((net(x, z) ** 2).mean(), params)
+    assert all(torch.allclose(p, q, atol=1e-11) for p, q in zip(a, b))
+
+
+def test_structure_blurs_its_pictures_together(monkeypatch):
+    from cppn_studio.train import losses as L
+
+    g = torch.Generator().manual_seed(0)
+    a, b, weight = (torch.rand(40, 60, generator=g).double() for _ in range(3))
+    x = torch.arange(11).double() - 5
+    k = torch.exp(-(x**2) / 4.5)
+    window = (k[:, None] * k[None, :] / k.sum() ** 2)[None, None]
+    blur = lambda t: F.conv2d(F.pad(t[None, None], (5, 5, 5, 5), mode="replicate"), window)[0, 0]  # noqa: E731
+    ma, mb = blur(a), blur(b)
+    va, vb, both = blur(a * a) - ma**2, blur(b * b) - mb**2, blur(a * b) - ma * mb
+    score = L.SSIM_MID / (L.SSIM_MID + (ma - mb) ** 2) * (2 * both + 0.0009) / (va + vb + 0.0009)
+    calls, real = [], F.conv2d
+    monkeypatch.setattr(F, "conv2d", lambda *p, **q: (calls.append(1), real(*p, **q))[1])
+    with torch.inference_mode():  # a chart may be the first to ask: what it keeps must still be trainable
+        L.ssim(a, b)
+    calls.clear()
+    a.requires_grad_(True)
+    got = L.ssim(a, b, weight)
+    assert torch.allclose(got, (score * weight).sum() / weight.sum(), atol=1e-9)
+    assert len(calls) == 1
+    got.backward()
+    assert a.grad.abs().sum() > 0
+
+
+def test_the_weight_anchor_costs_the_same_few_operations_for_any_depth():
+    from cppn_studio.train import losses as L
+
+    counts = []
+    for widths in ([32], [32, 24, 16, 16, 8]):
+        net = build_network(NetworkSpec(widths=widths, seed=1), "cpu").double()
+        original = {k: v + 0.01 * torch.randn_like(v) for k, v in net.state_dict().items()}
+        want = sum(((p - original[n]) ** 2).sum() for n, p in net.named_parameters()) / sum((v**2).sum() for v in original.values())
+        with _Counted() as ops:
+            got = L.weight_distance(net, original)
+        assert torch.allclose(got, want, rtol=1e-12)
+        counts.append(len(ops.names))
+    assert counts[0] == counts[1] <= 9

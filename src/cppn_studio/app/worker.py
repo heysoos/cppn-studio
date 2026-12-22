@@ -2,7 +2,7 @@
 
 All document access happens here, so commands, renders, training and exports never race. Waiting
 jobs run by priority, then in the order they were submitted: edits first, then quick jobs (masks,
-image layers, thumbnails), then network renders, then background work such as training steps. A long
+image layers, thumbnails), then network renders, then exports, then background work such as training steps. A long
 job can call `run_commands()` at a safe point to let waiting edits through without giving up its place.
 Spare work (`Worker.spare`) is done only once nothing has been waiting for a moment.
 """
@@ -18,7 +18,7 @@ from collections.abc import Callable
 import torch
 from concurrent.futures import Future
 
-COMMAND, FAST, RENDER, BACKGROUND = 0, 1, 2, 3
+COMMAND, FAST, RENDER, EXPORT, BACKGROUND = range(5)
 IDLE_AFTER_S = 3.0  # with nothing to do for this long, the worker counts as quiet
 SPARE_AFTER_S = 0.25  # with nothing to do for this long, it takes up spare work
 _QUIET = object()
@@ -98,7 +98,8 @@ class Worker:
                 self._execute(*item)
 
     def run_waiting(self, edits: bool = True) -> None:
-        """Run the quick jobs and renders that are waiting, now: they only read. For a long job
+        """Run the quick jobs and renders that are waiting, now: they only read. (An export waits for the
+        job to end: it is of the document as the job leaves it.) For a long job
         already running on the worker, at a point where what they read is in order. Edits are
         left waiting, and nothing behind one is taken: a job gives way to an edit by ending. A picture
         drawn here lets edits through itself, unless `edits` is False: for a job that is an edit."""
