@@ -8,7 +8,8 @@ resolution. A Python/PyTorch engine serves a React + WebGL UI in a native window
 ```
 src/cppn_studio/
   cli.py            entry point: new, info, export, app, mcp, bench
-  document/         the document model (layers, masks, training settings) and its validation
+  document/         the document model (layers, masks, training settings) and its validation;
+                    groups.py: the order of layers in groups, the one place that changes it
   net/              the CPPN network, coordinates, input expressions, presets
   render/           one layer -> pixels (also progressive preview, speed benchmark)
   effects/          layer effects, one folder each (blur, mirror, ...): spec, torch apply, GLSL, icon
@@ -20,7 +21,8 @@ src/cppn_studio/
   export/           tiled full-resolution export
   project/          .cppn project files
   app/              session.py (commands, undo, copy/paste), server.py (WebSocket + HTTP),
-                    worker.py (the one engine thread), main.py (the window)
+                    worker.py (the one engine thread), main.py (the window); parts of Session:
+                    history.py, merge.py, groups.py, selecting.py (selections made of pixels)
   app/static/       the built UI: git-ignored, made by `npm run build`
   mcp/              MCP server over stdio: server.py (protocol; starts and stops the engine),
                     worker.py (the engine process), studio.py (what each tool does), tools.py
@@ -31,6 +33,9 @@ frontend/src/
   effects/          the Effects tab, the effect catalogue, the offscreen GL runner
   weights/          reading the weights for the Weights section and drawer
   palette/          the palette window and palette maths
+  layers/           groups in the page (tree.ts is document/groups.py's twin), dragging rows, merging
+  history/          the History list and window
+  input/            shortcuts; gate.ts holds keys and presses while a selection or an undo lands
   text/             the text tool, Character bar and text layout
   render/           what to ask the engine to draw; strokes waiting for the engine
   styles/, themes/  CSS; colours live only in themes/

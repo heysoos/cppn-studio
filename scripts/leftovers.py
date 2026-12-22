@@ -28,7 +28,11 @@ QUERY = (
 
 def processes() -> list[dict]:
     out = subprocess.run(["powershell", "-NoProfile", "-Command", QUERY], capture_output=True, text=True, check=True).stdout
-    rows = json.loads(out or "[]")
+    return parse(out)
+
+
+def parse(out: str) -> list[dict]:
+    rows = json.loads(out or "[]", strict=False)  # PowerShell leaves control characters in command lines as they are
     return [r for r in (rows if isinstance(rows, list) else [rows]) if r.get("CommandLine")]
 
 

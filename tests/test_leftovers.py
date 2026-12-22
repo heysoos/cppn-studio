@@ -35,3 +35,8 @@ def test_test_runs_are_found():
 
 def test_shells_that_started_an_engine_are_not_listed_twice():
     assert leftovers.kind(r'"C:\Program Files\Git\bin\bash.exe" -c "python -m cppn_studio.cli app --no-window"') is None
+
+
+def test_a_control_character_in_some_command_line_does_not_stop_the_listing():
+    rows = leftovers.parse('[{"ProcessId":1,"CommandLine":"python -c \x1b[0m"},{"ProcessId":2,"CommandLine":null}]')
+    assert [r["ProcessId"] for r in rows] == [1]

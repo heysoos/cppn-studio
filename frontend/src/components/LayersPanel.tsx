@@ -19,7 +19,7 @@ import { showingArtwork, toMerge } from "../layers/merge";
 import { pressRow, useRowDrag } from "../layers/rowDrag";
 import { groupsAround, isGroup, isLowest, mustIsolate, orderOf, PASS_THROUGH, shownBlend, unfolded } from "../layers/tree";
 import { TextThumb } from "../text/CharacterBar";
-import { afterTransform, applyMask, chooseTool, duplicateSelected, groupSelected, mergeSelected, mergeVisible, rasterize, selectPixels, stampVisible, ungroupSelected } from "../actions";
+import { afterTransform, applyMask, chooseTool, deleteSelected, duplicateSelected, groupSelected, mergeSelected, mergeVisible, rasterize, selectPixels, stampVisible, ungroupSelected } from "../actions";
 import { ctrlOver, pickPixels } from "../layers/pickPixels";
 import { liveRun, trainingMark } from "../training";
 import { BlendPicker } from "./BlendPicker";
@@ -241,7 +241,7 @@ export function RowMenu({ layer, at, onClose }: { layer: Layer; at: { x: number;
       {item(<MergeVisibleIcon />, "Merge visible", mergeVisible, { keys: "Ctrl+Shift+E", disabled: transforming || shown < 2, help: "Everything showing becomes one pixel layer. Hidden layers and targets stay." })}
       {item(<StampIcon />, "Stamp visible", stampVisible, { keys: "Ctrl+Alt+Shift+E", disabled: transforming || !shown, help: "A new pixel layer of everything showing, on top. The layers stay." })}
       <li role="separator" className="menu-sep" />
-      {item(<TrashIcon />, group ? "Delete group" : "Delete layer", () => sendCmd({ op: "remove_layer", id: layer.id }), { danger: true, keys: "Delete", disabled: transforming })}
+      {item(<TrashIcon />, selected.length > 1 ? "Delete layers" : group ? "Delete group" : "Delete layer", deleteSelected, { danger: true, keys: "Delete", disabled: transforming })}
     </ul>
   );
 }
