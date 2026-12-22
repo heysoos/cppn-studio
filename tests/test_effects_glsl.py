@@ -178,6 +178,13 @@ def test_parity_transformed(ctx, kind):
     _check(ctx, kind, Space(base.region, Transform(tx=0.2, ty=-0.1, rotation=0.5, scale=1.5)))
 
 
+@pytest.mark.parametrize("kind", KINDS)
+def test_parity_flipped_and_stretched(ctx, kind):
+    """With what the canvas hands the shaders held to the engine's in test_effect_placements.py and
+    effectPlacement.test.ts, this makes the canvas and the engine agree on flipped layers."""
+    _check(ctx, kind, Space(space_for().region, Transform(tx=0.2, ty=0.1, rotation=0.6, scale_x=-1.3, scale_y=0.8)))
+
+
 def test_parity_large_radius(ctx):
     """Blur far past 16 taps a side (n around 60): its bounded, interpolated taps agree too."""
     base = space_for()

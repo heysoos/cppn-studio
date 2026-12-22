@@ -129,7 +129,7 @@ export function Pic({ raw, look, upTo }: { raw: RawPicture | null; look: Look; u
   const ref = useRef<HTMLCanvasElement>(null);
   const catalogue = useApp((s) => s.effectCatalogue);
   // only what this picture shows: an edit to a later step leaves it alone
-  const key = lookKey(look, upTo, !!raw?.toLocal);
+  const key = lookKey(look, upTo, !!raw?.transform);
   useEffect(() => drawOwnLook(ref.current, raw, look, upTo), [raw, key, catalogue]); // eslint-disable-line react-hooks/exhaustive-deps
   return <canvas ref={ref} className="fx-pic" width={raw?.width ?? 1} height={raw?.height ?? 1} />;
 }
@@ -713,7 +713,7 @@ const SUFFIX: Record<Channel, string> = { all: "", r: " · R", g: " · G", b: " 
 function CurvesParam({ raw, layer, upTo, curves, onChange }: { raw: RawPicture | null; layer: Layer; upTo: number; curves: Curves; onChange: (v: Curves, gesture?: string) => void }) {
   const [channel, setChannel] = useState<Channel>("all");
   const catalogue = useApp((s) => s.effectCatalogue);
-  const into = lookKey(layer, upTo, !!raw?.toLocal);
+  const into = lookKey(layer, upTo, !!raw?.transform);
   const pixels = useMemo(() => (raw ? ownLook(raw, layer, upTo) : null), [raw, into, catalogue]); // eslint-disable-line react-hooks/exhaustive-deps
   const hist = useMemo(() => (pixels ? histogram(pixels, channel) : undefined), [pixels, channel]);
   const own = curves[channel];

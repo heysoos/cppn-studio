@@ -93,7 +93,7 @@ function fakeGl(compiles: boolean) {
 
 describe("EffectRunner with a shader that does not compile", () => {
   const region: Region = { x0: 0, y0: 0, x1: 1, y1: 1, width: 4, height: 4 } as unknown as Region;
-  const toLocal = [1, 0, 0, 1, 0, 0] as never;
+  const placed = { tx: 0, ty: 0, rotation: 0, scale_x: 1, scale_y: 1 };
 
   it("throws once naming the effect, gives back its targets, then leaves that effect out", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -101,12 +101,12 @@ describe("EffectRunner with a shader that does not compile", () => {
     const runner = new EffectRunner(gl);
     runner.setCatalogue({ blur });
     const input = runner.target(4, 4);
-    expect(() => runner.run(input.tex, 4, 4, [fx("blur")], region, toLocal, 2)).toThrow(/blur/);
+    expect(() => runner.run(input.tex, 4, 4, [fx("blur")], region, placed, 2)).toThrow(/blur/);
     expect(runner.failed.has("blur")).toBe(true);
     expect((runner as unknown as { leased: Map<unknown, unknown> }).leased.size).toBe(1); // only the caller's input
     expect(calls.deleteShader).toBeGreaterThanOrEqual(1);
     expect(calls.deleteProgram).toBe(1);
-    expect(runner.run(input.tex, 4, 4, [fx("blur")], region, toLocal, 2)).toBe(input.tex);
+    expect(runner.run(input.tex, 4, 4, [fx("blur")], region, placed, 2)).toBe(input.tex);
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });
@@ -116,7 +116,7 @@ describe("EffectRunner with a shader that does not compile", () => {
     const runner = new EffectRunner(gl);
     runner.setCatalogue({ blur });
     const input = runner.target(4, 4);
-    runner.run(input.tex, 4, 4, [fx("blur")], region, toLocal, 2);
+    runner.run(input.tex, 4, 4, [fx("blur")], region, placed, 2);
     expect(calls.createShader).toBe(4); // two passes, a vertex and a fragment shader each
     expect(calls.deleteShader).toBe(4);
   });

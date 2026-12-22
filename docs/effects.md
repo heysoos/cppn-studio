@@ -69,6 +69,13 @@ and `p_<name>_all` (2^exposure, contrast), `p_<name>_all_on`, `p_<name>_exposure
 - **Space** is where the layer's pixels sit: the render region and the layer's transform.
   Effects live in the layer's space, so moving, turning or scaling a layer carries the twirl centre
   and the mirror line with it, and scaling the layer scales its blur.
+- **On the canvas** the UI does the same sums in `effects/space.ts`, from the layer's own transform and
+  never from its affine: an affine cannot tell a flip across from a half turn and a flip down, and only
+  the turn moves an angle. Each picture carries the transform it was drawn under
+  (`render/placements.ts`). While an old picture is shown under a new placement its effects move with
+  it, or are run again where that would not look the same (`effectsFollow`). `tests/fixtures/effect_placements.json`
+  holds both sides to one set of numbers: after adding an effect or a placed setting, write it again
+  with `python tests/test_effect_placements.py`.
 - **Patterns on the document** (Grain, Pixelate, Halftone, Dither): `resolve()` also hands `apply` `doc_origin`, the document's (0, 0) as (col, row) of the region's pixels (GLSL `p_doc_origin`). Cells are counted from it, never from the region's corner, so a pan or a different crop gives the same pattern. Keep cells at least one pixel.
 - **Pixels** are premultiplied RGBA; coordinates are continuous with pixel centres at +0.5; past the
   edge, reads clamp to the edge pixel (`sample_at`, the GLSL `at()`). The canvas, thumbnails,

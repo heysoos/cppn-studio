@@ -1,18 +1,19 @@
 // Composites cached layer rasters on the GPU. Nothing here talks to the engine: opacity, blend,
 // masks, order, effects and in-flight transforms are all resolved from what is cached.
 import { layerGroups } from "../targetView";
-import type { Affine, Doc, EffectSpec, Frame, Layer, Region } from "../protocol";
+import type { Affine, Doc, EffectSpec, Frame, Layer, Region, Transform } from "../protocol";
 import { canvasRect, fillsGaps, hidesBelow, keepWhole, showWhole, type Cached, type View } from "../render/scheduler";
-import { covers, invert, layerLookup, localAffine, maskLookup, pictureReplaced, toMat3 } from "./affine";
+import { compose, covers, IDENTITY, invert, layerLookup, localAffine, maskLookup, pictureReplaced, regionUv, toMat3 } from "./affine";
 import { EffectFailed, EffectRunner, effectKey, planPasses } from "../effects/runner";
-import { shortSide } from "../effects/space";
+import { effectsFollow, shortSide } from "../effects/space";
+import { placementOf } from "../render/placements";
 import { drawsBlank, type PendingStrokes } from "../render/strokes";
 import { lookOf, planFrame, same, type Signature } from "./reuse";
 import { BLEND_INDEX, GRID_VERTEX, LAYER_FRAGMENT, PRESENT_FRAGMENT, SOURCE_FRAGMENT, VERTEX } from "./shaders";
 
 /** The part of the document being drawn: its centre and half its width and height. */
 type Window = { cx: number; cy: number; halfX: number; halfY: number };
-type Raster = { tex: WebGLTexture; key: string; region: Region; toLocal: Affine; final: boolean; asset?: string; invert?: boolean; width: number; height: number; serial: number };
+type Raster = { tex: WebGLTexture; key: string; region: Region; toLocal: Affine; transform: Transform; final: boolean; asset?: string; invert?: boolean; width: number; height: number; serial: number };
 type Target = { fbo: WebGLFramebuffer; tex: WebGLTexture };
 type RGB = [number, number, number];
 export type Chrome = { well: RGB; checkA: RGB; checkB: RGB };
@@ -138,7 +139,7 @@ export class Compositor {
   private rasterFor(layer: Layer, doc: Doc, live: boolean): Raster | undefined {
     const raster = this.layers.get(layer.id);
     if (raster || !live || !drawsBlank(layer.id, this.stroke, this.pending)) return raster;
-    return { tex: this.clear, key: "", region: { ...canvasRect(doc), width: 1, height: 1 }, toLocal: localAffine(layer.transform), final: false, width: 1, height: 1, serial: -1 };
+    return { tex: this.clear, key: "", region: { ...canvasRect(doc), width: 1, height: 1 }, toLocal: localAffine(layer.transform), transform: layer.transform, final: false, width: 1, height: 1, serial: -1 };
   }
 
   // ----------------------------------------------------------------- rasters
@@ -169,7 +170,7 @@ export class Compositor {
     const tex = this.texture(header.width, header.height, opaque ? gl.RGB8 : internal, opaque ? gl.RGB : format, gl.UNSIGNED_BYTE, header.box ? null : pixels);
     if (header.box && header.box[2] > 0) gl.texSubImage2D(gl.TEXTURE_2D, 0, ...header.box, format, gl.UNSIGNED_BYTE, pixels);
     this.serial += 1;
-    map.set(header.layer, { tex, key: header.key, region: header.region, toLocal: header.toLocal, final: header.final, asset: header.asset, invert: header.invert, width: header.width, height: header.height, serial: this.serial });
+    map.set(header.layer, { tex, key: header.key, region: header.region, toLocal: header.toLocal, transform: header.transform ?? placementOf(header.toLocal), final: header.final, asset: header.asset, invert: header.invert, width: header.width, height: header.height, serial: this.serial });
     if (old) this.free(old);
   }
 
@@ -343,11 +344,15 @@ export class Compositor {
   }
 
   /**
-   * A layer with effects: its pixels after its effects, premultiplied, on its
-   * raster's pixel grid. Made again only when something it is made from changes, so an idle
-   * frame costs nothing. Null for a layer without active effects.
+   * A layer with effects: its pixels after its effects, premultiplied, on its raster's pixel grid,
+   * and how to look them up from a document point. Made again only when something it is made from
+   * changes, so an idle frame costs nothing. Null for a layer without active effects.
+   *
+   * The raster may still be the one from before the layer was placed anew. Its effects are then
+   * placed with it where that comes to the same, else the raster is placed first, over the same part
+   * of the document, and the effects run on that, as the engine will.
    */
-  private effectsFor(layer: Layer, raster: Raster, live: boolean, lookup: Affine): WebGLTexture | null {
+  private effectsFor(layer: Layer, raster: Raster, live: boolean, lookup: Affine): { tex: WebGLTexture; lookup: Affine } | null {
     if (!layer.effects_on || !planPasses(layer.effects, this.effectCatalogue, this.effects.failed).length) {
       this.dropEffected(layer.id);
       return null;
@@ -356,9 +361,12 @@ export class Compositor {
     const onPixels = (stroke && stroke.mode !== 1) || (pending && pending.kind === "layer");
     // strokes are looked up by document (and the live one by screen) position: then the placement counts too
     const strokes = onPixels ? [this.strokeVersion, lookup, stroke && { ...this.window, mode: stroke.mode, opacity: stroke.opacity, colour: stroke.colour }] : null;
-    const key = effectKey(layer, raster.serial, [strokes, this.short]);
+    const now = pictureReplaced(layer, raster) ? raster.transform : layer.transform;
+    const follows = effectsFollow(layer.effects, this.effectCatalogue, raster.transform, now);
+    const placed = follows ? lookup : regionUv(raster.region);
+    const key = effectKey(layer, raster.serial, [strokes, this.short, follows ? null : now]);
     const cached = this.effected.get(layer.id);
-    if (cached?.key === key) return cached.tex;
+    if (cached?.key === key) return { tex: cached.tex, lookup: placed };
 
     const gl = this.gl;
     const fbo = gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
@@ -370,12 +378,13 @@ export class Compositor {
       gl.viewport(0, 0, width, height);
       gl.useProgram(this.sourceProgram.program);
       this.bindSource(this.sourceProgram, layer, raster, live, lookup);
+      gl.uniformMatrix3fv(this.sourceProgram.loc("uGridUv"), false, toMat3(follows ? IDENTITY : compose(lookup, invert(placed))));
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      const out = this.effects.run(source.tex, width, height, layer.effects, raster.region, raster.toLocal, this.short);
+      const out = this.effects.run(source.tex, width, height, layer.effects, raster.region, follows ? raster.transform : now, this.short);
       if (out !== source.tex) this.effects.release(source.tex);
       this.dropEffected(layer.id);
       this.effected.set(layer.id, { key, tex: out });
-      return out;
+      return { tex: out, lookup: placed };
     } catch (e) {
       // an effect's shader failed here (the runner logged it and leaves it out from now on):
       // draw this layer the plain way this frame rather than dark
@@ -398,7 +407,7 @@ export class Compositor {
     this.bindSource(p, layer, raster, live, lookup);
     if (fx) {
       gl.activeTexture(gl.TEXTURE1);
-      gl.bindTexture(gl.TEXTURE_2D, fx);
+      gl.bindTexture(gl.TEXTURE_2D, fx.tex);
     }
     gl.uniform1i(p.loc("uFromEffects"), fx ? 1 : 0);
     gl.activeTexture(gl.TEXTURE0);
@@ -416,7 +425,7 @@ export class Compositor {
     gl.uniform1i(p.loc("uHasClip"), clip ? 1 : 0);
     gl.uniform1i(p.loc("uMaskOnly"), maskOnly ? 1 : 0);
     gl.uniform1i(p.loc("uMaskOverlay"), live && this.overlay === layer.id ? 1 : 0);
-    gl.uniformMatrix3fv(p.loc("uLayerUv"), false, toMat3(lookup));
+    gl.uniformMatrix3fv(p.loc("uLayerUv"), false, toMat3(fx ? fx.lookup : lookup));
     gl.uniform1i(p.loc("uHasMask"), mask ? 1 : 0);
     if (mask) {
       const look = maskLookup(layer, mask);

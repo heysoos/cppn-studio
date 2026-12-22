@@ -1,5 +1,6 @@
 // The one connection to the engine: JSON messages go to the store, binary frames to whoever listens.
 import { decodeFrame, type Frame, type FrameHeader, type ServerMessage } from "../protocol";
+import { arrivedUnder, noteEngineDoc } from "../render/placements";
 import { setSender, useApp } from "../state/store";
 import { Pending } from "./pending";
 
@@ -37,10 +38,12 @@ export function handleEngineData(data: string | ArrayBuffer): void {
       return;
     }
     if (message.type === "picked" && message.req !== null) picks.resolve(message.req, message.path);
+    if (message.type === "state") noteEngineDoc(message.doc);
     useApp.getState().receive(message);
     messageListeners.forEach((fn) => fn(message));
   } else {
     const frame = decodeFrame(data);
+    frame.header.transform = arrivedUnder(frame.header);
     frameListeners.get(frame.header.kind)?.forEach((fn) => fn(frame));
   }
 }

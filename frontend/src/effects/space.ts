@@ -86,6 +86,24 @@ export function resolveParams(
   return out;
 }
 
+/**
+ * Whether a layer's picture with its effects, made under the placement `was`, can be placed as it is
+ * under `now` and show what the engine would draw. A move, a turn and an even scale carry an effect's
+ * sizes, angles and points along; a stretch or a flip would stretch and flip the effect itself, and a
+ * pattern laid on the document stays where it is.
+ */
+export function effectsFollow(stack: Effect[], catalogue: Record<string, EffectSpec>, was: Transform, now: Transform): boolean {
+  if (was === now || (Object.keys(was) as (keyof Transform)[]).every((k) => was[k] === now[k])) return true;
+  const k = now.scale_x / was.scale_x;
+  const even = k > 0 && Math.abs(now.scale_y / was.scale_y - k) <= 1e-9 * k;
+  return stack.every((e) => {
+    const spec = e.enabled ? catalogue[e.kind] : undefined;
+    if (!spec) return true;
+    if (spec.passes.some((p) => p.includes("p_doc_origin"))) return false;
+    return even || (spec.local && !spec.params.some((p) => p.kind === "point" || p.unit === "size" || p.unit === "angle"));
+  });
+}
+
 function reachOf(reach: EffectReach, params: Record<string, number>): number {
   if (reach === 0) return 0;
   if (reach === "inf") return Infinity;

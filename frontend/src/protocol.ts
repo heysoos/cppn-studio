@@ -466,6 +466,8 @@ export type FrameHeader = {
   final: boolean;
   index?: number;
   toLocal?: Affine;
+  /** The layer placement the picture was drawn under. Not the engine's: added on arrival (render/placements.ts). */
+  transform?: Transform;
   /** The image a mask raster, or an image layer's raster, was made from. */
   asset?: string;
   /** Mask rasters: the mask's invert switch when it was rendered (the raster itself is not inverted). */
