@@ -123,6 +123,57 @@ Export, thumbnails, copy merged and training targets share `composite_region`, w
 export writes one file per layer as now, lists each layer's group in the manifest, and bakes in nothing of the
 group's own look.
 
+### What the canvas and the panel need from the engine (built 2026-12-22)
+
+**The state.** `doc.layers` has a row for each group, `kind: "group"`, right after (above) what it holds, with `name`,
+`visible`, `opacity`, `blend` (`pass_through` or any layer's mode), `mask`, `target`, `clip`, `effects`, `effects_on` and
+`folded`. It has no `transform`: read it as the identity. Every layer in a group has `group`, its id; others have no
+such key, and a document without groups sends the state it always did. `renderKeys[group]` changes when what the group holds would
+look different, before its own effects and mask; `maskKeys[group]` as for any layer.
+
+**Pictures to ask for.** Those of the members, as now, and each group's mask (`kind: "mask"`). Not the group itself: a
+`layer` or `thumb` request for a group works, and gives what it holds, composited without its effects, mask or opacity,
+but whole and in one pass. It is for small pictures (a goal's or a mask's source, Ctrl-click), not for the canvas.
+
+**How far around the view.** An isolated group with active effects is composited on the view grown by the reach of its
+stack (`stackReach` of its effects, in shares of the canvas's short side, no scale: its placement is the identity), stopping
+at the canvas's edge; an infinite reach is the whole canvas. So its members, and the masks of its members and of the groups in it, are
+asked for on that larger region, a member with effects by its own reach more, and nested groups add up. The group's own mask is
+applied after its effects: the view is enough. Without effects of its own a group needs nothing more.
+
+**What the UI works out itself** (the engine's version is in brackets, `document/groups.py` unless named):
+
+- The tree, clipping units per group (`Order`, `clip_units`), and what is hidden, in the target or dimmed with its group (`in_target`,
+  `showing` in `app/merge.py`).
+- `isolated`: any mode but Pass through, an active effect, clipped to a layer, or any layer clipped to it, hidden ones too. A clip
+  flag on the bottom layer of a group means nothing. Isolated, Pass through is Normal (`blend_of`).
+- Drawing (`_Stack` in `composite/compositor.py`): a Pass through group at 100% without a mask is skipped, its members drawn as if they lay in its place.
+  With an opacity or a mask, the members are drawn over a copy of the backdrop, then
+  `mix(before, after, opacity * mask)` on premultiplied colour and alpha. Isolated: members on nothing, then effects, mask, opacity, blend.
+- A drag: `placeGroup` in `multi.ts`, over the members and the image masks of the group and of groups in it that are linked
+  (`moved_with`). Send the results as one `place_layers` with the gesture: the engine stores those numbers and works out none, so it
+  cannot disagree with what was drawn. `transform_layers` does the same maths for MCP; `tests/fixtures/place_group.json` is read by both
+  test suites.
+- `applyLocal` needs `group`, `ungroup`, `move_layers`, `place_layers`, `fold_group`, groups in `remove_layer` and `duplicate_layers`
+  (name the copies of members with `members: {id: copy}`), and `above` putting a new layer in the group of the one below it.
+
+**Commands to send.** For a drag in the panel, `move_layers` with `above` or `below` a sibling, or `group` for on top in one: the indent
+picks the sibling, so the place is never in doubt. A selection may name a group and layers in it: `group`, `move_layers`, `merge_layers`,
+`transform_layers` and copying count those once, `duplicate_layers` and `remove_layer` do not, so leave the members out.
+
+Decided while building:
+
+- **An image mask of a group moves with it only when linked**, as a layer's does. `set_mask` on a group links it unless told otherwise.
+- **Unlinked masks of members stay** when the group moves, as when the layers are moved together today.
+- **Grouping only layers that are clipped to one outside** clips the group to it. A grouped base takes what is still clipped to it
+  along, above the group. A layer grouped without its base is released, not clipped to another.
+- **Grouping keeps the picture bit for bit** for whole clipping units; one that is cut apart can change.
+- **Ungrouping** keeps what was hidden, a target or clipped so.
+- **A target in a group that is not one** is drawn with that group's look. A target in a group that is merged stays, below the result.
+- **Merging layers of several groups** puts the result in the topmost one's group and does not bake that group's look in; the looks of the
+  others are. A group left with nothing by a merge goes; one emptied by moving layers out stays.
+- **Points of effects on a group** (Twirl's centre) stay where they are when it moves, like the effects' sizes.
+
 ## 3. Merging
 
 - **Merge** (Ctrl+E): several selected layers become one; a selected group becomes one layer; a single layer
