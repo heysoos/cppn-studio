@@ -13,6 +13,32 @@ function mapLayer(doc: Doc, id: string, fn: (layer: Layer) => Layer): Doc {
   return hit ? { ...doc, layers } : doc;
 }
 
+/** Copies the page has named are there at once, so they can be dragged off their layers. As the
+ * engine does (_duplicate in session.py): what they read of each other they read of the copies. */
+function withCopies(doc: Doc, wanted: { id: string; copy?: string; above?: string }[]): Doc {
+  const layers = [...doc.layers];
+  const made = new Map<string, string>();
+  for (const { id, copy, above } of wanted) {
+    const source = layers.find((l) => l.id === id);
+    const at = layers.findIndex((l) => l.id === (above ?? id));
+    if (!copy || !source || at < 0 || layers.some((l) => l.id === copy)) return doc;
+    made.set(id, copy);
+    // a clip flag left on the bottom layer would clip the copy to it
+    layers.splice(at + 1, 0, { ...source, id: copy, name: `${source.name} copy`, clip: source.clip && source !== layers[0] });
+  }
+  const names = new Set(made.values());
+  const read = <T extends { layer?: string | null }>(from: T): T => (from.layer && made.has(from.layer) ? { ...from, layer: made.get(from.layer) } : from);
+  return {
+    ...doc,
+    layers: layers.map((l) => {
+      if (!names.has(l.id)) return l;
+      const mask = l.mask && read(l.mask);
+      if (l.kind !== "cppn") return { ...l, mask };
+      return { ...l, mask, net: { ...l.net, image_inputs: l.net.image_inputs.map(read) }, train: l.train && { ...l.train, objectives: l.train.objectives.map(read) } };
+    }),
+  };
+}
+
 export function applyLocal(doc: Doc, cmd: Command): Doc {
   switch (cmd.op) {
     case "set_layer": {
@@ -40,16 +66,8 @@ export function applyLocal(doc: Doc, cmd: Command): Doc {
     }
     case "set_mask":
       return cmd.mask === null ? mapLayer(doc, cmd.id, (layer) => ({ ...layer, mask: null })) : doc;
-    case "duplicate_layer": {
-      // a copy the page has named is there at once, so it can be dragged off its layer
-      const source = doc.layers.find((l) => l.id === cmd.id);
-      const at = doc.layers.findIndex((l) => l.id === (cmd.above ?? cmd.id));
-      if (!cmd.copy || !source || at < 0 || doc.layers.some((l) => l.id === cmd.copy)) return doc;
-      const mask = source.mask?.layer === source.id ? { ...source.mask, layer: cmd.copy } : source.mask; // one masking itself still does
-      const layers = [...doc.layers];
-      layers.splice(at + 1, 0, { ...source, id: cmd.copy, name: `${source.name} copy`, mask });
-      return { ...doc, layers };
-    }
+    case "duplicate_layers":
+      return withCopies(doc, cmd.copies);
     case "remove_layer":
       return { ...doc, layers: doc.layers.filter((layer) => layer.id !== cmd.id) };
     case "move_layer": {

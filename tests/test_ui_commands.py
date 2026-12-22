@@ -66,6 +66,7 @@ EXAMPLES = {
     "add_image": lambda i: {"op": "add_image", "asset": i["asset"]},
     "remove_layer": lambda i: {"op": "remove_layer", "id": i["b"]},
     "duplicate_layer": lambda i: {"op": "duplicate_layer", "id": i["a"]},
+    "duplicate_layers": lambda i: {"op": "duplicate_layers", "copies": [{"id": i["a"], "copy": "a2", "above": i["b"]}, {"id": i["b"]}]},
     "rasterize_layer": lambda i: {"op": "rasterize_layer", "id": i["b"]},
     "apply_effects": lambda i: {"op": "apply_effects", "id": i["fx_layer"]},
     "apply_mask": lambda i: {"op": "apply_mask", "id": i["masked"]},

@@ -85,6 +85,13 @@ export function docToUv(rendered: Affine, current: Affine, region: Region): Affi
   return compose(regionUv(region), reproject(rendered, current));
 }
 
+/** Whether all of a rectangle of the document finds texels in a raster looked up by `lookup` (document
+ * point -> texture coordinate). */
+export function covers(lookup: Affine, x0: number, y0: number, x1: number, y1: number): boolean {
+  const on = (v: number) => v >= -1e-6 && v <= 1 + 1e-6;
+  return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].every(([x, y]) => apply(lookup, x, y).every(on));
+}
+
 /** What is known about a cached raster: where and under which placement it was rendered, and from which image. */
 export type Rendered = { toLocal: Affine; region: Region; asset?: string; invert?: boolean };
 

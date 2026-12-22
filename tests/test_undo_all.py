@@ -161,6 +161,7 @@ EXAMPLES = [
     ("remove_layer", "text", None, lambda s, i: {"op": "remove_layer", "id": i["tx"]}),
     ("duplicate_layer", "a CPPN with weights", _edit_weights, lambda s, i: {"op": "duplicate_layer", "id": i["a"]}),
     ("duplicate_layer", "an image", None, lambda s, i: {"op": "duplicate_layer", "id": i["img"]}),
+    ("duplicate_layers", "two together", None, lambda s, i: {"op": "duplicate_layers", "copies": [{"id": i["a"]}, {"id": i["img"]}]}),
     ("paste_layers", "on top", _copy_a, lambda s, i: {"op": "paste_layers"}),
     ("paste_layers", "above a layer", _copy_a, lambda s, i: {"op": "paste_layers", "above": i["b"]}),
     ("move_layer", "to the top", None, lambda s, i: {"op": "move_layer", "id": i["a"], "index": 4}),

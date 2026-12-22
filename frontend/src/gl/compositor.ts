@@ -3,7 +3,7 @@
 import { layerGroups } from "../targetView";
 import type { Affine, Doc, EffectSpec, Frame, Layer, Region } from "../protocol";
 import { canvasRect, fillsGaps, hidesBelow, keepWhole, showWhole, type Cached, type View } from "../render/scheduler";
-import { invert, layerLookup, localAffine, maskLookup, pictureReplaced, toMat3 } from "./affine";
+import { covers, invert, layerLookup, localAffine, maskLookup, pictureReplaced, toMat3 } from "./affine";
 import { EffectFailed, EffectRunner, effectKey, planPasses } from "../effects/runner";
 import { shortSide } from "../effects/space";
 import { drawsBlank, type PendingStrokes } from "../render/strokes";
@@ -451,6 +451,15 @@ export class Compositor {
     return [lookOf(layer), this.layers.get(layer.id), this.masks.get(layer.id), this.wholeLayers.get(layer.id), this.wholeMasks.get(layer.id), blank, this.overlay === layer.id, ...strokes];
   }
 
+  /** Whether the pictures on hand of a layer, placed as it now is, fill all of the canvas in view. */
+  private fillsView(layer: Layer, doc: Doc): boolean {
+    const { cx, cy, halfX, halfY } = this.window;
+    const c = canvasRect(doc);
+    const [x0, y0, x1, y1] = [Math.max(c.x0, cx - halfX), Math.max(c.y0, cy - halfY), Math.min(c.x1, cx + halfX), Math.min(c.y1, cy + halfY)];
+    if (x1 <= x0 || y1 <= y0) return true; // none of it is in view
+    return [this.layers.get(layer.id), this.wholeLayers.get(layer.id)].some((r) => !!r && covers(layerLookup(layer, r), x0, y0, x1, y1));
+  }
+
   /** The canvas was cleared (setting its size does that): the next draw is made in full. */
   cleared(): void {
     this.onScreen = undefined;
@@ -486,9 +495,10 @@ export class Compositor {
     this.window = view;
     this.short = shortSide(doc.canvas);
     gl.useProgram(this.layerProgram.program);
-    // nothing under the top layer that hides all below it (and is on hand) is drawn: it would not show
+    // nothing under the top layer that hides all below it is drawn: it would not show. Its picture must
+    // fill the view: one dragged aside leaves a gap where what is under it shows
     let from = 0;
-    if (!this.maskOnly) for (let i = doc.layers.length - 1; i > 0 && !from; i--) if (hidesBelow(doc.layers[i]) && this.layers.has(doc.layers[i].id)) from = i;
+    if (!this.maskOnly) for (let i = doc.layers.length - 1; i > 0 && !from; i--) if (hidesBelow(doc.layers[i]) && this.layers.has(doc.layers[i].id) && this.fillsView(doc.layers[i], doc)) from = i;
     const groups = layerGroups(doc.layers.slice(from));
     // a live frame starts from what the last one left standing; any other is drawn whole
     let start = 0;

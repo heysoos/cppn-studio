@@ -144,10 +144,15 @@ def _effects_key(layer: Layer) -> list:
     return [[e.kind, e.params] for e in effect_registry.active_effects(layer)]
 
 
-def _own_mask(copy_: Layer, original_id: str) -> None:
-    """A copy of a layer that masks itself masks itself too, not the original."""
-    if copy_.mask is not None and copy_.mask.layer == original_id:
-        copy_.mask.layer = copy_.id
+def _read_copies(copies: list[Layer], made: dict[str, str]) -> None:
+    """Point what copies read of layers copied with them (or of themselves) at the copies: every field
+    that holds a layer's id. `made` is original id -> copy id; other layers are read as before."""
+    for layer in copies:
+        reads = [layer.mask] if layer.mask is not None else []
+        if isinstance(layer, CPPNLayer):
+            reads += [*layer.net.image_inputs, *(layer.train.objectives if layer.train is not None else [])]
+        for r in reads:
+            r.layer = made.get(r.layer, r.layer)
 
 
 @dataclass
@@ -188,6 +193,8 @@ class _Entry:
     after_marks: dict = field(default_factory=dict)
     # the layers a gesture's commands named, so a sweep over several gets a plural label
     layer_ids: set = field(default_factory=set)
+    # while this is the last step: what could be redone before it, for a gesture that ends where it began
+    redo: list = field(default_factory=list)
 
 
 def _b64(t: torch.Tensor) -> str:
@@ -634,8 +641,13 @@ class Session(TextOps):
                         del states[i]
             if ended == began and not last.before_weights and not last.before_training:
                 self._undo.pop()  # the gesture ended where it began (a cancelled transform): nothing to undo
+                self._redo[:] = last.redo  # and nothing it took the place of
+                self.dirty = True
+                return
         else:
-            self._undo.append(_Entry(label, before, doc_to_json(new_doc), before_weights, after_weights, gesture, before_training, dict.fromkeys(before_training), before_marks, after_marks, {self._applying_layer} - {None}))
+            if last is not None:
+                last.redo = []
+            self._undo.append(_Entry(label, before, doc_to_json(new_doc), before_weights, after_weights, gesture, before_training, dict.fromkeys(before_training), before_marks, after_marks, {self._applying_layer} - {None}, list(self._redo)))
             del self._undo[:-UNDO_DEPTH]
         self._redo.clear()
         self.dirty = True
@@ -1029,6 +1041,8 @@ class Session(TextOps):
         if not self._undo:
             return False
         entry = self._undo.pop()
+        for e in (entry, *self._undo[-1:]):
+            e.redo = []
         self._restore(entry.before, entry.before_weights, entry.before_weights.keys() | entry.after_weights.keys(), entry.before_training, entry.before_marks)
         self._redo.append(entry)
         return True
@@ -1998,11 +2012,32 @@ class Session(TextOps):
         return "Delete layer", None, {}
 
     def _op_duplicate_layer(self, doc, cmd):
-        source = _find(doc, cmd["id"])
+        return self._duplicate(doc, [cmd])
+
+    def _op_duplicate_layers(self, doc, cmd):
+        """Several layers at once, so that what they read of each other is read of the copies."""
+        if not cmd["copies"]:
+            raise CommandError("no layers to duplicate")
+        return self._duplicate(doc, cmd["copies"])
+
+    def _duplicate(self, doc, wanted: list[dict]):
+        """`wanted`: {id, copy?, above?} each, made in turn, so one may go above an earlier copy."""
+        made, copy_from = {}, {}
+        for each in wanted:
+            source = _find(doc, each["id"])
+            dup = self._copy_of(doc, source, each)
+            made[source.id] = dup.id
+            if isinstance(source, CPPNLayer):
+                copy_from[dup.id] = source.id
+        _read_copies([_find(doc, i) for i in made.values()], made)
+        return ("Duplicate layer" if len(wanted) == 1 else "Duplicate layers"), dup.id, copy_from
+
+    def _copy_of(self, doc, source: Layer, cmd: dict) -> Layer:
         dup = copy.deepcopy(source)
         dup.id, dup.name = new_id(), f"{source.name} copy"
         self._own_id(doc, dup, {"id": cmd.get("copy")})
-        _own_mask(dup, source.id)
+        if source is doc.layers[0]:
+            dup.clip = False  # a flag left on the bottom layer: the copy would be clipped to it
         doc.layers.insert(doc.layers.index(_find(doc, cmd["above"]) if cmd.get("above") else source) + 1, dup)
         original = self.ctx.nets.anchor(source) if isinstance(source, CPPNLayer) else None
         if original is not None:
@@ -2013,7 +2048,7 @@ class Session(TextOps):
             self._trainings[dup.id] = training
         if isinstance(source, CPPNLayer):
             self._copied_marks[dup.id] = self.ctx.nets.marks(source.id)
-        return "Duplicate layer", dup.id, ({dup.id: source.id} if isinstance(source, CPPNLayer) else {})
+        return dup
 
     def copy_layers(self, layer_ids: list[str]) -> int:
         """Remember these layers as they are now, for `paste_layers`: settings, weights, the kept
@@ -2029,7 +2064,9 @@ class Session(TextOps):
             images = {a: self.ctx.assets.path(a) for a in referenced_assets(Document(self.doc.canvas, [layer]))}
             training = copy.deepcopy(self.ctx.nets.training(layer)) if net else None
             marks = {k: (sig, {n: t.clone() for n, t in s.items()}) for k, (sig, s) in self.ctx.nets.marks(layer.id).items()} if net else {}
-            copied.append(_Copied(copy.deepcopy(layer), self._clone_state(layer) if net else None, {k: v.clone() for k, v in original.items()} if original else None, training, images, marks))
+            kept = copy.deepcopy(layer)
+            kept.clip = kept.clip and layer is not self.doc.layers[0]  # the bottom layer is clipped to nothing
+            copied.append(_Copied(kept, self._clone_state(layer) if net else None, {k: v.clone() for k, v in original.items()} if original else None, training, images, marks))
         if copied:
             self._clipboard = copied
         return len(copied)
@@ -2100,6 +2137,7 @@ class Session(TextOps):
         if isinstance(self._clipboard, _CopiedPixels):
             return self._paste_pixels(doc, at)
         weights, created = {}, None
+        pasted = {}  # original id -> the pasted layer
         for item in self._clipboard:
             for asset, path in item.images.items():
                 if asset not in self.ctx.assets.ids():  # copied in another project
@@ -2108,7 +2146,7 @@ class Session(TextOps):
                     self.ctx.assets.add_file(path, asset)
             layer = copy.deepcopy(item.layer)
             layer.id, layer.name = new_id(), f"{item.layer.name} copy"
-            _own_mask(layer, item.layer.id)
+            pasted[item.layer.id] = layer
             doc.layers.insert(at, layer)
             at, created = at + 1, layer.id
             if item.weights is not None:
@@ -2119,6 +2157,7 @@ class Session(TextOps):
                 self._trainings[layer.id] = item.training
             if item.marks:
                 self._copied_marks[layer.id] = item.marks
+        _read_copies(list(pasted.values()), {i: layer.id for i, layer in pasted.items()})
         return ("Paste layer" if len(self._clipboard) == 1 else "Paste layers"), created, weights
 
     def _op_move_layer(self, doc, cmd):

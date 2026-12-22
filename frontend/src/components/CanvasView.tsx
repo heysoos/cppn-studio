@@ -11,7 +11,7 @@ import { fitView, paddedRegion, passServes, plan, RequestLedger, wantedRegion, t
 import { layerReach } from "../effects/space";
 import { PendingStrokes } from "../render/strokes";
 import { timings } from "../render/timing";
-import { copySelectedLayers, dropCopies } from "../actions";
+import { copyLayers, dropCopies } from "../actions";
 import { lockMove, placeGroup, type Copy, type GroupMove } from "../multi";
 import { clickPick, layerUnder } from "../pick";
 import { rememberColours } from "../state/recent";
@@ -22,8 +22,6 @@ import { contentExtent, cursorFor, grabAt, handles, inside as insideBox, layerBo
 const PICK_REACH = 4;
 /** How far (screen pixels) an Alt-drag goes before it makes its copy: a click makes none. */
 const COPY_AFTER = 3;
-/** Keys that would change the layers under a drag that is moving them. */
-const NOT_WHILE_DRAGGING = new Set(["Delete", "Backspace", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
 import { copySource, marks, newGestureId, paints, selectedLayer, selectedLayers, useApp, type Brush, type Eyedropper } from "../state/store";
 import { strokeCommand } from "../state/brush";
 import { dragMode, fillCommand, fillStops, snapAngle, marqueeLabel, marqueeOutlines, marqueeResult, paintSelection, selectionBounds, type Selection, type SelectionOp } from "../state/selection";
@@ -593,9 +591,9 @@ export function CanvasView() {
       if (!movesLayers(drag)) return;
       if (drag.copying) {
         if (Math.hypot(drag.at.clientX - drag.pressed.clientX, drag.at.clientY - drag.pressed.clientY) < COPY_AFTER) return;
-        const copies = copySelectedLayers(drag.gesture);
-        // the copies are dragged from here on; their sources stay
+        // what was pressed is copied, whatever is selected by now; the copies are dragged from here on
         const place = new Map(drag.starts.map((s) => [s.id, s.transform]));
+        const copies = copyLayers([...place.keys()].sort((a, b) => Number(a === drag!.id) - Number(b === drag!.id)), drag.gesture);
         drag.starts = copies.map(({ source, copy }) => ({ id: copy, transform: place.get(source)! }));
         drag.copies = copies;
         drag.copying = false;
@@ -635,7 +633,9 @@ export function CanvasView() {
     };
     showToolCursor();
 
+    let holding = 1; // the button the drag began with, as in PointerEvent.buttons
     const onPointerDown = (event: PointerEvent) => {
+      holding = event.button === 1 ? 4 : event.button === 2 ? 2 : 1;
       let state = useApp.getState();
       if (!state.doc) return;
       // the type overlay handles its own pointer: React's stopPropagation comes too late for this listener
@@ -644,7 +644,7 @@ export function CanvasView() {
       if (event.button !== 0 && !panning) return;
       // the Move tool selects the layer under the pointer (Shift adds it), then drags it
       if (state.tool === "move" && !state.transforming && !panning) {
-        const pick = clickPick(state.selectedIds, layerUnderPointer(event), event.shiftKey);
+        const pick = clickPick(state.selectedIds, layerUnderPointer(event), event.shiftKey && !event.altKey); // Alt copies what is pressed: Shift then only locks
         if (pick) state.select(pick.id, pick.mode);
         state = useApp.getState();
       }
@@ -733,6 +733,7 @@ export function CanvasView() {
         const [x, y] = toDoc(event);
         // every selected layer goes along
         const at = { clientX: event.clientX, clientY: event.clientY };
+        state.keepSelection(); // the press takes hold of what is selected
         const moving: Moving = { starts: selectedLayers(state).map((l) => ({ id: l.id, transform: { ...l.transform } })), pressed: at, at, copying: false, selected: state.selectedIds, selection: state.selection };
         if (state.transforming) {
           // the box decides: a handle scales, the inside moves, the outside turns; Esc takes all of it back
@@ -748,6 +749,8 @@ export function CanvasView() {
     };
 
     const onPointerMove = (event: PointerEvent) => {
+      // letting go of the drag's button while another is held comes as a move, not as pointerup
+      if (drag && !(event.buttons & holding)) return onPointerUp(event);
       const state = useApp.getState();
       if (paints(state.tool)) {
         hover = toDoc(event);
@@ -926,18 +929,13 @@ export function CanvasView() {
         return;
       }
       if (!down) return;
-      const mod = event.ctrlKey || event.metaKey;
-      const key = event.key.toLowerCase();
-      const redo = mod && (key === "y" || (key === "z" && event.shiftKey));
-      const undo = mod && key === "z" && !event.shiftKey;
+      if (["Control", "Meta", "CapsLock"].includes(event.key)) return;
+      const undo = (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z";
       if (!drag.box && (event.key === "Escape" || (undo && drag.moved))) {
         cancelMove(); // this drag is what undo takes back
         stop();
       } else if (undo) endDrag(); // then the undo itself (in the transform box, back to where it began)
-      else if (redo) {
-        if (drag.moved) stop(); // the move has already cleared what could be redone
-        else endDrag();
-      } else if (NOT_WHILE_DRAGGING.has(event.key) || (mod && "djxvt".includes(key))) stop();
+      else if (event.key !== "Escape") stop(); // every other key waits for the drag to end
     };
     const onBlur = () => {
       spaceHeld = false;

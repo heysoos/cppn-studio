@@ -48,6 +48,19 @@ beforeEach(() => {
   draw(two);
 });
 
+describe("an opaque layer over another", () => {
+  const under = () => comp["last"]!.groups.length; // the groups the last frame was made of
+  it("hides what is under it only while its picture fills the view", () => {
+    const at = (tx: number) => doc(cppn("a"), cppn("b", { transform: { tx, ty: 0, rotation: 0, scale_x: 1, scale_y: 1 } }));
+    draw(at(0));
+    expect(under()).toBe(1);
+    draw(at(0.1)); // dragged aside: its picture leaves a gap
+    expect(under()).toBe(2);
+    draw(at(0));
+    expect(under()).toBe(1);
+  });
+});
+
 const end = (left: number) => {
   expect(broken).toBe(0);
   expect(live.size - idle).toBe(left);

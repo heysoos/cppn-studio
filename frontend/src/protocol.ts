@@ -398,6 +398,8 @@ export type Command =
   | { op: "remove_layer"; id: string }
   /** `copy` names the copy, `above` the layer it goes above (default: the one copied). */
   | { op: "duplicate_layer"; id: string; copy?: string; above?: string }
+  /** Made in turn, as one edit: what these layers read of each other, the copies read of the copies. */
+  | { op: "duplicate_layers"; copies: { id: string; copy?: string; above?: string }[] }
   | { op: "rasterize_layer"; id: string }
   | { op: "apply_effects"; id: string }
   | { op: "apply_mask"; id: string }
