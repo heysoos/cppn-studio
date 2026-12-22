@@ -1,8 +1,8 @@
 // Converts the trained presets, defined in a sibling `website` checkout (not part of this repo),
 // into this engine's layout.
-//   npx vite-node scripts/make-website-presets.ts
-// Writes src/cppn_studio/net/website_presets.json (recipes, latents and weights, tensor by tensor)
-// and tests/fixtures/website_presets.json (colours from a forward pass over the source's own flat
+//   npx vite-node scripts/make-trained-presets.ts
+// Writes src/cppn_studio/net/trained_presets.json (recipes, latents and weights, tensor by tensor)
+// and tests/fixtures/trained_presets.json (colours from a forward pass over the source's own flat
 // weight layout, which the engine must reproduce).
 import { writeFileSync } from "node:fs";
 import { computeWeightLayout, legacyWeightCount, migrateWeightsFromXYR } from "../../../website/src/components/simulations/cppn/cppn-codegen";
@@ -113,6 +113,6 @@ for (const preset of CPPN_PRESETS) {
   });
 }
 
-writeFileSync(new URL("../../src/cppn_studio/net/website_presets.json", import.meta.url), JSON.stringify(presets));
-writeFileSync(new URL("../../tests/fixtures/website_presets.json", import.meta.url), JSON.stringify(fixture));
+writeFileSync(new URL("../../src/cppn_studio/net/trained_presets.json", import.meta.url), JSON.stringify(presets));
+writeFileSync(new URL("../../tests/fixtures/trained_presets.json", import.meta.url), JSON.stringify(fixture));
 console.log(`wrote ${presets.length} presets: ${presets.map((p) => `${p.name} [${p.net.widths}] (${p.net.inputs})`).join("; ")}`);

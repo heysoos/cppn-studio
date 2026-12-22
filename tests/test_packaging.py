@@ -32,7 +32,7 @@ def test_the_wheel_carries_the_built_ui_without_source_maps(wheel):
 
 
 def test_the_wheel_carries_the_apps_own_files(wheel):
-    for name in ("cppn_studio/app/cppn-studio.ico", "cppn_studio/app/splash.jpg", "cppn_studio/net/website_presets.json",
+    for name in ("cppn_studio/app/cppn-studio.ico", "cppn_studio/app/splash.jpg", "cppn_studio/net/trained_presets.json",
                  "cppn_studio/effects/blur/effect.glsl", "cppn_studio/effects/blur/icon.svg"):
         assert name in wheel
     assert any(n.endswith("/LICENSE") or n.endswith("licenses/LICENSE") for n in wheel)

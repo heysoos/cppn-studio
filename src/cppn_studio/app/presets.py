@@ -13,20 +13,20 @@ from ..document.model import NetworkSpec
 from ..net.cppn import CPPNNet
 from ..net.presets import PRESETS
 
-WEBSITE_FILE = Path(__file__).parent.parent / "net" / "website_presets.json"  # made by frontend/scripts/make-website-presets.ts
+TRAINED_FILE = Path(__file__).parent.parent / "net" / "trained_presets.json"  # made by frontend/scripts/make-trained-presets.ts
 
 
 @functools.lru_cache(maxsize=1)
-def _website() -> dict[str, dict]:
+def _trained() -> dict[str, dict]:
     try:
-        return {p["name"]: p for p in json.loads(WEBSITE_FILE.read_text(encoding="utf-8"))}
+        return {p["name"]: p for p in json.loads(TRAINED_FILE.read_text(encoding="utf-8"))}
     except (OSError, ValueError):
         return {}
 
 
 @functools.lru_cache(maxsize=64)
-def _website_weights(name: str) -> dict[str, torch.Tensor] | None:
-    preset = _website().get(name)
+def _trained_weights(name: str) -> dict[str, torch.Tensor] | None:
+    preset = _trained().get(name)
     if preset is None:
         return None
     shapes = CPPNNet(NetworkSpec(**preset["net"])).state_dict()
@@ -57,13 +57,13 @@ class PresetStore:
         return [p for p in data if isinstance(p, dict) and isinstance(p.get("name"), str) and isinstance(p.get("net"), dict)]
 
     def list(self) -> list[dict]:
-        website = [{"name": p["name"], "builtin": True, "net": p["net"], "z": p["z"], "weights": True} for p in _website().values()]
+        trained = [{"name": p["name"], "builtin": True, "net": p["net"], "z": p["z"], "weights": True} for p in _trained().values()]
         builtin = [{"name": name, "builtin": True, "net": {"widths": widths}} for name, widths in PRESETS.items()]
-        return website + builtin + [{"name": p["name"], "builtin": False, "net": p["net"]} for p in self._user()]
+        return trained + builtin + [{"name": p["name"], "builtin": False, "net": p["net"]} for p in self._user()]
 
     def weights(self, name: str) -> dict[str, torch.Tensor] | None:
         """The weights a preset carries (CPU tensors by state-dict key), or None when it is only a recipe."""
-        return _website_weights(name)
+        return _trained_weights(name)
 
     def _write(self, presets: list[dict]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -75,7 +75,7 @@ class PresetStore:
         name = " ".join(str(name).split())[:40]
         if not name:
             raise PresetError("give the preset a name")
-        if name in PRESETS or name in _website():
+        if name in PRESETS or name in _trained():
             raise PresetError(f"“{name}” is a built-in preset; choose another name")
         full = dataclasses.asdict(spec)
         net = {k: full[k] for k in PRESET_FIELDS}

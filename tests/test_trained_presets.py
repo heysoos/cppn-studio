@@ -13,7 +13,7 @@ from cppn_studio.document.serialize import doc_from_json, doc_to_json
 from cppn_studio.net.cppn import CPPNNet, build_network, load_matching
 from cppn_studio.render.layer import build_inputs
 
-REFERENCE = json.loads((Path(__file__).parent / "fixtures" / "website_presets.json").read_text())
+REFERENCE = json.loads((Path(__file__).parent / "fixtures" / "trained_presets.json").read_text())
 
 
 def _preset(store, name):
@@ -49,7 +49,7 @@ def test_changing_an_activation_keeps_the_weights(device, tmp_path):
         s.apply({"op": "set_net", "id": layer_id, "props": {"activations": ["relu"]}})
 
 
-def test_website_presets_are_listed_first_with_recipe_and_latent(tmp_path):
+def test_trained_presets_are_listed_first_with_recipe_and_latent(tmp_path):
     presets = PresetStore(tmp_path).list()
     assert [p["name"] for p in presets[:2]] == ["Soft Colors", "Roses"] and len(REFERENCE) == 21
     soft = presets[0]
@@ -59,7 +59,7 @@ def test_website_presets_are_listed_first_with_recipe_and_latent(tmp_path):
 
 
 @pytest.mark.parametrize("name", sorted(REFERENCE))
-def test_website_preset_paints_the_colours_the_website_does(name, tmp_path):
+def test_trained_preset_paints_its_reference_colours(name, tmp_path):
     store = PresetStore(tmp_path)
     preset = _preset(store, name)
     spec = NetworkSpec(**{**preset["net"], "seed": 0})
