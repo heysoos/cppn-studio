@@ -2,7 +2,8 @@
 // from the app's own pictures and plain backgrounds. Where nothing can be read truthfully (a gradient,
 // a faded control, an icon) the answer is null: a colour is never guessed.
 import { create } from "zustand";
-import type { Eyedropper } from "../state/store";
+import { rememberColours } from "../state/recent";
+import { useApp, type Eyedropper } from "../state/store";
 import type { RGB } from "./colour";
 import { rgbToHex } from "./colour";
 
@@ -23,6 +24,19 @@ export const canvasReader = (): CanvasReader | null => canvas;
 export type Loupe = { x: number; y: number; hex: string | null; read: boolean };
 export const useLoupe = create<{ loupe: Loupe | null }>()(() => ({ loupe: null }));
 export const showLoupe = (loupe: Loupe | null): void => useLoupe.setState({ loupe });
+
+/** The Eyedropper tool's pick: a paint colour, live; in the Recent row on release, back as it was on Esc. */
+export function paintDropper(which: "colour" | "background"): Eyedropper {
+  const before = useApp.getState().brush[which];
+  const set = (hex: string) => useApp.getState().setBrush({ [which]: hex });
+  return {
+    pick: (hex, done) => {
+      set(hex);
+      if (done) rememberColours(hex);
+    },
+    cancel: () => set(before),
+  };
+}
 
 export type RGBA = [number, number, number, number];
 

@@ -14,7 +14,7 @@ import { DEFAULT_FILL, sameSelection, selectionAfterDoc, type FillSettings, type
 /** The properties panel's tabs: all four for a CPPN layer, Layer and Effects for the others. */
 export type PanelTab = "network" | "train" | "layer" | "effects";
 
-export type Tool = "move" | "hand" | "brush" | "eraser" | "marquee" | "fill" | "text";
+export type Tool = "move" | "hand" | "brush" | "eraser" | "marquee" | "fill" | "eyedropper" | "text";
 export type { Brush };
 /** The brush and the eraser: the tools that paint. */
 export const paints = (tool: Tool): tool is "brush" | "eraser" => tool === "brush" || tool === "eraser";

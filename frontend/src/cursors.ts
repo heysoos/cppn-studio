@@ -25,7 +25,7 @@ export const EYEDROPPER_CURSOR = outlined(EYEDROPPER_SHAPE, [3, 13], "crosshair"
 
 /** The cursor to put on the canvas, or "" to leave it to the stylesheet. `alt`: Alt is held. */
 export function toolCursor(tool: Tool, eyedropper: boolean, alt = false): string {
-  if (eyedropper) return EYEDROPPER_CURSOR;
+  if (eyedropper || tool === "eyedropper") return EYEDROPPER_CURSOR;
   if (tool === "fill") return "var(--cursor-fill)";
   if (tool === "move") return alt ? COPY_CURSOR : MOVE_CURSOR;
   if (tool === "brush" || tool === "eraser" || tool === "marquee") return "crosshair";

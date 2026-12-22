@@ -18,7 +18,7 @@ import { rememberColours } from "../state/recent";
 import { toolCursor } from "../cursors";
 import { contentExtent, cursorFor, grabAt, handles, inside as insideBox, layerBox, stretchAt, turnTo, type Box } from "../transformBox";
 import { LoupeChip } from "../palette/ColourPicker";
-import { overBackground, setCanvasReader, showLoupe, type CanvasReader } from "../palette/eyedropper";
+import { overBackground, paintDropper, setCanvasReader, showLoupe, type CanvasReader } from "../palette/eyedropper";
 import { copySource, marks, newGestureId, paints, selectedLayer, selectedLayers, useApp, type Brush, type Eyedropper } from "../state/store";
 import { strokeCommand } from "../state/brush";
 import { dragMode, fillCommand, fillStops, snapAngle, marqueeLabel, marqueeOutlines, marqueeResult, paintSelection, selectionBounds, type Selection, type SelectionOp } from "../state/selection";
@@ -704,16 +704,18 @@ export function CanvasView() {
       const layer = selectedLayer(state);
       wrap.setPointerCapture(event.pointerId);
       event.preventDefault();
-      // the eyedropper: asked for, or Alt with the brush or fill picks the brush colour
-      const dropper = state.eyedropper ?? (event.altKey && (state.tool === "brush" || state.tool === "fill") ? { pick: (colour: string) => useApp.getState().setBrush({ colour }) } : null);
+      // the eyedropper: asked for, the tool, or Alt with the brush or fill picks the brush colour
+      const byTool = state.tool === "eyedropper" && !state.eyedropper && !panning ? paintDropper(event.altKey ? "background" : "colour") : null;
+      const dropper = state.eyedropper ?? byTool ?? (event.altKey && (state.tool === "brush" || state.tool === "fill") ? { pick: (colour: string) => useApp.getState().setBrush({ colour }) } : null);
       if (dropper && !panning) {
         picking = dropper;
         drag = { kind: "pick", startX: 0, startY: 0, start: null, gesture: "" };
+        if (byTool) state.setEyedropper(byTool); // Esc and another tool put it away as one asked for: the colour goes back
         reader.begin(!dropper.without, dropper.without);
         pickAt = { x: event.clientX, y: event.clientY };
         readPick(dropper, false);
         release();
-        endHold = state.holdGesture();
+        if (dropper.without) endHold = state.holdGesture(); // a paint colour changes no picture: training goes on showing
         return;
       }
       // pixels asked of a live layer go on a new pixel layer above it, added in the stroke's undo step

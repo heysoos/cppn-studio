@@ -17,7 +17,7 @@ beforeEach(() => {
 
 describe("switching tools while typing", () => {
   it("any other tool, the Move tool included, ends the edit", () => {
-    for (const tool of ["move", "brush", "eraser", "marquee", "fill", "hand"] as const) {
+    for (const tool of ["move", "brush", "eraser", "marquee", "fill", "eyedropper", "hand"] as const) {
       useApp.setState({ tool: "text" });
       editText(useApp.getState().doc!.layers[0] as TextLayer);
       expect(useTextEdit.getState().editing).not.toBeNull();

@@ -1,7 +1,7 @@
 // Line icons drawn in the current text colour.
 import type { ReactNode } from "react";
 import { Icon as PathIcon } from "../effects/icons";
-import { MOVE_SHAPE } from "../cursors";
+import { EYEDROPPER_SHAPE, MOVE_SHAPE } from "../cursors";
 
 function Icon({ children, size = 16 }: { children: ReactNode; size?: number }) {
   return (
@@ -14,6 +14,11 @@ function Icon({ children, size = 16 }: { children: ReactNode; size?: number }) {
 export const MoveIcon = () => (
   <Icon>
     <path d={MOVE_SHAPE} />
+  </Icon>
+);
+export const EyedropperIcon = () => (
+  <Icon>
+    <path d={EYEDROPPER_SHAPE} />
   </Icon>
 );
 export const HandIcon = () => (
