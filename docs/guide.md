@@ -28,6 +28,21 @@ key caps. The layer list, the top bar, the tools and dialogs show their help the
 (the palette, All effects, dialogs) move by their title bar, reopen where you left them, and a
 double-click on the bar centres them again.
 
+## History
+
+The clock beside undo and redo names the last edit. Click it for the ten steps around it, newest first;
+undone steps are faded above the current one, and the same edit made to the same layer several times
+running is one row (*Paint ×3*). Click a step to go to it, or use Up, Down and Enter; Esc closes the list.
+Later steps can still be gone back to until the next edit.
+
+**All…** opens the History window, which has every step on its own row with a picture of the document as
+it was just after it. It moves by its title bar and resizes from its corner, and can stay open while
+you work; **All…** also brings it back when it is nearly off the screen. The pictures are drawn while the app has nothing else to do, never during training.
+
+The last 200 steps are kept. Opening or starting a project empties the history; it is not saved in the
+file. Going to another step during training ends the run, which becomes a step of its own, as undo does. Undone steps cannot be gone to during training:
+ending the run deletes them.
+
 ## Layers
 
 - Add CPPN, image (several at once) and pixel layers (**+ Pixels**, an empty layer to paint on). Drag to reorder, double-click to rename.
@@ -94,6 +109,16 @@ The tab shows one section at a time, picked from the rail at its left: **Overvie
   are drawn: **Classic** (the original look; old seeds stay the same), **Normal**, **Orthogonal**,
   **Student-t**, **Sparse**, **Xavier** and **Kaiming**, each a picture of this layer drawn that
   way, shaped like the canvas.
+- **Per group**, folded under the tiles, draws each part of a tanh network its own way: **Inputs**,
+  **Latent**, **Hidden**, **Biases** and **Readout**. Pick a group in the diagram or the list; its
+  weights light up there and in the histogram at the top. Drag a mark on its histogram to set the
+  spread (the picture follows), pick a distribution (Uniform, Normal, Student-t, Sparse or
+  Orthogonal; the first three for biases), and divide the spread by 1, √in or √avg for the layer's
+  size. A dot marks a changed group: right-click resets it, on the card's title all of them. The
+  other groups' weights stay as they are, the pad scales only the groups not changed, and a click on
+  a draw tile sets every group again. While a group is changed the **Custom** tile is lit; otherwise
+  a click on it opens Per group. Esc cancels a mark's drag. With several layers selected, a change
+  goes to that group on each. A project with changed groups does not open in 0.3.1 or older.
 - The chip in the section's header says where the weights stand (Seed, Preset, Trained, Edited,
   Training); the icons beside it put them back to the seed, the preset or where training stopped.
 - **Show weights** opens a drawer under the canvas with the whole network: **Weights** (red above
@@ -228,7 +253,7 @@ any time.
 | H or Space | pan |
 | Wheel; Ctrl+0 or middle click | zoom; fit |
 | Ctrl+T | transform box: drag a side handle to stretch one way, a corner to stretch both (Shift keeps the proportions, Alt works about the centre; dragging past the opposite side flips), the inside to move (Shift: horizontal, vertical or 45°), outside it to turn (Shift: 15° steps). Enter applies, Esc cancels. Picking another tool or layer, saving, opening, exporting or resizing the canvas first asks "Apply the transformation?": Apply, Don't Apply (puts the layers back) or Cancel (stays in the box); Enter applies, Esc cancels. |
-| Ctrl+Z, Ctrl+Y | undo, redo |
+| Ctrl+Z, Ctrl+Y | undo, redo; for several steps at once, see History |
 | Ctrl+C, Ctrl+V | copy the selection's pixels (or, with none, the selected layers), paste them above the selected layer; Ctrl+Shift+C copies merged; an image from another app pastes as a layer |
 | Ctrl+E, Ctrl+Shift+E, Ctrl+Alt+Shift+E | merge the selected layers (a single one into the layer below), merge visible, stamp visible |
 | Ctrl+S, Ctrl+Alt+Shift+S | save, export |

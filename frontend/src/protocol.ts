@@ -63,8 +63,19 @@ export type NetworkSpec = {
   init_nu?: number;
   /** Sparse: non-zero inputs per neuron. */
   init_k?: number;
+  /** The groups of weights drawn their own way, not as `init` has them (net/groups.py). */
+  init_groups?: Partial<Record<WeightGroup, GroupEntry>>;
   seed: number;
 };
+/** What set_net takes: `init_groups` as changes to the groups, or null for all of them back to the draw. */
+export type NetChanges = Partial<Omit<NetworkSpec, "seed" | "init_groups">> & { init_groups?: GroupChanges | null };
+export type WeightGroup = "inputs" | "latent" | "hidden" | "biases" | "readout";
+export type GroupDist = "uniform" | "normal" | "student_t" | "sparse" | "orthogonal";
+/** `spread`: the standard deviation, before dividing by 1, √(the neuron's inputs) or √(the mean of its
+ *  layer's inputs and outputs) as `per` says; `nu`: Student‑t; `k`: Sparse. */
+/** Changes to init_groups: each group takes the settings given and keeps its others; null: back to the draw. */
+export type GroupChanges = Partial<Record<WeightGroup, Partial<GroupEntry> | null>>;
+export type GroupEntry = { dist: GroupDist; spread: number; per: "none" | "in" | "avg"; nu: number; k: number };
 export type InitScheme = "classic" | "normal" | "orthogonal" | "student_t" | "sparse" | "xavier" | "kaiming";
 
 /** The engine's defaults for a new network: what right-click reset goes back to. */
@@ -373,7 +384,7 @@ export type Affine = [number, number, number, number, number, number];
 
 export type Command =
   | { op: "set_layer"; id: string; props: Partial<Omit<LayerBase, "id" | "mask" | "transform">> & { transform?: Partial<Transform> } }
-  | { op: "set_net"; id: string; props: Partial<Omit<NetworkSpec, "seed">> }
+  | { op: "set_net"; id: string; props: NetChanges }
   | { op: "set_train"; id: string; props: Partial<TrainSpec> }
   | { op: "reseed"; id: string; seed: number }
   | { op: "set_weights"; id: string; layer: number; neuron: number; input?: number; value?: number; weights?: number[]; bias?: number }
@@ -390,7 +401,7 @@ export type Command =
   // fill all of a layer, or a selection, with a colour or a gradient; clear empties a selection
   | { op: "fill"; id: string; on: "mask" | "layer"; colour?: string; gradient?: Gradient; opacity?: number; selection?: Selection }
   | { op: "clear"; id: string; on: "mask" | "layer"; selection: Selection }
-  | { op: "apply_preset"; id: string; name: string; props: Partial<Omit<NetworkSpec, "seed">>; z?: number[] }
+  | { op: "apply_preset"; id: string; name: string; props: NetChanges; z?: number[] }
   | { op: "set_mask"; id: string; mask: (Partial<Mask> & ({ asset: string } | { layer: string })) | null }
   | { op: "set_mask_props"; id: string; props: Partial<Omit<Mask, "transform">> & { transform?: Partial<Transform> } }
   | { op: "add_cppn"; seed?: number; preset?: string }
@@ -424,6 +435,11 @@ export type PlaceExampleMessage = { type: "place_example"; kind: string; above?:
 export type Preset = { name: string; builtin: boolean; net: Partial<Omit<NetworkSpec, "seed" | "image_inputs">>; z?: number[]; weights?: boolean };
 
 export type UndoInfo = { canUndo: boolean; canRedo: boolean; undoLabel: string | null; redoLabel: string | null };
+/** A step of the undo history. `op` is the command it began with, `layer` the name its layer had then
+ * ("2 layers" for several; null: none), `on` the same for two steps over the same layers. */
+export type Step = { id: number; label: string; op: string; layer: string | null; on: string | null };
+/** What changed in the history: of the steps from `first` on the first `keep` stay, then come `steps`. `at`: the one the document is at. */
+export type HistoryPatch = { first: number; keep: number; steps: Step[]; at: number };
 export type ProjectInfo = { path: string | null; name: string; dirty: boolean };
 
 export type StateMessage = {
@@ -440,6 +456,8 @@ export type StateMessage = {
   /** Layers whose training can be carried on, with the step it left off at. */
   trainStates?: Record<string, number>;
   undo: UndoInfo;
+  /** Only when the history changed. */
+  history?: HistoryPatch;
   project: ProjectInfo;
   recovery?: { name: string; savedAt: string };
 };
@@ -457,7 +475,9 @@ export type ServerMessage =
   | { type: "variations"; layer: string; mode: "seed" | "z" | "preset" | "init"; req: number; items: ({ seed: number; z: number[] } | null)[]; names?: string[] }
   | { type: "export_progress"; stage: "image" | "layers"; done: number; total: number }
   | { type: "export_done"; path: string }
-  | { type: "export_cancelled" };
+  | { type: "export_cancelled" }
+  /** Pictures of steps, as data URLs, by step id; sent while the History window is open. */
+  | { type: "step_pictures"; pictures: Record<string, string> };
 
 export type FrameHeader = {
   kind: "layer" | "mask" | "thumb" | "variation";

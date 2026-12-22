@@ -45,9 +45,39 @@ from .model import (
 # 8: a transform's scale_x and scale_y (stretch and flip) in place of one scale.
 SCHEMA_VERSION = 9  # 9: pixel layers are kind "pixels" (were kind "image" marked `"paint": true`)
 
+# Features with a schema of their own: a document is written with a number above SCHEMA_VERSION only
+# when it uses one, so an older version still opens every file it can read and refuses the others.
+# To add a feature: a test for it on the document's JSON and the next number, in NEEDS_SCHEMA; and
+# leave its field out of the JSON while it is empty, in _leave_out_empty.
+
+
+def _has_weight_groups(data: dict) -> bool:
+    return any("init_groups" in layer.get("net", {}) for layer in data["layers"])
+
+
+NEEDS_SCHEMA = (
+    (10, _has_weight_groups),  # 10: groups of weights drawn their own way
+)
+NEWEST_SCHEMA = max(SCHEMA_VERSION, *(schema for schema, _ in NEEDS_SCHEMA))
+
+
+def _leave_out_empty(data: dict) -> None:
+    for layer in data["layers"]:
+        if "net" in layer and not layer["net"]["init_groups"]:
+            del layer["net"]["init_groups"]
+
+
 ACTIVATIONS = ("tanh", "sine", "mfn")
 FOURIER_MODES = ("classic", "gaussian", "uniform", "grid", "octaves")  # as in net/cppn.py
 INITS = ("classic", "normal", "orthogonal", "student_t", "sparse", "xavier", "kaiming")  # as in net/cppn.py
+WEIGHT_GROUPS = ("inputs", "latent", "hidden", "biases", "readout")  # NetworkSpec.init_groups; see net/groups.py
+GROUP_FIELDS = ("dist", "spread", "per", "nu", "k")
+GROUP_DISTS = ("uniform", "normal", "student_t", "sparse", "orthogonal")
+BIAS_DISTS = GROUP_DISTS[:3]  # the other two need a matrix
+GROUP_PER = ("none", "in", "avg")
+MAX_SPREAD = 1e6
+NU_RANGE = (0.01, 1e6)
+MAX_K = 1_000_000
 LAYER_ACTIVATIONS = ("none", "tanh", "sin", "cos", "abs", "sigmoid", "gauss", "gabor", "finer")
 OUTPUTS = ("rgb", "mono", "hsv", "oklab")
 GRADIENT_SPACES = ("rgb", "oklab")
@@ -83,6 +113,8 @@ class ProjectVersionError(DocumentError):
 def doc_to_json(doc: Document, indent: int | None = None) -> str:
     """The document as JSON. `indent` lays it out for people, which is many times slower to write."""
     data = {"schema": SCHEMA_VERSION, **dataclasses.asdict(doc)}
+    _leave_out_empty(data)
+    data["schema"] = max([SCHEMA_VERSION, *(schema for schema, needed in NEEDS_SCHEMA if needed(data))])
     return json.dumps(data, indent=indent)
 
 
@@ -255,9 +287,9 @@ def doc_from_json(text: str) -> Document:
     schema = data.get("schema")
     if not isinstance(schema, int):
         raise DocumentError("document has no schema version")
-    if schema > SCHEMA_VERSION:
+    if schema > NEWEST_SCHEMA:
         raise ProjectVersionError(
-            f"document schema {schema} is newer than this version of CPPN Studio supports ({SCHEMA_VERSION})"
+            f"document schema {schema} is newer than this version of CPPN Studio supports ({NEWEST_SCHEMA})"
         )
     try:
         return Document(canvas=Canvas(**data["canvas"]), layers=[_layer(d, schema) for d in data["layers"]], selection=_selection(data.get("selection")))
@@ -352,7 +384,10 @@ MAX_WIDTH, MAX_DEPTH, MAX_Z_DIM = 4096, 32, 256
 
 
 def _finite(*values) -> bool:
-    return all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in values)
+    try:
+        return all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in values)
+    except OverflowError:  # a whole number too large to be a float
+        return False
 
 
 def _validate_transform(t: Transform, what: str, fail) -> None:
@@ -360,6 +395,36 @@ def _validate_transform(t: Transform, what: str, fail) -> None:
         fail(f"{what} scale must be a number other than 0 (negative flips)")
     if not _finite(t.tx, t.ty, t.rotation):
         fail(f"{what} position and rotation must be finite numbers")
+
+
+def _validate_groups(groups, fail) -> None:
+    if not isinstance(groups, dict) or any(g not in WEIGHT_GROUPS for g in groups):
+        fail(f"init_groups must be an object whose keys are among {WEIGHT_GROUPS}")
+    for name, e in groups.items():
+        if not isinstance(e, dict) or set(e) != set(GROUP_FIELDS):
+            fail(f"init_groups: {name} needs exactly {', '.join(GROUP_FIELDS)}")
+        dists = BIAS_DISTS if name == "biases" else GROUP_DISTS
+        if e["dist"] not in dists:
+            fail(f"init_groups: {name}'s dist must be one of {dists}, got {e['dist']!r}")
+        if e["per"] not in GROUP_PER:
+            fail(f"init_groups: {name}'s per must be one of {GROUP_PER}, got {e['per']!r}")
+        if not _finite(e["spread"]) or not 0 <= e["spread"] <= MAX_SPREAD:
+            fail(f"init_groups: {name}'s spread must be a number from 0 to {MAX_SPREAD:g}")
+        # the draw's own nu and k are filled in for every group: their size counts only where they are used
+        nu_ok = _finite(e["nu"]) and (NU_RANGE[0] <= e["nu"] <= NU_RANGE[1] if e["dist"] == "student_t" else e["nu"] > 0)
+        if not nu_ok:
+            fail(f"init_groups: {name}'s nu must be a number from {NU_RANGE[0]:g} to {NU_RANGE[1]:g}")
+        if not _whole(e["k"], 1) or (e["dist"] == "sparse" and e["k"] > MAX_K):
+            fail(f"init_groups: {name}'s k must be a whole number from 1 to {MAX_K}")
+
+
+def check_groups(groups) -> None:
+    """Raise DocumentError on init_groups that a network cannot be drawn from."""
+
+    def fail(message: str) -> None:
+        raise DocumentError(message)
+
+    _validate_groups(groups, fail)
 
 
 def _validate_net(spec: NetworkSpec, z: list[float], fail) -> None:
@@ -394,6 +459,7 @@ def _validate_net(spec: NetworkSpec, z: list[float], fail) -> None:
         fail("init_weight and init_nu must be numbers greater than 0, init_bias at least 0")
     if not isinstance(spec.init_k, int) or isinstance(spec.init_k, bool) or spec.init_k < 1:
         fail("init_k must be a whole number of at least 1")
+    _validate_groups(spec.init_groups, fail)
     if spec.activation in ("sine", "mfn") and (
         not _finite(spec.first_omega0, spec.hidden_omega0) or spec.first_omega0 <= 0 or spec.hidden_omega0 <= 0
     ):

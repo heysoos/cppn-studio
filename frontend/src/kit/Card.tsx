@@ -16,6 +16,8 @@ type Props = {
   value?: string;
   open: boolean;
   onToggle: () => void;
+  /** Right-click on the line. */
+  onReset?: () => void;
   off?: boolean;
   link?: string;
   help?: string;
@@ -26,10 +28,10 @@ type Props = {
   children?: ReactNode;
 };
 
-export function Card({ title, dot, thumb, badge, bar, value, open, onToggle, off, link, help, keys, actions, children }: Props) {
+export function Card({ title, dot, thumb, badge, bar, value, open, onToggle, onReset, off, link, help, keys, actions, children }: Props) {
   return (
     <div className="kit-card" data-open={open || undefined} data-off={off || undefined} data-link={link}>
-      <div className="kit-card-head" role="button" tabIndex={0} aria-expanded={open} onClick={onToggle} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onToggle())} {...helpAttrs(title, help, keys ?? "Click to open or close")}>
+      <div className="kit-card-head" role="button" tabIndex={0} aria-expanded={open} onClick={onToggle} onContextMenu={onReset && ((e) => (e.preventDefault(), onReset()))} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onToggle())} {...helpAttrs(title, help, keys ?? "Click to open or close")}>
         <svg className="kit-chev" viewBox="0 0 10 10" aria-hidden>
           <path d="M3 1.5 7 5 3 8.5" />
         </svg>

@@ -25,6 +25,8 @@ type SliderProps = {
   suffix?: string;
   log?: boolean;
   onChange: (value: number, gesture: string) => void;
+  /** The value under the pointer during a drag, then null, for a picture that follows it (with commitOnRelease). */
+  onDrag?: (value: number | null) => void;
   /** Right-click puts the value back to this. */
   resetTo?: number;
   /** Alt-click locks the value against Randomise, under this key. */
@@ -53,7 +55,7 @@ type SliderProps = {
  * pixel, the knob showing the value without following the pointer. Click the number to type, right-click to reset, Alt-click to lock. One drag is one
  * undo step, sent at most every 50 ms.
  */
-export function Slider({ label, value, min, max, step, displayScale = 1, digits = 2, suffix = "", log = false, onChange, resetTo, lockKey, commitOnRelease, help, restarts, link, strip, icon, scrubStep }: SliderProps) {
+export function Slider({ label, value, min, max, step, displayScale = 1, digits = 2, suffix = "", log = false, onChange, onDrag, resetTo, lockKey, commitOnRelease, help, restarts, link, strip, icon, scrubStep }: SliderProps) {
   const gesture = useRef("");
   const pending = useRef<number | null>(null);
   const timer = useRef(0);
@@ -92,6 +94,7 @@ export function Slider({ label, value, min, max, step, displayScale = 1, digits 
   };
   const queue = (v: number) => {
     setLocal(v);
+    onDrag?.(v);
     pending.current = v;
     if (commitOnRelease) return;
     const wait = SEND_EVERY_MS - (Date.now() - lastSent.current);
@@ -160,11 +163,13 @@ export function Slider({ label, value, min, max, step, displayScale = 1, digits 
       onPointerUp={(e) => {
         if (drag.current?.id !== e.pointerId) return;
         drag.current = null;
+        onDrag?.(null);
         flush();
         setLocal(null);
       }}
       onPointerCancel={() => {
         drag.current = null;
+        onDrag?.(null);
         flush();
         setLocal(null);
       }}

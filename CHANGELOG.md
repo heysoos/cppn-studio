@@ -2,6 +2,14 @@
 
 ## 0.3.2 (not released yet)
 
+### History
+
+- **The last edit's name shows beside undo and redo.** Click it for the steps around it, and click a step
+  to go there: undone steps are faded above the current one, and the same edit made to a layer several
+  times running is one row. Up, Down and Enter work too.
+- **All…** opens the History window: every step, up to the last 200, with a picture of the document as it
+  was. The pictures are drawn while nothing else is going on.
+
 ### Colours
 
 - **One colour window for every colour**: paint colours, gradient and palette stops, effect colours,
@@ -106,8 +114,18 @@
   their layer moves.
 - Fixed: the rough first picture of a slow layer had its effects at the wrong size and place.
 
+### Weights
+
+- **Per group** (Network tab, Weights): draw the inputs, latent, hidden weights, biases and readout of a
+  tanh network each their own way. Pick a group in the diagram or the list, drag its histogram's marks to
+  set the spread, and choose its distribution. The other groups keep their weights, and right-click
+  resets. Existing projects and seeds look the same.
+- A **Custom** tile after Kaiming is lit while any group is changed, and opens Per group.
+- A project with changed groups needs 0.3.2; others still open in 0.3.1.
+
 ### MCP
 
+- `set_net` takes `init_groups`, the same settings.
 - **The MCP server is light while idle**: about 20 MB instead of 150–500 MB and no GPU memory. It
   starts the engine on the first tool call and stops it after 10 minutes without one
   (`--idle-stop`); the next call reopens the document as it was, without its undo history.

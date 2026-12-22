@@ -1,0 +1,131 @@
+{
+ "note": "Every draw's weights before groups could be set (0.3.1), on Windows; see tests/test_weight_groups.py",
+ "arch": {
+  "default": {},
+  "one": {
+   "widths": [
+    24
+   ]
+  },
+  "two": {
+   "widths": [
+    128,
+    12,
+    4
+   ],
+   "z_dim": 16
+  },
+  "wide": {
+   "widths": [
+    300,
+    40,
+    8
+   ],
+   "z_dim": 1,
+   "inputs": [
+    "x"
+   ],
+   "output": "mono",
+   "alpha": true
+  }
+ },
+ "fourier": {
+  "plain": {},
+  "fourier classic": {
+   "fourier": true,
+   "fourier_dim": 32
+  },
+  "fourier octaves": {
+   "fourier": true,
+   "fourier_mode": "octaves",
+   "fourier_dim": 32
+  }
+ },
+ "seed": 78821,
+ "hashes": {
+  "classic/default/plain": "090e7b9147077c5a",
+  "classic/default/fourier classic": "6190f5145998cadd",
+  "classic/default/fourier octaves": "56be838886b18d68",
+  "classic/one/plain": "c97c1ef3ec7f95ab",
+  "classic/one/fourier classic": "b7b7927880f65f78",
+  "classic/one/fourier octaves": "69a2cc528364fa64",
+  "classic/two/plain": "d8474b51279f4d84",
+  "classic/two/fourier classic": "4ec9cf9cfd372ba3",
+  "classic/two/fourier octaves": "52623707ff80883c",
+  "classic/wide/plain": "c78f5a553c25860a",
+  "classic/wide/fourier classic": "a6e95ade15f957e8",
+  "classic/wide/fourier octaves": "de53410ac7688382",
+  "normal/default/plain": "4a4a99f105a603ea",
+  "normal/default/fourier classic": "357bd72d3bac58cc",
+  "normal/default/fourier octaves": "6bd812a74566c483",
+  "normal/one/plain": "ee178afe02fec211",
+  "normal/one/fourier classic": "a3f8692a24f069cc",
+  "normal/one/fourier octaves": "abc9282746250797",
+  "normal/two/plain": "9b0cd493d86eacac",
+  "normal/two/fourier classic": "7366f6402aeee3d3",
+  "normal/two/fourier octaves": "65d19ab270e0e523",
+  "normal/wide/plain": "70694de52e67ee86",
+  "normal/wide/fourier classic": "c62e8654a4613eee",
+  "normal/wide/fourier octaves": "b68c15bbda60075c",
+  "orthogonal/default/plain": "aec5e2a5b8a02689",
+  "orthogonal/default/fourier classic": "d9279afbb1c86d8d",
+  "orthogonal/default/fourier octaves": "e277ac0fc1011f89",
+  "orthogonal/one/plain": "df5d1c6f0a8f8b17",
+  "orthogonal/one/fourier classic": "f103ea04a6d86b84",
+  "orthogonal/one/fourier octaves": "a3c2140b200ea0f0",
+  "orthogonal/two/plain": "65a0924d327e2f2a",
+  "orthogonal/two/fourier classic": "a47828cee7b6c3f1",
+  "orthogonal/two/fourier octaves": "828a498300f9924e",
+  "orthogonal/wide/plain": "96927f002467a252",
+  "orthogonal/wide/fourier classic": "b6c6d74441275976",
+  "orthogonal/wide/fourier octaves": "7414a67fe1812393",
+  "student_t/default/plain": "37ec59587c1e08e0",
+  "student_t/default/fourier classic": "298ff785ed70b86b",
+  "student_t/default/fourier octaves": "ad48e1fab160a0d0",
+  "student_t/one/plain": "9c7cbb87a0da4cd5",
+  "student_t/one/fourier classic": "2d37e5aebc371964",
+  "student_t/one/fourier octaves": "f24a1699b83a929e",
+  "student_t/two/plain": "8c092cd19e3a87aa",
+  "student_t/two/fourier classic": "9d86877a138cd6bd",
+  "student_t/two/fourier octaves": "2030a076c80f4980",
+  "student_t/wide/plain": "45c9a8b69a750b94",
+  "student_t/wide/fourier classic": "3f8d6c9e07f9e72e",
+  "student_t/wide/fourier octaves": "d14007309d8d5f4c",
+  "sparse/default/plain": "fd4423f9ffda308f",
+  "sparse/default/fourier classic": "4c992dc65eeb1295",
+  "sparse/default/fourier octaves": "c558c39001f0b8f5",
+  "sparse/one/plain": "fbbe2614ed510a5e",
+  "sparse/one/fourier classic": "dbc6c5038b11b3a2",
+  "sparse/one/fourier octaves": "690f3b1a5338f994",
+  "sparse/two/plain": "7b22a04b2bb08349",
+  "sparse/two/fourier classic": "c1f9a5999d96fc62",
+  "sparse/two/fourier octaves": "cec504ffaba72234",
+  "sparse/wide/plain": "32ef4dc2a798640a",
+  "sparse/wide/fourier classic": "40d1cd8e989a2846",
+  "sparse/wide/fourier octaves": "ceb89b4cdf756bcb",
+  "xavier/default/plain": "302c1e96dce88b44",
+  "xavier/default/fourier classic": "f7fc85e07057412e",
+  "xavier/default/fourier octaves": "55cfe06a08faeb68",
+  "xavier/one/plain": "6359599c97be6f13",
+  "xavier/one/fourier classic": "ff401f9c58cdddca",
+  "xavier/one/fourier octaves": "a8a479f2a5df23c4",
+  "xavier/two/plain": "30c47dd6f573382d",
+  "xavier/two/fourier classic": "2a22f8ca0588f10c",
+  "xavier/two/fourier octaves": "c3c81970cbbcb110",
+  "xavier/wide/plain": "65f95abd73cd311f",
+  "xavier/wide/fourier classic": "205c443c50ae65e1",
+  "xavier/wide/fourier octaves": "603952974ecd74bd",
+  "kaiming/default/plain": "63dc44af0d0312b2",
+  "kaiming/default/fourier classic": "efec39be2b3be697",
+  "kaiming/default/fourier octaves": "3495ed1580eb103a",
+  "kaiming/one/plain": "b13cfb00a591ba7c",
+  "kaiming/one/fourier classic": "a94d299cacb87deb",
+  "kaiming/one/fourier octaves": "61e102aaeabeff1b",
+  "kaiming/two/plain": "3d29d728e4f76ed8",
+  "kaiming/two/fourier classic": "a25e9574bde7eb95",
+  "kaiming/two/fourier octaves": "8a9a13b07d9b5d1f",
+  "kaiming/wide/plain": "1e45dc231f4f9b4a",
+  "kaiming/wide/fourier classic": "3d353b2e3bd6ed00",
+  "kaiming/wide/fourier octaves": "64f45f52df639676"
+ }
+}

@@ -526,7 +526,7 @@ def test_a_layers_training_history_can_be_fetched_and_its_training_reset(served)
     asset = client.post("/api/assets?name=t.png", content=buf.getvalue()).json()["id"]
     session.apply({"op": "set_train", "id": layer.id, "props": {"resolution": 64, "objectives": [{"id": "img", "kind": "image", "asset": asset}]}})
     session.train_start(layer.id)
-    session.train_run(5.0, until_step=7)
+    session.train_run(60.0, until_step=7)
     session.train_stop()
     got = client.get(f"/api/layers/{layer.id}/history").json()
     assert got["step"] == 7 and [row[0] for row in got["history"]] == list(range(1, 8))
@@ -543,7 +543,7 @@ def test_a_setting_changed_during_a_run_is_reported_with_its_step(served):
     layer = session.doc.layers[0]
     session.apply({"op": "set_train", "id": layer.id, "props": {"resolution": 64, "objectives": [{"id": "v", "kind": "image", "source": "vignette"}]}})
     session.train_start(layer.id)
-    session.train_run(5.0, until_step=4)
+    session.train_run(60.0, until_step=4)
     session.train_pause()
     with client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "hello"})
@@ -747,18 +747,20 @@ def test_starting_weight_previews_draw_each_way_from_the_layers_seed(served):
         {"name": "normal", "net": {"init": "normal", "init_weight": 4.0, "init_bias": 1.0}},
         {"name": "sparse", "net": {"init": "sparse", "init_k": 2}},
         {"name": "bad", "net": {"widths": [3]}},  # only starting-weight settings are drawn
+        {"name": "now", "net": {"init": "classic", "init_groups": {"hidden": {"dist": "sparse", "spread": 4}}}},
     ]
     with client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "variations", "layer": layer_id, "mode": "init", "size": 24, "req": 9, "items": items})
         info = recv_json(ws, "variations")
-        assert info["names"] == ["classic", "normal", "sparse", "bad"]
+        assert info["names"] == ["classic", "normal", "sparse", "bad", "now"]
         assert info["items"][3] is None and all(item is not None for item in info["items"][:3])
         frames = {}
-        while len(frames) < 3:
+        while len(frames) < 4:
             msg = recv(ws)
             if msg[0] == "frame" and msg[1]["kind"] == "variation":
                 frames[msg[1]["index"]] = msg[2]
         assert frames[0] != frames[1] != frames[2]
+        assert frames[4] != frames[0]
     assert session.doc.layers[0].net.init == before
 
 

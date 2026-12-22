@@ -5,6 +5,7 @@ import { afterTransform, newProject, openExport, openProject, openRecent, redo, 
 import { useApp } from "../state/store";
 import { applyTheme, THEMES } from "../themes";
 import { IconButton } from "./controls";
+import { HistoryMenu } from "./History";
 import { RedoIcon, UndoIcon } from "./icons";
 
 /** A menu item; one with `items` opens a submenu beside it, and `pic` is a picture shown before the label. */
@@ -139,6 +140,7 @@ export function TopBar() {
           <RedoIcon />
         </IconButton>
       </div>
+      <HistoryMenu />
       <span className="project" title={project.path ?? "Not saved yet"}>
         {project.name}
         {project.dirty && <span className="dirty" title="Unsaved changes" aria-label="Unsaved changes" />}
