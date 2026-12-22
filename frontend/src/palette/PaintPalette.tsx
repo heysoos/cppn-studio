@@ -36,6 +36,11 @@ export function GradientWindow({ onClose }: { onClose: () => void }) {
   const stops: GradientStop[] = fill.stops ?? [[0, colour], [1, background]];
   const pal: Palette = { stops, loop: false, space: "rgb" };
   const change = (p: { gradient?: GradientStop[] }) => p.gradient && setFill({ stops: limitStops(p.gradient) });
+  // no stops of its own: the gradient follows the two paint colours
+  const hold = () => {
+    const { stops: before } = useApp.getState().fill;
+    return () => setFill({ stops: before });
+  };
   const cancel = () => {
     setFill({ stops: original.current });
     onClose();
@@ -64,7 +69,7 @@ export function GradientWindow({ onClose }: { onClose: () => void }) {
           <div className="pw-bar">
             <PaletteBar pal={pal} />
           </div>
-          <Stops stops={stops} onChange={(gradient) => change({ gradient })} />
+          <Stops stops={stops} onChange={(gradient) => change({ gradient })} hold={hold} />
           <Button onClick={() => setFill({ stops: null })} help="Back to the foreground colour fading into the background.">
             Foreground → background
           </Button>

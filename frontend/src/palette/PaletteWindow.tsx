@@ -7,6 +7,7 @@ import { Pic, useLayerPicture } from "../effects/EffectsTab";
 import { Button, IconButton, NumberField, Slider } from "../components/controls";
 import { CloseIcon, HarmonyIcon, ImageIcon, LoopIcon, PlusIcon, RampIcon, TrashIcon, WaveIcon } from "../components/icons";
 import { Choice } from "../kit/Choice";
+import { muteHeldKeys } from "../input/keys";
 import { helpAttrs } from "../kit/help";
 import { KeyText } from "../kit/keyText";
 import { useMovable } from "../kit/move";
@@ -148,6 +149,8 @@ export function PaletteWindow({ layer, onClose }: { layer: CPPNLayer; onClose: (
     return () => window.removeEventListener("keydown", onKey);
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => muteHeldKeys, []); // a held Enter or Esc stops here
+
   // A press on the scrim cancels and nothing else: the click that follows is swallowed.
   const onScrimDown = (e: React.PointerEvent) => {
     if (e.target !== e.currentTarget) return;
@@ -224,14 +227,15 @@ export function PaintRecent() {
   return <RecentColours value={colour} onPick={(c) => setBrush({ colour: c })} />;
 }
 
-export function Stops({ stops, onChange }: { stops: GradientStop[]; onChange: (s: GradientStop[]) => void }) {
+/** `hold`: see ColourButton. */
+export function Stops({ stops, onChange, hold }: { stops: GradientStop[]; onChange: (s: GradientStop[]) => void; hold?: () => () => void }) {
   const opened = useRef(stops); // right-click goes back to the colour a stop had when the window opened
   const put = (i: number, s: GradientStop) => onChange(stops.map((x, j) => (j === i ? s : x)));
   return (
     <div className="pw-stops">
       {stops.map(([pos, colour], i) => (
         <div className="row" key={i}>
-          <ColourButton name={`Colour of stop ${i + 1}`} help="This stop's colour." value={colour} resetTo={stops.length === opened.current.length ? opened.current[i][1] : undefined} onChange={(c) => put(i, [pos, c])} />
+          <ColourButton name={`Colour of stop ${i + 1}`} help="This stop's colour." value={colour} resetTo={stops.length === opened.current.length ? opened.current[i][1] : undefined} onChange={(c) => put(i, [pos, c])} hold={hold} />
           <NumberField value={pos * 100} digits={0} suffix="%" onCommit={(p) => put(i, [Math.min(1, Math.max(0, p / 100)), colour])} />
           <IconButton title="Remove this colour" disabled={stops.length <= 2} onClick={() => onChange(stops.filter((_, j) => j !== i))}>
             <TrashIcon />

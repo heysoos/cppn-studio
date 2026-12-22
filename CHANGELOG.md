@@ -13,7 +13,11 @@
 - Picking a colour from the canvas shows it beside the pointer, reads the document's background, and
   keeps the last colour over transparent parts, where it used to turn black.
 - Typing a hex value shows it at once, and Enter in the field applies the window.
+- The colour window no longer dims the canvas, so colours are judged as they are.
+- Text colours take a hex with transparency (`#rrggbbaa`).
+- On white, black and grey the hue strip moves, and the hue you choose is kept.
 - Colours you apply join the **Recent** row, not only those you paint with.
+- Windows dragged partly off the screen open again whole.
 - Fixed: setting an effect's value and going back to its default left an undo step and lost what
   could be redone.
 

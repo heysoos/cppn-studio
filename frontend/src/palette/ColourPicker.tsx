@@ -2,24 +2,26 @@
 // H/S/V sliders folded away. Everything that has a colour opens it. It edits live; Enter applies, Esc
 // goes back to the colour from before. While it is open nothing behind it gets a key, and Alt is its
 // eyedropper: press and drag, and the colour follows the pointer.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, CompactMeters, Section, Slider } from "../components/controls";
 import { CloseIcon } from "../components/icons";
 import { EYEDROPPER_CURSOR } from "../cursors";
 import { Icon } from "../effects/icons";
+import { muteHeldKeys } from "../input/keys";
 import { helpAttrs } from "../kit/help";
 import { KeyText } from "../kit/keyText";
 import { useMovable } from "../kit/move";
 import { dropColour, rememberColours, useRecentColours } from "../state/recent";
 import { newGestureId, useApp, type Eyedropper } from "../state/store";
-import { hsvToHex, parseHex } from "./colour";
+import { hsvToHex, parseHex, parseHexAlpha } from "./colour";
 import { canvasReader, colourUnder, screenDropper, showLoupe, useLoupe } from "./eyedropper";
-import { followHsv, hueAt, hueStripCss, svAt, svSquareCss, type HSV } from "./picker";
+import { hueAt, hueStripCss, svAt, svSquareCss } from "./picker";
+import { Visit } from "./visit";
 
 /** A small window over a barely dimmed canvas: a press outside it cancels and does nothing else.
- * `ownKeys`: whoever opens it handles Enter and Esc. `picking`: the pointer is an eyedropper. */
-export function Shell({ title, name, tabs, onCancel, onUse, children, side, compact, ownKeys, scrim, picking }: { title: string; name: string; tabs?: React.ReactNode; onCancel: () => void; onUse: () => void; children: React.ReactNode; side?: React.ReactNode; compact?: boolean; ownKeys?: boolean; scrim?: React.Ref<HTMLDivElement>; picking?: boolean }) {
+ * `clear`: it is not dimmed at all. `ownKeys`: whoever opens it handles Enter and Esc. `picking`: the pointer is an eyedropper. */
+export function Shell({ title, name, tabs, onCancel, onUse, children, side, compact, ownKeys, scrim, picking, clear }: { title: string; name: string; tabs?: React.ReactNode; onCancel: () => void; onUse: () => void; children: React.ReactNode; side?: React.ReactNode; compact?: boolean; ownKeys?: boolean; scrim?: React.Ref<HTMLDivElement>; picking?: boolean; clear?: boolean }) {
   const win = useMovable(name);
   useEffect(() => {
     if (ownKeys) return;
@@ -30,6 +32,7 @@ export function Shell({ title, name, tabs, onCancel, onUse, children, side, comp
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
+  useEffect(() => muteHeldKeys, []); // a held Enter or Esc stops here
   const onScrimDown = (e: React.PointerEvent) => {
     if (e.target !== e.currentTarget) return;
     e.preventDefault();
@@ -42,7 +45,7 @@ export function Shell({ title, name, tabs, onCancel, onUse, children, side, comp
     onCancel();
   };
   return (
-    <div className="scrim scrim-faint" ref={scrim} data-picking={picking || undefined} style={picking ? { cursor: EYEDROPPER_CURSOR } : undefined} onPointerDown={onScrimDown}>
+    <div className={`scrim ${clear ? "scrim-clear" : "scrim-faint"}`} ref={scrim} data-picking={picking || undefined} style={picking ? { cursor: EYEDROPPER_CURSOR } : undefined} onPointerDown={onScrimDown}>
       <div className={compact ? "pw pw-compact" : "pw"} role="dialog" aria-label={title} aria-modal="true" tabIndex={-1} ref={win.ref} style={win.style}>
         <div className="pw-head" {...win.handle}>
           {title}
@@ -112,34 +115,22 @@ export function RecentColours({ value, onPick, always }: { value: string; onPick
   );
 }
 
-/** The hex field. A whole colour shows as it is typed; Enter applies the window (see ColourPicker). */
-function HexField({ value, onChange, commit }: { value: string; onChange: (hex: string) => void; commit: React.MutableRefObject<() => boolean> }) {
-  const [text, setText] = useState<string | null>(null);
-  /** Take what is typed; false when it is no colour (the field goes back to the one there is). */
-  commit.current = () => {
-    if (text === null) return true;
-    const hex = parseHex(text);
-    setText(null);
-    if (hex) onChange(hex);
-    return !!hex;
-  };
+type Typed = { text: string; bad: boolean } | null;
+
+/** The hex field. A whole colour shows as it is typed; Enter applies the window (see ColourPicker).
+ * What is no colour stays in it, marked, until it is changed or another colour is picked. */
+function HexField({ value, typed, onType, onLeave }: { value: string; typed: Typed; onType: (text: string) => void; onLeave: () => void }) {
   return (
     <label className="field">
       <span className="field-label">Hex</span>
-      <input
-        className="text cp-hex"
-        type="text"
-        spellCheck={false}
-        value={text ?? value}
-        onFocus={(e) => e.target.select()}
-        onChange={(e) => {
-          setText(e.target.value);
-          const typed = e.target.value.trim();
-          const hex = typed.replace("#", "").length === 6 ? parseHex(typed) : null; // three digits may be half of six
-          if (hex) onChange(hex);
-        }}
-        onBlur={() => commit.current()}
-      />
+      <span className="cp-hex-wrap">
+        <input className="text cp-hex" type="text" spellCheck={false} value={typed?.text ?? value} aria-invalid={typed?.bad || undefined} onFocus={(e) => e.target.select()} onChange={(e) => onType(e.target.value)} onBlur={onLeave} />
+        {typed?.bad && (
+          <span className="cp-hex-bad" role="alert">
+            Invalid
+          </span>
+        )}
+      </span>
     </label>
   );
 }
@@ -265,34 +256,55 @@ function useEyedropper(scrim: React.RefObject<HTMLDivElement>, dropper: Eyedropp
   return { armed: alt || once || dragging, once, dragging, arm: setOnce, cancelDrag };
 }
 
-/** The picker window for one colour ("#rrggbb"). `onChange` gets every colour on the way; cancelling
- * gives it the colour from before. `live`: the colour changes nothing on the canvas, so the
- * eyedropper may follow the canvas as it changes. */
-export function ColourPicker({ title, value, onChange, onClose, live = false }: { title: string; value: string; onChange: (hex: string) => void; onClose: () => void; live?: boolean }) {
+/** The picker window for one colour ("#rrggbb"; with `alpha`, "#rrggbbaa" too). `onChange` gets every
+ * colour on the way; cancelling calls `restore`, or without one gives `onChange` the colour from before.
+ * `live`: the colour changes nothing on the canvas, so the eyedropper may follow the canvas as it changes. */
+export function ColourPicker({ title, value: whole, onChange, restore, onClose, live = false, alpha = false }: { title: string; value: string; onChange: (value: string) => void; restore?: () => void; onClose: () => void; live?: boolean; alpha?: boolean }) {
   const scrim = useRef<HTMLDivElement>(null);
-  const touched = useRef(false);
-  const original = useRef(value);
-  if (!touched.current) original.current = value; // an undo that lands just after opening is not ours to take back
-  // the hue (and saturation) kept while the colour is grey or black, so dragging through them loses nothing
-  const kept = useRef<HSV>([0, 0, 0]);
-  kept.current = followHsv(kept.current, value);
-  const [h, s, v] = kept.current;
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  const [typed, setTyped] = useState<Typed>(null);
+  const visit = (useRef<Visit | null>(null).current ??= new Visit(whole, { change: onChange, restore, redraw }));
+  visit.hooks = { change: onChange, restore, redraw };
+  visit.follow(whole);
+  const value = whole.slice(0, 7);
+  const original = visit.original.slice(0, 7);
+  const [h, s, v] = visit.hsv;
+  // a colour from anywhere but the field takes the place of what was typed there
   const set = (hex: string) => {
-    if (hex === value) return;
-    touched.current = true;
-    onChange(hex);
+    setTyped(null);
+    visit.set(hex);
   };
   const put = (hh: number, ss: number, vv: number) => {
-    kept.current = [hh, ss, vv];
-    set(hsvToHex(hh, ss, vv));
+    setTyped(null);
+    visit.put(hh, ss, vv);
   };
-  const commitHex = useRef(() => true);
+  const type = (text: string) => {
+    setTyped({ text, bad: false });
+    const digits = text.trim().replace("#", "").length;
+    if (digits !== 6 && digits !== 8) return; // three may be half of six
+    takeHex(text);
+  };
+  /** Take a typed colour; false when it is none. Six digits leave the alpha as it is. */
+  const takeHex = (text: string) => {
+    const hex = parseHexAlpha(text, alpha);
+    if (hex) hex.length > 7 ? visit.take(hex) : visit.set(hex);
+    return !!hex;
+  };
+  /** The field is left, or Enter or Apply pressed: false when what is typed is no colour, which it then says. */
+  const commitHex = () => {
+    if (!typed) return true;
+    const good = takeHex(typed.text);
+    setTyped(good ? null : { text: typed.text, bad: true });
+    return good;
+  };
   const cancel = () => {
-    set(original.current);
+    visit.cancel();
     onClose();
   };
   const apply = () => {
-    if (!commitHex.current()) return; // not a colour: the field goes back, the window stays
+    if (!commitHex()) return;
+    const applied = visit.apply();
+    if (applied) rememberColours(applied);
     onClose();
   };
   const latest = useRef({ cancel, apply, set });
@@ -318,11 +330,6 @@ export function ColourPicker({ title, value, onChange, onClose, live = false }: 
       });
   };
 
-  // a colour that was applied joins the Recent row
-  const shown = useRef(value);
-  shown.current = value;
-  useEffect(() => () => void (touched.current && shown.current !== original.current && rememberColours(shown.current)), []);
-
   useLayoutEffect(() => {
     useApp.getState().setEyedropper(null); // one eyedropper at a time
     // the keys stay in the window: nothing behind it hears one, and focus dropped inside comes back to it
@@ -345,6 +352,7 @@ export function ColourPicker({ title, value, onChange, onClose, live = false }: 
         if (!["Shift", "Control", "Alt", "Meta"].includes(e.key)) take();
         return;
       }
+      if (e.repeat && (e.key === "Enter" || e.key === "Escape")) return take(); // held since before the window opened
       const at = e.target as HTMLElement;
       if (at.tagName === "INPUT" && !at.classList.contains("cp-hex")) return; // a number being typed has its own Enter and Esc
       if (e.key === "Escape") {
@@ -383,7 +391,7 @@ export function ColourPicker({ title, value, onChange, onClose, live = false }: 
   const d = (e: React.KeyboardEvent) => (e.shiftKey ? 0.1 : 0.01);
   return (
     <CompactMeters.Provider value={false}>
-      <Shell title={title} name="paint-colour" onCancel={cancel} onUse={apply} compact ownKeys scrim={scrim} picking={dropper.armed}>
+      <Shell title={title} name="paint-colour" onCancel={cancel} onUse={apply} compact clear ownKeys scrim={scrim} picking={dropper.armed}>
         <div
           className="cp-sv"
           role="slider"
@@ -427,12 +435,12 @@ export function ColourPicker({ title, value, onChange, onClose, live = false }: 
         <div className="cp-row">
           <span className="cp-pair">
             <span className="cp-new" style={{ background: value }} {...helpAttrs("New", "The colour as it is now.")} />
-            <button type="button" className="cp-old" aria-label="Original" style={{ background: original.current }} onClick={() => set(original.current)} {...helpAttrs("Original", "The colour when this window opened.", "Click restores it")} />
+            <button type="button" className="cp-old" aria-label="Original" style={{ background: original }} onClick={() => set(original)} {...helpAttrs("Original", "The colour when this window opened.", "Click restores it")} />
           </span>
           <button type="button" className="icon-button" aria-label="Eyedropper" aria-pressed={dropper.armed} data-active={dropper.armed || undefined} onClick={pickOnScreen} {...helpAttrs("Eyedropper", "Takes a colour from the canvas, the app, or elsewhere on the screen.", "Click, then pick · Hold `Alt` and drag to pick live · `Esc` cancels")}>
             <Icon name="eyedropper" />
           </button>
-          <HexField value={value} onChange={set} commit={commitHex} />
+          <HexField value={whole} typed={typed} onType={type} onLeave={commitHex} />
         </div>
         <RecentColours value={value} onPick={set} always />
         <Section title="HSV" folded>
@@ -448,11 +456,12 @@ export function ColourPicker({ title, value, onChange, onClose, live = false }: 
 const hush = (e: React.SyntheticEvent) => e.stopPropagation();
 
 /** A swatch that opens the picker on its colour. The whole visit, however long the drags, goes under
- * one gesture: one undo step, or none when cancelled. Right-click resets to `resetTo`. A colour with
- * an alpha ("#rrggbbaa") stays that see-through. Give it a `key` naming what it sets, so that it closes with it. */
-export function ColourButton({ name, help, value, resetTo, onChange, className = "swatch", live }: { name: string; help: string; value: string; resetTo?: string; onChange: (value: string, gesture: string) => void; className?: string; live?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const gesture = useRef("");
+ * one gesture: one undo step, or none when cancelled. Right-click resets to `resetTo`. `alpha`: the
+ * control holds a transparency ("#rrggbbaa"). `hold`, for a control that may be unset or follow another:
+ * called as the picker opens, it returns what puts that state back. Give the swatch a `key` naming
+ * what it sets, so that the picker closes with it. */
+export function ColourButton({ name, help, value, resetTo, onChange, hold, className = "swatch", live, alpha }: { name: string; help: string; value: string; resetTo?: string; onChange: (value: string, gesture: string) => void; hold?: () => () => void; className?: string; live?: boolean; alpha?: boolean }) {
+  const [open, setOpen] = useState<{ gesture: string; restore?: () => void } | null>(null);
   return (
     <>
       <button
@@ -462,10 +471,8 @@ export function ColourButton({ name, help, value, resetTo, onChange, className =
         aria-label={name}
         aria-haspopup="dialog"
         {...helpAttrs(name, help, resetTo === undefined ? "Click opens the colour window" : "Click opens the colour window · Right-click resets")}
-        onClick={() => {
-          gesture.current = newGestureId();
-          setOpen(true);
-        }}
+        onKeyDown={(e) => e.key === "Enter" && e.stopPropagation()} // it opens the picker, and does not apply the window it is in
+        onClick={() => setOpen({ gesture: newGestureId(), restore: hold?.() })}
         onContextMenu={(e) => {
           if (resetTo === undefined) return;
           e.preventDefault();
@@ -475,9 +482,10 @@ export function ColourButton({ name, help, value, resetTo, onChange, className =
       />
       {open &&
         createPortal(
-          // React passes a portal's events on to the panel that opened it: they are the window's own
-          <div style={{ display: "contents" }} onPointerDown={hush} onPointerMove={hush} onPointerUp={hush} onClick={hush} onDoubleClick={hush} onContextMenu={hush} onMouseOver={hush} onKeyDown={hush} onKeyUp={hush} onWheel={hush}>
-            <ColourPicker title={name} value={value.slice(0, 7)} onChange={(hex) => onChange(hex + value.slice(7), gesture.current)} onClose={() => setOpen(false)} live={live} />
+          // React passes a portal's events on to the panel that opened it: they are the window's own. The
+          // pointer's and a key let go are not stopped, as the page itself follows those (input/focus.ts, held Space)
+          <div style={{ display: "contents" }} onClick={hush} onDoubleClick={hush} onContextMenu={hush} onMouseOver={hush} onKeyDown={hush} onWheel={hush}>
+            <ColourPicker title={name} value={value} onChange={(next) => onChange(next, open.gesture)} restore={open.restore} onClose={() => setOpen(null)} live={live} alpha={alpha} />
           </div>,
           document.body,
         )}

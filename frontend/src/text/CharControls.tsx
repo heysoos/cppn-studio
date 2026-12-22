@@ -374,7 +374,7 @@ export function ResetCharButton({ onReset }: { onReset: () => void }) {
 
 /** Every type setting. `bar`: one row over the canvas with the rare ones folded under More;
  * otherwise the Layer tab's grid, two icon-labelled settings to a row. */
-export function CharControls({ of, values: v, onChange, onTry, onReset, bar }: { /** the layer they are for; none: the next new text */ of?: string; values: CharValues; onChange: CharChange; onTry?: CharTry; onReset?: () => void; bar?: boolean }) {
+export function CharControls({ of, values: v, onChange, hold, onTry, onReset, bar }: { /** the layer they are for; none: the next new text */ of?: string; values: CharValues; onChange: CharChange; /** see ColourButton */ hold?: () => () => void; onTry?: CharTry; onReset?: () => void; bar?: boolean }) {
   const [more, toggleMore] = useFold("Type more", true);
   const autoLeading = v.size * AUTO_LEADING;
   const S = CHAR_SETTINGS;
@@ -401,8 +401,8 @@ export function CharControls({ of, values: v, onChange, onTry, onReset, bar }: {
     baseline: <Slider {...meter("baseline")} value={v.baseline} min={-500} max={500} digits={1} suffix=" pt" resetTo={0} onChange={(x, g) => onChange({ baseline: x }, g)} />,
     stroke_width: <Slider {...meter("stroke_width")} value={v.stroke_width} min={0} max={200} digits={1} suffix=" px" resetTo={0} onChange={(x, g) => onChange({ stroke_width: x }, g)} />,
   };
-  const fill = <ColourButton key={`${of}/color`} className="colour-swatch text-swatch" name="Colour" help="The colour of the letters." value={v.color} resetTo={TEXT_DEFAULTS.color} onChange={(c, g) => onChange({ color: c }, g)} />;
-  const stroke = <ColourButton key={`${of}/stroke_color`} className="colour-swatch text-swatch" name="Stroke colour" help="The colour of the outline." value={v.stroke_color} resetTo={TEXT_DEFAULTS.stroke_color} onChange={(c, g) => onChange({ stroke_color: c }, g)} />;
+  const fill = <ColourButton alpha hold={hold} key={`${of}/color`} className="colour-swatch text-swatch" name="Colour" help="The colour of the letters." value={v.color} resetTo={TEXT_DEFAULTS.color} onChange={(c, g) => onChange({ color: c }, g)} />;
+  const stroke = <ColourButton alpha hold={hold} key={`${of}/stroke_color`} className="colour-swatch text-swatch" name="Stroke colour" help="The colour of the outline." value={v.stroke_color} resetTo={TEXT_DEFAULTS.stroke_color} onChange={(c, g) => onChange({ stroke_color: c }, g)} />;
   const colours = (
     <span className="text-colours">
       {fill}

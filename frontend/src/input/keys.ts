@@ -19,3 +19,31 @@ export function describe(target: EventTarget | null): Focused | null {
   if (typeof HTMLElement === "undefined" || !(target instanceof HTMLElement)) return null;
   return { tag: target.tagName, type: target instanceof HTMLInputElement ? target.type : undefined, editable: target.isContentEditable, role: target.getAttribute("role") ?? undefined };
 }
+
+const CLOSERS = new Set(["Enter", "Escape"]); // the keys that close a window
+
+/** Watches which closing keys are down. `mute()`, as a window closes, silences the ones that are:
+ * a held key repeats, and must not go on into what was behind. Each is heard again once let go. */
+export function heldKeys(win: EventTarget): { mute: () => void } {
+  const down = new Set<string>();
+  const muted = new Set<string>();
+  win.addEventListener(
+    "keydown",
+    (e) => {
+      const { key } = e as KeyboardEvent;
+      if (muted.has(key)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      } else if (CLOSERS.has(key)) down.add(key);
+    },
+    true,
+  );
+  win.addEventListener("keyup", (e) => [down, muted].forEach((s) => s.delete((e as KeyboardEvent).key)), true);
+  win.addEventListener("blur", () => [down, muted].forEach((s) => s.clear())); // the key may be let go elsewhere
+  return { mute: () => down.forEach((key) => muted.add(key)) };
+}
+
+// made as the page loads, so that it hears a key before anything else on the window does
+const held = typeof window === "undefined" ? null : heldKeys(window);
+/** To call as a window that Enter or Esc closes goes away. */
+export const muteHeldKeys = (): void => held?.mute();

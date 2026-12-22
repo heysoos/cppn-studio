@@ -457,7 +457,6 @@
   flex: none;
   border: 1px solid var(--c-line);
   border-radius: var(--r-1);
-  overflow: hidden;
 }
 .cp-new,
 .cp-old {
@@ -466,14 +465,42 @@
   padding: 0;
   border: 0;
 }
+.cp-new {
+  border-radius: var(--r-1) 0 0 var(--r-1);
+}
 .cp-old {
   cursor: pointer;
+  border-radius: 0 var(--r-1) var(--r-1) 0;
 }
 .pw-compact .pw-recent {
   margin-top: 0;
 }
 .pw-recent-none {
   color: var(--c-ink-faint);
+}
+
+.scrim-clear {
+  background: transparent;
+}
+.cp-hex-wrap {
+  position: relative;
+  min-width: 0;
+}
+.cp-hex-wrap .cp-hex {
+  width: 100%;
+}
+.cp-hex[aria-invalid] {
+  border-color: var(--c-danger);
+  outline-color: var(--c-danger);
+}
+.cp-hex-bad {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11px;
+  color: var(--c-danger);
+  pointer-events: none;
 }
 
 /* ---- the eyedropper ---- */

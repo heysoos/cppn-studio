@@ -98,3 +98,10 @@ export function parseHex(text: string): string | null {
   if (/^[0-9a-f]{3}$/.test(t)) return "#" + [...t].map((c) => c + c).join("");
   return /^[0-9a-f]{6}$/.test(t) ? "#" + t : null;
 }
+
+/** A typed colour that may end in an alpha. Where the control holds none (`alpha` false) the first six digits count. */
+export function parseHexAlpha(text: string, alpha: boolean): string | null {
+  const t = text.trim().replace(/^#/, "").toLowerCase();
+  if (!/^[0-9a-f]{8}$/.test(t)) return parseHex(text);
+  return "#" + (alpha ? t : t.slice(0, 6));
+}

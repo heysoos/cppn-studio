@@ -1,6 +1,5 @@
 // The character bar: over the canvas while the Type tool is picked or text is being typed. It
 // changes the text layer being edited (or the selected one); with none, the next new text.
-import { useRef } from "react";
 import type { TextProps } from "../protocol";
 import { selectedLayer, useApp } from "../state/store";
 import { Section } from "../components/controls";
@@ -24,20 +23,16 @@ export function CharacterBar() {
     const l = editingId ? s.doc?.layers.find((x) => x.id === editingId) : selectedLayer(s);
     return isText(l) ? l : null;
   });
-  // a colour picked for the next new text and cancelled leaves its defaults as they were: still following the paint colour
-  const began = useRef<{ gesture: string; defaults: typeof defaults; shown: typeof fallback } | null>(null);
   if (tool !== "text" && !editingId) return null;
-  const change = (props: Partial<TextProps>, gesture?: string) => {
-    if (layer) return setText(layer.id, props, gesture);
-    if (gesture && began.current?.gesture !== gesture) began.current = { gesture, defaults, shown: fallback };
-    const { defaults: before, shown } = (gesture && began.current) || { defaults: null, shown: null };
-    const back = shown && (Object.keys(props) as (keyof typeof shown)[]).every((k) => props[k] === shown[k]);
-    if (back) useTextEdit.setState({ defaults: before });
-    else setDefaults(props);
+  const change = (props: Partial<TextProps>, gesture?: string) => (layer ? setText(layer.id, props, gesture) : setDefaults(props));
+  // the next new text follows the paint colour until it is given one of its own
+  const hold = () => {
+    const { defaults: before } = useTextEdit.getState();
+    return () => useTextEdit.setState({ defaults: before });
   };
   return (
     <div className="brush-bar char-bar" aria-label="Character">
-      <CharControls bar of={layer?.id} values={layer ? charValues(layer) : fallback} onChange={change} onTry={layer ? (p) => tryText(layer.id, p) : undefined} onReset={() => resetText(layer?.id ?? null)} />
+      <CharControls bar of={layer?.id} values={layer ? charValues(layer) : fallback} onChange={change} hold={layer ? undefined : hold} onTry={layer ? (p) => tryText(layer.id, p) : undefined} onReset={() => resetText(layer?.id ?? null)} />
     </div>
   );
 }
