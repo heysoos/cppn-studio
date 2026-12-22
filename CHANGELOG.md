@@ -83,9 +83,6 @@
 - Fixed: with In colour on, Detail's chart showed a difference where there was none.
 
 - Fixed: "An image's" no longer spills out of its button on the narrowest panel.
-- Fixed: **a training run counts as unsaved work from its first step**, not only once it stops. Opening
-  or starting another project during a run asks first, and the run is autosaved like any edit.
-- A project saved or recovered part way through a run knows how many steps it was trained.
 
 ### Effects
 
@@ -126,6 +123,12 @@
   not drawn at all in an export.
 - The rough first picture of a slow layer is as sharp as this computer can draw in time: the engine
   learns its speed as it goes.
+
+### Training
+
+- Fixed: **a training run counts as unsaved work from its first step**, not only once it stops. Opening
+  or starting another project during a run asks first, and the run is autosaved like any edit.
+- A project saved or recovered part way through a run knows how many steps it was trained.
 
 ## 0.3.0
 
