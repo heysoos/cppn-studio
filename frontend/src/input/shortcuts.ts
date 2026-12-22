@@ -1,5 +1,5 @@
 // Keyboard shortcuts. Typing in a field never triggers one.
-import { chooseTool, clearInside, copySelected, cutSelected, deleteSelected, duplicateSelected, newProject, nudgeSelected, openExport, openProject, redo, saveProject, saveProjectAs, undo, useUi } from "../actions";
+import { chooseTool, clearInside, copySelected, cutSelected, deleteSelected, duplicateSelected, mergeSelected, mergeVisible, newProject, nudgeSelected, openExport, openProject, redo, saveProject, saveProjectAs, stampVisible, undo, useUi } from "../actions";
 import { pasteSoon } from "./clipboard";
 import { brushTarget } from "../layers/kinds";
 import { brushKey, colourKey, type Brush } from "../state/brush";
@@ -34,11 +34,19 @@ export function colourOnMask(state: AppState): boolean {
   return (paints(state.tool) || state.tool === "fill") && onMask(state);
 }
 
+/** The letter pressed with Ctrl+Alt+Shift, if that is what is held. On keyboards with AltGr, Ctrl+Alt is
+ * AltGr: the page then hears neither, and the key may be another letter (Ś), so its place says which it is. */
+function ctrlAltShift(event: KeyboardEvent): string | null {
+  const held = ((event.ctrlKey || event.metaKey) && event.altKey) || event.getModifierState?.("AltGraph");
+  if (!held || !event.shiftKey) return null;
+  return /^[ -~]$/.test(event.key) ? event.key.toLowerCase() : (event.code ?? "").replace(/^Key/, "").toLowerCase();
+}
+
 export function onShortcut(event: KeyboardEvent): void {
   const ui = useUi.getState();
   const state = useApp.getState();
   const focused = describe(event.target);
-  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "j") event.preventDefault(); // never the browser's downloads
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && ["j", "e"].includes(event.key.toLowerCase())) event.preventDefault(); // never the browser's downloads or search
   if ((focused && isTextEntry(focused)) || ui.dialog || ui.confirm || state.recovery || !state.doc) return;
   const mod = event.ctrlKey || event.metaKey;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
@@ -46,12 +54,18 @@ export function onShortcut(event: KeyboardEvent): void {
   let native = false; // copy, cut and paste let the browser's clipboard event follow (input/clipboard.ts)
   let change: Partial<Brush> | null = null;
 
-  if (mod && key === "z") (event.shiftKey ? redo : undo)();
+  const chord = ctrlAltShift(event);
+
+  if (chord === "s") openExport();
+  else if (chord === "e") {
+    if (!event.repeat) stampVisible();
+  } else if (mod && key === "e" && !event.altKey) {
+    if (!event.repeat) (event.shiftKey ? mergeVisible : mergeSelected)(); // a held key merges once
+  } else if (mod && key === "z") (event.shiftKey ? redo : undo)();
   else if (mod && key === "y") redo();
   else if (mod && key === "s") void (event.shiftKey ? saveProjectAs : saveProject)();
   else if (mod && key === "o") void openProject();
   else if (mod && key === "n") void newProject();
-  else if (mod && key === "e") openExport();
   else if (mod && event.shiftKey && key === "d" && state.lastSelection) state.setSelection(state.lastSelection, "Reselect");
   else if (mod && key === "d" && state.selection) state.setSelection(null, "Deselect");
   else if (mod && key === "a") {

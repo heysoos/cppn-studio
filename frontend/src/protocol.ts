@@ -401,6 +401,10 @@ export type Command =
   /** Made in turn, as one edit: what these layers read of each other, the copies read of the copies. */
   | { op: "duplicate_layers"; copies: { id: string; copy?: string; above?: string }[] }
   | { op: "rasterize_layer"; id: string }
+  /** Into one pixel layer, which keeps the bottom one's id; a single id merges into the layer below. */
+  | { op: "merge_layers"; ids: string[] }
+  | { op: "merge_visible" }
+  | { op: "stamp_visible" }
   | { op: "apply_effects"; id: string }
   | { op: "apply_mask"; id: string }
   | { op: "paste_layers"; above?: string | null }

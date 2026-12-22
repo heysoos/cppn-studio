@@ -192,21 +192,26 @@ def composite_region(
     ctx: RenderContext,
     should_cancel: Callable[[], bool] | None = None,
     target: bool = False,
+    only: set[str] | None = None,
 ) -> torch.Tensor:
     """(H, W, 4) straight-alpha composite of the visible layers; transparent where nothing shows.
 
     The picture is made of the layers not marked as target; `target=True` composites the marked
-    ones instead: the image a layer can be trained toward.
+    ones instead: the image a layer can be trained toward. `only` keeps to the layers with these ids,
+    still cut to the shape of what they are clipped to.
     """
+    drawn = lambda layer: only is None or layer.id in only  # noqa: E731
     cb = torch.zeros(region.height, region.width, 3, dtype=torch.float32, device=ctx.device)
     ab = torch.zeros(region.height, region.width, 1, dtype=torch.float32, device=ctx.device)
-    shown = [(base, clipped) for base, clipped in groups(doc.layers) if base.visible and base.opacity > 0.0 and base.target == target]
+    shown = [(base, [l for l in clipped if drawn(l)]) for base, clipped in groups(doc.layers) if base.visible and base.opacity > 0.0 and base.target == target]
+    shown = [(base, clipped) for base, clipped in shown if clipped or drawn(base)]
     # what lies under a layer that hides it is not worked out at all
-    first = max((i for i, (base, _) in enumerate(shown) if hides_below(base)), default=0)
+    first = max((i for i, (base, _) in enumerate(shown) if drawn(base) and hides_below(base)), default=0)
     for base, clipped in shown[first:]:
         src = layer_rgba(base, doc.canvas, region, ctx, should_cancel=should_cancel)
         shape = src[..., 3:4]
-        cb, ab = _over(cb, ab, src, base.blend)
+        if drawn(base):
+            cb, ab = _over(cb, ab, src, base.blend)
         for layer in clipped:
             if not layer.visible or layer.opacity <= 0.0:
                 continue

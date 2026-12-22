@@ -9,6 +9,7 @@ import { onFrame, onMessage, send } from "../net/socket";
 import type { Command, Doc, Frame, Layer, Region } from "../protocol";
 import { fitView, paddedRegion, passServes, plan, RequestLedger, wantedRegion, type View } from "../render/scheduler";
 import { layerReach } from "../effects/space";
+import { allHere, HOLD_MS, swapped } from "../render/hold";
 import { holdsAll } from "../render/strokes";
 import { timings } from "../render/timing";
 import { copyLayers, dropCopies } from "../actions";
@@ -348,6 +349,7 @@ export function CanvasView() {
     let draft: { tool: "marquee" | "fill"; from: [number, number]; to: [number, number]; mode?: SelectionOp | "move"; base?: Selection | null } | null = null;
     let frameHandle = 0;
     let pumpTimer = 0;
+    let waiting: { until: number; view: string } | null = null; // the last picture stays on the canvas (see render/hold.ts)
     const dressed = new Set<string>(); // the copies given their source's pictures
 
     // The selection's outline: marching ants once it is made, standing still while a marquee is dragged.
@@ -405,7 +407,8 @@ export function CanvasView() {
       compositor.overlay = onMask && state.maskOverlay ? layer!.id : null;
       compositor.setEffectCatalogue(state.effectCatalogue);
       const drawn = compositor.maskOnly ? state.doc : isSoloing(state.doc, state.solo) ? soloDoc(state.doc, state.solo) : shownDoc(state.doc, state.targetView);
-      timings.time("composite", () => compositor.draw(drawn, view, chrome, timings.on), { n: drawn.layers.length });
+      if (waiting && (compositor.stroke || performance.now() >= waiting.until || waiting.view !== JSON.stringify(view) || allHere(drawn, state.renderKeys, state.maskKeys, compositor.cached()))) waiting = null;
+      if (!waiting) timings.time("composite", () => compositor.draw(drawn, view, chrome, timings.on), { n: drawn.layers.length });
       if (strokeDown && compositor.stroke) {
         timings.add({ what: "stroke-shown", ms: performance.now() - strokeDown, layer: compositor.stroke.layer });
         strokeDown = 0;
@@ -494,6 +497,7 @@ export function CanvasView() {
         canvas.height = Math.max(1, Math.round(rect.height * dpr));
       }
       compositor.cleared();
+      waiting = null;
       useApp.getState().setViewSize(rect.width, rect.height);
       // Setting a canvas's size clears it. Draw again now, before the browser shows the frame, or
       // dragging a divider flashes the cleared canvas.
@@ -527,7 +531,13 @@ export function CanvasView() {
     };
     const unsubscribe = useApp.subscribe((state, previous) => {
       if (state.doc && state.doc !== previous.doc) {
-        if (previous.doc) compositor.follow(previous.doc, state.doc);
+        if (previous.doc) {
+          compositor.follow(previous.doc, state.doc);
+          if (swapped(previous.doc, state.doc)) {
+            waiting = { until: performance.now() + HOLD_MS, view: JSON.stringify(currentView()) };
+            window.setTimeout(invalidate, HOLD_MS + 5);
+          }
+        }
         dress(state.doc);
       }
       if ((state.lastAck !== previous.lastAck || state.renderKeys !== previous.renderKeys || state.maskKeys !== previous.maskKeys) && compositor.answer(state.lastAck, state.renderKeys, state.maskKeys)) pictures += 1;

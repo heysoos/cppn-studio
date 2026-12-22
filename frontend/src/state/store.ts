@@ -228,12 +228,16 @@ function applyState(state: AppState, msg: StateMessage): Partial<AppState> {
   // A reply to an older edit: newer local edits are still in flight, and applying it would snap them back.
   // What it made is still selected once the newer edits land (a stroke right after its new pixel layer).
   // (A copy the page named was selected when it was made.)
-  const made = msg.created && copies.has(msg.created) ? undefined : msg.created;
+  // Layers gone for one that was there before: a merge.
+  const now = new Set(msg.doc.layers.map((l) => l.id));
+  const gone = (state.doc?.layers ?? []).filter((l) => !now.has(l.id)).map((l) => l.id);
+  const merged = !!msg.created && gone.length > 0 && !!state.doc?.layers.some((l) => l.id === msg.created);
+  const made = msg.created && copies.has(msg.created) && !merged ? undefined : msg.created;
   // `picks`: the user's selections when it was asked for. One made since is left alone.
   const asked = (msg.ack === undefined ? undefined : sentAt.get(msg.ack)) ?? state.picks;
   if (msg.ack !== undefined) for (const seq of sentAt.keys()) if (seq <= msg.ack) sentAt.delete(seq);
   if (msg.ack !== undefined && msg.ack < state.lastSeq) return made ? { madeLate: { id: made, picks: asked } } : {};
-  const ids = new Set(msg.doc.layers.map((l) => l.id));
+  const ids = now;
   const late = made ? { id: made, picks: asked } : state.madeLate;
   const created = late && ids.has(late.id) ? late.id : undefined;
   const again = copiesAgain(state, msg);
@@ -259,7 +263,8 @@ function applyState(state: AppState, msg: StateMessage): Partial<AppState> {
     selectedId,
     selectedIds,
     // a deleted layer leaves the solo; a new one joins it, so what was just made can be seen
-    solo: soloAfter(state.solo, ids, created ? [created] : again),
+    solo: soloAfter(merged ? soloMerged(state.solo, gone, msg.created!) : state.solo, ids, created ? [created] : again),
+    ...(state.message?.kind === "info" && state.message.text.startsWith(MERGING) ? { message: null } : {}),
     madeLate: null,
     needsFit: state.needsFit || replaced,
     selectedEffect: effectAfter(state.selectedEffect, msg),
@@ -272,6 +277,14 @@ function applyState(state: AppState, msg: StateMessage): Partial<AppState> {
 function effectAfter(selected: Record<string, string>, msg: StateMessage): Record<string, string> {
   const owner = msg.created ? msg.doc.layers.find((l) => (l.effects ?? []).some((e) => e.id === msg.created)) : undefined;
   return owner ? { ...selected, [owner.id]: msg.created! } : selected;
+}
+
+/** What a merge that takes a while says; the engine adds how far it is. Gone once it is done. */
+export const MERGING = "Merging…";
+
+/** A merged layer that was soloed gives its place to the result. */
+function soloMerged(solo: string[], gone: string[], result: string): string[] {
+  return solo.some((id) => gone.includes(id)) && !solo.includes(result) ? [...solo, result] : solo;
 }
 
 function soloAfter(solo: string[], ids: Set<string>, created: string[]): string[] {

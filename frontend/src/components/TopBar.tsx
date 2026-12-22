@@ -113,7 +113,7 @@ export function TopBar() {
           { label: "Save", keys: "Ctrl+S", run: () => void saveProject() },
           { label: "Save as…", keys: "Ctrl+Shift+S", run: () => void saveProjectAs() },
           { label: "Canvas size…", keys: "", run: () => afterTransform(() => openDialog("canvas")) },
-          { label: "Export…", keys: "Ctrl+E", run: openExport },
+          { label: "Export…", keys: "Ctrl+Alt+Shift+S", run: openExport },
         ]}
       />
       <Menu
@@ -143,7 +143,7 @@ export function TopBar() {
         {project.name}
         {project.dirty && <span className="dirty" title="Unsaved changes" aria-label="Unsaved changes" />}
       </span>
-      <button type="button" className="button button-primary" onClick={openExport} {...helpAttrs("Export", "Renders the picture at full size to a file.", "`Ctrl+E`")}>
+      <button type="button" className="button button-primary" onClick={openExport} {...helpAttrs("Export", "Renders the picture at full size to a file.", "`Ctrl+Alt+Shift+S`")}>
         Export
       </button>
     </header>

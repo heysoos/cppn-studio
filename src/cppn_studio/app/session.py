@@ -60,6 +60,7 @@ from ..train.sampling import to_document
 from ..train.trainer import Trainer, fitted_goals, pointwise, through, trained_effects
 from ..net.presets import PRESETS
 from . import events
+from .merge import MERGES, MergeOps
 from .presets import PresetStore
 from ..project.file import load_project, save_project
 from ..net.coords import Region, canvas_region, compose, compose_affine, composes_exactly, invert_affine, inverse, invertible, pixel_size, place_affine, region_grid, subregion, to_layer_space
@@ -196,6 +197,8 @@ class _Entry:
     layer_ids: set = field(default_factory=set)
     # while this is the last step: what could be redone before it, for a gesture that ends where it began
     redo: list = field(default_factory=list)
+    # layer id -> its kept original, on the side of the step the document is not on
+    originals: dict = field(default_factory=dict)
 
 
 def _same_picture(a: dict, b: dict) -> bool:
@@ -394,7 +397,7 @@ def _resized(rgba: np.ndarray, w: int, h: int) -> np.ndarray:
     return (torch.cat([rgb, a], 1)[0].permute(1, 2, 0).clamp(0, 1) * 255.0).round().to(torch.uint8).numpy()
 
 
-class Session(TextOps):
+class Session(TextOps, MergeOps):
     def __init__(self, device, workdir: Path, home: Path, seed: int | None = None):
         self.device = torch.device(device)
         limit_memory(self.device)  # a step too big for the card fails, rather than crawl in borrowed memory
@@ -427,6 +430,8 @@ class Session(TextOps):
         # layer id -> what was changed while it trained: [{step, kind, key, label, from?, to?, text, gesture}]
         self.train_events: dict[str, list[dict]] = {}
         self.events_version = 0
+        self.notes: list[str] = []  # what a command has to tell whoever sent it, until they take it
+        self._dropped: dict = {}  # layer id -> the original the command being applied took from it
 
     # ------------------------------------------------------------------ state
 
@@ -514,11 +519,13 @@ class Session(TextOps):
             raise CommandError(f"unknown command {cmd['op']!r}")
         if self.trainer is not None and cmd["op"] in _RESTARTS_WEIGHTS and cmd.get("id") == self.trainer.layer_id and self._rebuilds(cmd):
             self.train_stop()  # the run ends, as its own undo step, before its network is replaced
+        elif self.trainer is not None and cmd["op"] in MERGES and self.trainer.layer_id in self._merging(cmd):
+            self.train_stop()
         before = doc_to_json(self.doc)
         outs = _out_columns(self.doc)
         new_doc = doc_from_json(before)
         self._originals, self._trainings, self._edits = {}, {}, {}
-        self._copied_marks, self._preset_ids, self._copies = {}, set(), []
+        self._copied_marks, self._preset_ids, self._copies, self._dropped = {}, set(), [], {}
         self._applying_gesture = gesture
         self._applying_layer = cmd.get("id") if isinstance(cmd.get("id"), str) else None
         try:
@@ -540,6 +547,9 @@ class Session(TextOps):
         self._commit(new_doc, before, label, gesture, copy_from)
         self._applying_layer = None
         self._log_changes(before, gesture)
+        for i, kept in self._dropped.items():  # none when the step is gone: a gesture back where it began
+            if self._undo and (i in self._undo[-1].before_weights or i in self._undo[-1].after_weights):
+                self._undo[-1].originals.setdefault(i, kept)
         for layer in self.doc.layers:  # a copy keeps the original of the layer it was made from
             if layer.id in self._originals:
                 self.ctx.nets.set_anchor(layer, self._originals[layer.id])
@@ -656,9 +666,9 @@ class Session(TextOps):
             raise CommandError(f"that network could not be built: {e}") from e
         for i in edits:
             self._bump(i)
+        self._dropped = self.ctx.nets.swap_anchors(dict.fromkeys(changed))  # a rebuilt network has no "original" until it is trained
         for i in changed:
             self._bump(i)
-            self.ctx.nets.drop_anchor(i)  # a rebuilt network has no "original" until it is trained
             self.ctx.nets.drop_training(i)  # and nothing to carry on from
 
         last = self._undo[-1] if self._undo else None
@@ -1123,6 +1133,7 @@ class Session(TextOps):
         for e in (entry, *self._undo[-1:]):
             e.redo = []
         self._restore(entry.before, entry.before_weights, entry.before_weights.keys() | entry.after_weights.keys(), entry.before_training, entry.before_marks)
+        entry.originals = self.ctx.nets.swap_anchors(entry.originals)
         self._redo.append(entry)
         return True
 
@@ -1132,6 +1143,7 @@ class Session(TextOps):
             return False
         entry = self._redo.pop()
         self._restore(entry.after, entry.after_weights, entry.before_weights.keys() | entry.after_weights.keys(), entry.after_training, entry.after_marks)
+        entry.originals = self.ctx.nets.swap_anchors(entry.originals)
         self._undo.append(entry)
         return True
 
