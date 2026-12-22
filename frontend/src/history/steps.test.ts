@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { useUi } from "../actions";
 import type { HistoryPatch, Step } from "../protocol";
 import { setSender, useApp } from "../state/store";
 import { cppn, doc, stateMsg } from "../testDocs";
 import { goToStep } from "./go";
-import { kindOf, patched, runs, shortLabel, shortList, useHistory } from "./steps";
+import { kindOf, moveKey, openingPlace, patched, rowOf, runs, shortLabel, shortList, useHistory } from "./steps";
 
 const step = (id: number, label: string, on: string | null = "a", op = "paint"): Step => ({ id, label, op, layer: on, on });
 const base = step(0, "Open a.cppn", null, "open");
@@ -41,6 +42,44 @@ describe("a step's row", () => {
   });
 });
 
+describe("the arrow keys in the short list", () => {
+  const before = [base, step(1, "Fill"), step(2, "Erase"), step(3, "Paint")];
+  const after = [...before, step(4, "Fill")];
+  it("stay on their step when a new row comes on top", () => {
+    const key = moveKey(shortList(before, 3), 3, null, 1, false);
+    expect(key).toBe(2);
+    expect([rowOf(shortList(before, 3), before, key), rowOf(shortList(after, 4), after, key)]).toEqual([1, 2]);
+  });
+  it("find a step that is now folded into a row", () => {
+    const steps = [base, step(1, "Paint")];
+    const more = [...steps, step(2, "Paint")];
+    expect(rowOf(shortList(more, 2), more, 1)).toBe(0);
+    expect(rowOf(shortList(more, 2), more, 99)).toBe(-1);
+  });
+  it("begin at the current step, stop at the ends, and start again when their step is gone", () => {
+    const rows = shortList(before, 2);
+    expect(moveKey(rows, 2, null, -1, false)).toBe(3);
+    expect(moveKey(rows, 2, 0, 1, false)).toBe(0);
+    expect(moveKey(rows, 2, 99, 1, false)).toBe(1);
+  });
+  it("pass over the undone steps during a run", () => {
+    const rows = shortList(before, 1);
+    expect(moveKey(rows, 1, null, -1, true)).toBe(1);
+    expect(moveKey(rows, 1, null, 1, true)).toBe(0);
+  });
+});
+
+describe("where the window opens", () => {
+  it("is where the mockup has it, or just below the tool's bar", () => {
+    expect(openingPlace(null, 910)).toEqual({ top: 48, height: 440 });
+    expect(openingPlace({ bottom: 124 }, 910)).toEqual({ top: 130, height: 440 });
+  });
+  it("is shorter when there is less room below the bar", () => {
+    expect(openingPlace({ bottom: 300 }, 700)).toEqual({ top: 306, height: 382 });
+    expect(openingPlace({ bottom: 500 }, 600).height).toBe(180);
+  });
+});
+
 describe("the history from the engine", () => {
   const sent: object[] = [];
   const receive = (history: HistoryPatch, extra = {}) => useApp.getState().receive(stateMsg(doc(cppn("a")), { history, ...extra }));
@@ -70,11 +109,35 @@ describe("the history from the engine", () => {
     expect(useHistory.getState().pictures).toEqual({ "0": "p0", "1": "p1" });
   });
 
-  it("is gone to by the step's id; the step it is at does nothing", () => {
+  it("is gone to by the step's id", () => {
     receive({ first: 0, keep: 0, steps: [base, step(1, "Paint")], at: 1 });
-    goToStep(1);
-    expect(sent).toEqual([]);
     goToStep(0);
     expect(sent).toEqual([{ type: "jump", step: 0 }]);
+  });
+
+  it("is told of the step marked current too: a jump or an edit may still be on its way", () => {
+    receive({ first: 0, keep: 0, steps: [base, step(1, "Paint")], at: 1 });
+    goToStep(0);
+    goToStep(1); // the answer to the first is not here yet
+    expect(sent).toEqual([{ type: "jump", step: 0 }, { type: "jump", step: 1 }]);
+  });
+
+  it("asks nothing about an open transform for the step it is at, with nothing on its way", () => {
+    receive({ first: 0, keep: 0, steps: [base, step(1, "Paint")], at: 1 });
+    useApp.setState({ transforming: true, lastSeq: 3, lastAck: 3 });
+    goToStep(1);
+    expect([sent, useUi.getState().confirm]).toEqual([[], null]);
+    useApp.setState({ transforming: false });
+  });
+
+  it("does not go to an undone step during a run, which would delete it", () => {
+    receive({ first: 0, keep: 0, steps: [base, step(1, "Paint"), step(2, "Fill")], at: 1 });
+    useApp.setState({ training: { layer: "a", status: "running" } as never });
+    goToStep(2);
+    expect(sent).toEqual([]);
+    goToStep(0);
+    useApp.setState({ training: null });
+    goToStep(2);
+    expect(sent).toEqual([{ type: "jump", step: 0 }, { type: "jump", step: 2 }]);
   });
 });

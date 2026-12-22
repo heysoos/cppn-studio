@@ -63,6 +63,28 @@ export function shortList(steps: Step[], cur: number): Run[] {
   return all.slice(from, from + SHORT);
 }
 
+/** The row that has a step, by itself or folded in it; -1 when none has. */
+export function rowOf(rows: Run[], steps: Step[], id: number | null): number {
+  const index = steps.findIndex((s) => s.id === id);
+  return index < 0 ? -1 : rows.findIndex((r) => index <= r.index && index > r.index - r.count);
+}
+
+/** The step an arrow key goes to (`by`: 1 down, -1 up) from the one it is on, or from the current
+ * one. `held`: a run is going on, and the undone steps are passed over. */
+export function moveKey(rows: Run[], cur: number, key: number | null, by: 1 | -1, held: boolean): number | null {
+  const open = rows.filter((r) => !held || r.index <= cur);
+  const on = open.findIndex((r) => r.step.id === key);
+  const from = on < 0 ? open.findIndex((r) => r.index === cur) : on;
+  return open[Math.max(0, Math.min(open.length - 1, from + by))]?.step.id ?? null;
+}
+
+/** Where the window opens until it is moved: under the tool's bar, if the tool has one, and no
+ * taller than the room there. */
+export function openingPlace(bar: { bottom: number } | null, viewHeight: number): { top: number; height: number } {
+  const top = bar ? Math.round(bar.bottom) + 6 : 48;
+  return { top, height: Math.max(180, Math.min(440, viewHeight - top - 12)) };
+}
+
 export type StepKind = "brush" | "eraser" | "fill" | "marquee" | "mask" | "fx" | "net" | "train" | "text" | "open" | "layer";
 
 const KINDS: Record<string, StepKind> = {

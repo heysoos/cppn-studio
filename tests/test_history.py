@@ -195,6 +195,20 @@ def test_a_jump_during_a_run_ends_it_as_one_step(session):
     assert s.doc.layers[0].trained_steps == 5
 
 
+def test_a_jump_to_an_undone_step_during_a_run_leaves_both_alone(session):
+    s = session
+    a = _trainable(s)
+    for v in (0.9, 0.8):
+        s.apply({"op": "set_layer", "id": a, "props": {"opacity": v}})
+    s.undo()
+    rows, at = s.history()
+    s.train_start(a)
+    s.train_run(60, until_step=2)
+    assert not s.jump(rows[-1]["id"])  # ending the run would delete it
+    assert s.trainer.status == "running" and s.history() == (rows, at)
+    s.train_stop()
+
+
 # ---------------------------------------------------------------- pictures
 
 

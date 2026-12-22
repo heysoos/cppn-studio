@@ -539,10 +539,13 @@ class Session(TextOps):
 
     def jump(self, step_id: int) -> bool:
         """Undo or redo until the document is just after a step, as pressing either that many times
-        does. False, and nothing done, when it is there already or the step is gone."""
+        does. False, and nothing done, when it is there already, when the step is gone, and for an
+        undone step while a run is going on: ending the run deletes the undone steps."""
         if step_id == (self._undo[-1] if self._undo else self._base).id or all(e.id != step_id for e in self.steps()):
             return False
-        self.train_stop()  # the run becomes a step, which may take the undone ones away: look again
+        if self.trainer is not None and self.trainer.status == "running" and any(e.id == step_id for e in self._redo):
+            return False
+        self.train_stop()  # the run becomes a step: count again
         at = next((n for n, e in enumerate(self.steps()) if e.id == step_id), None)
         if at is None:
             return False

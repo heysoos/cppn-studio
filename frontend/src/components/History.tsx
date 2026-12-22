@@ -3,14 +3,14 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useUi } from "../actions";
 import { Icon } from "../effects/icons";
-import { goToStep } from "../history/go";
-import { kindOf, place, shortLabel, shortList, useHistory, type StepKind } from "../history/steps";
+import { goToStep, running } from "../history/go";
+import { kindOf, moveKey, openingPlace, place, rowOf, shortLabel, shortList, useHistory, type StepKind } from "../history/steps";
 import { helpAttrs } from "../kit/help";
-import { useMovable } from "../kit/move";
+import { isPlaced, useMovable } from "../kit/move";
 import type { Step } from "../protocol";
 import { useApp } from "../state/store";
 import { commitText } from "../text/session";
-import { BrushIcon, BucketIcon, ChevronIcon, CloseIcon, EraserIcon, LayerIcon, MarqueeIcon, MaskIcon, NetworkIcon, OpenIcon, TypeIcon } from "./icons";
+import { BrushIcon, BucketIcon, ChevronIcon, CloseIcon, EraserIcon, HistoryIcon, LayerIcon, MarqueeIcon, MaskIcon, NetworkIcon, OpenIcon, TypeIcon } from "./icons";
 
 const ICONS: Record<StepKind, ReactNode> = {
   brush: <BrushIcon />,
@@ -29,14 +29,17 @@ const ICONS: Record<StepKind, ReactNode> = {
 type When = "undone" | "now" | "done";
 const when = (index: number, cur: number): When => (index > cur ? "undone" : index === cur ? "now" : "done");
 
-function rowAttrs(step: Step, at: When) {
+/** `held`: a run is going on, and the undone steps cannot be gone to. */
+function rowAttrs(step: Step, at: When, held: boolean) {
+  const off = held && at === "undone";
   const help =
-    at === "undone" ? "An undone step. Goes forward to it."
+    off ? "Not available during training: ending the run would delete this step."
+    : at === "undone" ? "An undone step. Goes forward to it."
     : at === "now" ? "Where the picture is now."
     : step.op === "open" ? "Goes back to the project as it was opened."
     : step.op === "new" ? "Goes back to the new project."
     : "Goes back to just after this step; the later ones stay until the next edit."; // prettier-ignore
-  return { "aria-current": at === "now" ? ("step" as const) : undefined, "data-undone": at === "undone" ? "" : undefined, ...helpAttrs(step.label, help, at === "now" ? undefined : "Click goes there") };
+  return { "aria-current": at === "now" ? ("step" as const) : undefined, "data-undone": at === "undone" ? "" : undefined, "aria-disabled": off || undefined, ...helpAttrs(step.label, help, at === "now" || off ? undefined : "Click goes there") };
 }
 
 /** The last edit's name; a click opens the ones around it. It keeps a fixed place: a longer name moves nothing. */
@@ -44,29 +47,31 @@ export function HistoryMenu() {
   const steps = useHistory((s) => s.steps);
   const at = useHistory((s) => s.at);
   const [open, setOpen] = useState(false);
-  const [key, setKey] = useState(-1); // the row the arrow keys are on; -1 until they are used
+  const [key, setKey] = useState<number | null>(null); // the step the arrow keys are on, once they are used
+  const held = useApp(running);
   const root = useRef<HTMLDivElement>(null);
   const cur = place(steps, at);
   const rows = shortList(steps, cur);
+  const lit = rowOf(rows, steps, key);
 
   const close = () => {
     setOpen(false);
-    setKey(-1);
+    setKey(null);
   };
-  const go = (step: Step) => {
+  const go = (id: number) => {
+    if (held && steps.findIndex((s) => s.id === id) > cur) return;
     if (useApp.getState().transforming) close(); // the question comes over the list
-    goToStep(step.id);
-    setKey(-1);
+    goToStep(id);
+    setKey(null);
   };
 
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
   onKey.current = (e) => {
     const ui = useUi.getState();
     if (e.ctrlKey || e.metaKey || e.altKey || ui.confirm || ui.dialog) return;
-    const now = rows.findIndex((r) => r.index === cur);
     if (e.key === "Escape") close();
-    else if (e.key === "ArrowDown" || e.key === "ArrowUp") setKey(Math.max(0, Math.min(rows.length - 1, (key < 0 ? now : key) + (e.key === "ArrowDown" ? 1 : -1))));
-    else if (e.key === "Enter" && rows[key]) go(rows[key].step);
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") setKey(moveKey(rows, cur, rows[lit]?.step.id ?? null, e.key === "ArrowDown" ? 1 : -1, held));
+    else if (e.key === "Enter" && key !== null && lit >= 0) go(key);
     else return;
     // the list has these keys while it is open: they must not move the layer or drop the selection
     e.preventDefault();
@@ -99,15 +104,16 @@ export function HistoryMenu() {
           commitText(); // the list has the keys now, and what was typed is a step in it
           setOpen(true);
         }}
-        {...helpAttrs("History", "The last edit. Opens the ones before it, to go back to any of them.", "Click opens · `Ctrl+Z` undoes · `Ctrl+Y` redoes · `Esc` closes")}
+        {...helpAttrs("History", "Goes back to an earlier edit, or forward to an undone one.", "Click opens · `Ctrl+Z` undoes · `Ctrl+Y` redoes · `Esc` closes")}
       >
+        <HistoryIcon />
         <span className="hist-name">{shortLabel(steps[cur])}</span>
         <ChevronIcon />
       </button>
       {open && (
-        <div className="menu-list hist-pop" role="menu" aria-label="History" data-keys={key >= 0 ? "" : undefined}>
+        <div className="menu-list hist-pop" role="menu" aria-label="History" data-keys={lit >= 0 ? "" : undefined}>
           {rows.map(({ step, index, count }, n) => (
-            <button key={step.id} type="button" role="menuitem" className="hist-row" data-at={n === key ? "" : undefined} onClick={() => go(step)} {...rowAttrs(step, when(index, cur))}>
+            <button key={step.id} type="button" role="menuitem" className="hist-row" data-at={n === lit ? "" : undefined} onClick={() => go(step.id)} {...rowAttrs(step, when(index, cur), held)}>
               {ICONS[kindOf(step)]}
               <span className="hist-what">
                 {step.label}
@@ -122,7 +128,8 @@ export function HistoryMenu() {
               role="menuitem"
               onClick={() => {
                 close();
-                useHistory.setState({ open: true });
+                if (useHistory.getState().open) refitWindow?.(); // it may have been moved nearly off the screen
+                else useHistory.setState({ open: true });
               }}
               {...helpAttrs("All", "Every step, with a picture each.", "Click opens")}
             >
@@ -138,9 +145,10 @@ export function HistoryMenu() {
 
 /** A step in the window. On its own, so that a picture coming in, or a new step, draws only its own row again. */
 const WindowRow = memo(function WindowRow({ step, at }: { step: Step; at: When }) {
+  const held = useApp((s) => at === "undone" && running(s));
   const picture = useHistory((s) => s.pictures[step.id]);
   return (
-    <button type="button" className="hist-row pic" onClick={() => goToStep(step.id)} {...rowAttrs(step, at)}>
+    <button type="button" className="hist-row pic" onClick={() => goToStep(step.id)} {...rowAttrs(step, at, held)}>
       <span className="hist-pic">{picture && <img src={picture} alt="" draggable={false} />}</span>
       <span className="two">
         <span>{step.label}</span>
@@ -151,13 +159,24 @@ const WindowRow = memo(function WindowRow({ step, at }: { step: Step; at: When }
   );
 });
 
-let leftSize: { width: string; height: string } | null = null; // as it was last left, while the app runs
+/** How the window was last left, while the app runs: the size it was dragged to, and the top it was moved from. */
+let left: { size?: { width: string; height: string }; top?: number } = {};
+/** Brings the open window back into sight. */
+let refitWindow: (() => void) | null = null;
+
+/** The window's place and size as it opens. Until it is moved it opens clear of the tool's bar. */
+function openingStyle() {
+  const { top, height } = openingPlace(document.querySelector(".stage .brush-bar")?.getBoundingClientRect() ?? null, window.innerHeight);
+  if (!isPlaced("history") || left.top === undefined) left.top = top;
+  return { top: left.top, width: undefined, height, ...left.size };
+}
 
 function HistoryPalette() {
   const steps = useHistory((s) => s.steps);
   const at = useHistory((s) => s.at);
   const connected = useApp((s) => s.connected);
-  const win = useMovable("history");
+  const [opening] = useState(openingStyle); // before useMovable, which fits the window at this size
+  const win = useMovable("history", true);
   const box = useRef<HTMLElement | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const cur = place(steps, at);
@@ -170,11 +189,13 @@ function HistoryPalette() {
   }, [connected]);
   useLayoutEffect(() => {
     const el = box.current!;
-    if (leftSize) Object.assign(el.style, leftSize);
+    const { width, height } = el.style;
+    refitWindow = win.fit;
     return () => {
-      leftSize = { width: el.style.width, height: el.style.height };
+      refitWindow = null;
+      if (el.style.width !== width || el.style.height !== height) left.size = { width: el.style.width, height: el.style.height };
     };
-  }, []);
+  }, [win.fit]);
   // where the picture is stays in sight, as steps are made and undone
   useLayoutEffect(() => {
     list.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
@@ -188,7 +209,7 @@ function HistoryPalette() {
         box.current = el;
         win.ref(el);
       }}
-      style={win.style}
+      style={{ ...opening, ...win.style }}
     >
       <header {...win.handle} {...helpAttrs("History", "Every step since the project was opened, newest first; the last 200 are kept.", "Drag moves the window · `Ctrl+Z` undoes · `Ctrl+Y` redoes")}>
         <b>History</b>

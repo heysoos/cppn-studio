@@ -30,17 +30,18 @@ double-click on the bar centres them again.
 
 ## History
 
-The name beside undo and redo is the last edit. Click it for the ten steps around it, newest first;
+The clock beside undo and redo names the last edit. Click it for the ten steps around it, newest first;
 undone steps are faded above the current one, and the same edit made to the same layer several times
 running is one row (*Paint ×3*). Click a step to go to it, or use Up, Down and Enter; Esc closes the list.
 Later steps can still be gone back to until the next edit.
 
 **All…** opens the History window, which has every step on its own row with a picture of the document as
 it was just after it. It moves by its title bar and resizes from its corner, and can stay open while
-you work. The pictures are drawn while the app has nothing else to do, never during training.
+you work; **All…** also brings it back when it is nearly off the screen. The pictures are drawn while the app has nothing else to do, never during training.
 
 The last 200 steps are kept. Opening or starting a project empties the history; it is not saved in the
-file. Going to another step during training ends the run, which becomes a step of its own, as undo does.
+file. Going to another step during training ends the run, which becomes a step of its own, as undo does. Undone steps cannot be gone to during training:
+ending the run deletes them.
 
 ## Layers
 

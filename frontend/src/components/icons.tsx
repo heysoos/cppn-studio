@@ -233,6 +233,8 @@ export const CloseIcon = () => (
   </Icon>
 );
 
+/** History: a clock going back. */
+export const HistoryIcon = OriginalIcon;
 /** A network: three inputs into two outputs. */
 export const NetworkIcon = () => (
   <Icon>
