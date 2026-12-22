@@ -3,20 +3,20 @@
 import { isSoloing, soloDoc, beforeEffect } from "../solo";
 import { shownDoc } from "../targetView";
 import { useEffect, useRef } from "react";
-import { Compositor, parseHex, type Chrome } from "../gl/compositor";
+import { Compositor, parseHex, type Chrome, type Mark } from "../gl/compositor";
 import { describe as describeTarget, isTextEntry } from "../input/keys";
 import { onFrame, onMessage, send } from "../net/socket";
 import type { Command, Doc, Frame, Layer, Region } from "../protocol";
 import { fitView, paddedRegion, passServes, plan, RequestLedger, wantedRegion, type View } from "../render/scheduler";
 import { layerReach } from "../effects/space";
-import { PendingStrokes } from "../render/strokes";
+import { holdsAll } from "../render/strokes";
 import { timings } from "../render/timing";
 import { copyLayers, dropCopies } from "../actions";
 import { lockMove, placeGroup, type Copy, type GroupMove } from "../multi";
 import { clickPick, layerUnder } from "../pick";
 import { rememberColours } from "../state/recent";
 import { toolCursor } from "../cursors";
-import { contentExtent, cursorFor, grabAt, handles, inside as insideBox, layerBox, stretchAt, turnTo, type Box } from "../transformBox";
+import { contentExtent, cursorFor, grabAt, handles, inside as insideBox, layerBox, ShownExtents, stretchAt, strokeExtent, turnTo, type Box } from "../transformBox";
 import { LoupeChip } from "../palette/ColourPicker";
 import { overBackground, paintDropper, setCanvasReader, showLoupe, withinView, type CanvasReader } from "../palette/eyedropper";
 import { copySource, marks, newGestureId, paints, selectedLayer, selectedLayers, useApp, type Brush, type Eyedropper } from "../state/store";
@@ -48,21 +48,36 @@ function cssColour(name: string): [number, number, number] {
 // layer gets a new image with every stroke, so an image's entry never goes stale.
 const imageInfo = new Map<string, { width: number; height: number; content: [number, number, number, number] | null } | "asking">();
 
+type RasterLayer = Extract<Layer, { asset: string }>;
+
+/** Ask what a layer's image shows, once. `ready` is called when the answer arrives. */
+function askInfo({ asset }: RasterLayer, ready: () => void): void {
+  if (!asset || imageInfo.has(asset)) return;
+  imageInfo.set(asset, "asking");
+  fetch(`/api/assets/${asset}/info`)
+    .then((r) => r.json())
+    .then((i) => imageInfo.set(asset, { width: i.width, height: i.height, content: i.content ?? null }))
+    .catch(() => imageInfo.delete(asset))
+    .finally(ready);
+}
+
+const extents = new ShownExtents<RasterLayer>((layer) => {
+  if (!layer.asset) return null; // just made here: nothing on it yet
+  const info = imageInfo.get(layer.asset);
+  const { doc } = useApp.getState();
+  if (!info || info === "asking" || !doc) return undefined;
+  return info.content && contentExtent(info.width, info.height, doc.canvas.width_px / doc.canvas.height_px, info.content, layer.frame);
+});
+
 /** The transform box of a layer: around what it shows. `ready` is called when a missing size arrives. */
 function boxFor(layer: Layer, aspect: number, ready: () => void): Box {
   if (layer.kind === "text") return textBox(layer, ready) ?? layerBox(layer.transform, aspect);
   if (!isRaster(layer)) return layerBox(layer.transform, aspect);
+  askInfo(layer, ready);
+  const shown = extents.of(layer, useApp.getState().lastAck);
   const info = imageInfo.get(layer.asset);
-  if (info === undefined) {
-    imageInfo.set(layer.asset, "asking");
-    fetch(`/api/assets/${layer.asset}/info`)
-      .then((r) => r.json())
-      .then((i) => imageInfo.set(layer.asset, { width: i.width, height: i.height, content: i.content ?? null }))
-      .catch(() => imageInfo.delete(layer.asset))
-      .finally(ready);
-  }
-  if (!info || info === "asking") return layerBox(layer.transform, aspect);
-  return layerBox(layer.transform, aspect, contentExtent(info.width, info.height, aspect, info.content, layer.frame));
+  if (shown || !info || info === "asking") return layerBox(layer.transform, aspect, shown ?? undefined);
+  return layerBox(layer.transform, aspect, contentExtent(info.width, info.height, aspect, info.content, layer.frame)); // all clear: its whole frame
 }
 
 function cssVar(name: string): string {
@@ -92,8 +107,40 @@ function showCoverage(canvas: HTMLCanvasElement, stamper: Stamper, box: TipBox):
   canvas.getContext("2d")!.putImageData(image, box.x0, box.y0);
 }
 
-/** A fill shown on the overlay: while its gradient is dragged, and after, until the engine's picture with it arrives. */
+/** A gradient shown on the overlay while it is dragged. */
 type FillLook = { kind: "linear" | "radial"; stops: [number, string][]; opacity: number; line: [[number, number], [number, number]]; selection: Selection | null };
+
+function gradientOn(ctx: CanvasRenderingContext2D, kind: FillLook["kind"], stops: [number, string][], [ax, ay]: [number, number], [bx, by]: [number, number]): CanvasGradient {
+  const paint = kind === "linear" ? ctx.createLinearGradient(ax, ay, bx, by) : ctx.createRadialGradient(ax, ay, 0, ax, ay, Math.max(1, Math.hypot(bx - ax, by - ay)));
+  for (const [at, colour] of stops) paint.addColorStop(Math.min(1, Math.max(0, at)), colour);
+  return paint;
+}
+
+/** What a fill or a clear puts on the part of the document in `region`: a sheet of coverage (the selection, white
+ *  on black; all of it without one) and, for a fill, one of its colours. */
+function areaMark(region: Region, selection: Selection | null, mode: Mark["mode"], fill?: { kind: FillLook["kind"]; stops: [number, string][]; opacity: number; line: FillLook["line"] }): Mark {
+  const { width, height } = region;
+  const at = (x: number, y: number): [number, number] => [((x - region.x0) / (region.x1 - region.x0)) * width, ((y - region.y0) / (region.y1 - region.y0)) * height];
+  const sheet = () => {
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = [width, height];
+    return canvas.getContext("2d")!;
+  };
+  const cover = sheet();
+  if (selection) {
+    paintSelection(cover, selection, at);
+    cover.globalCompositeOperation = "destination-over";
+  }
+  cover.fillStyle = selection ? "black" : "white"; // theme-ok: coverage, not a UI colour
+  cover.fillRect(0, 0, width, height);
+  const colours = fill && sheet();
+  if (fill && colours) {
+    colours.fillStyle = gradientOn(colours, fill.kind, fill.stops, at(...fill.line[0]), at(...fill.line[1]));
+    colours.fillRect(0, 0, width, height);
+  }
+  const window = { cx: (region.x0 + region.x1) / 2, cy: (region.y0 + region.y1) / 2, halfX: (region.x1 - region.x0) / 2, halfY: (region.y1 - region.y0) / 2 };
+  return { mode, opacity: fill?.opacity ?? 1, value: 0, colour: [0, 0, 0], cover: cover.canvas, colours: colours?.canvas, window };
+}
 
 function drawOverlay(canvas: HTMLCanvasElement, doc: Doc, view: View, paint: { hover: [number, number] | null; brush: Brush | null }, show: { box: Box | null; line: [[number, number], [number, number]] | null; gradient?: FillLook | null }): void {
   const ctx = canvas.getContext("2d")!;
@@ -161,9 +208,7 @@ function drawOverlay(canvas: HTMLCanvasElement, doc: Doc, view: View, paint: { h
   if (show.gradient) {
     // the fill as it will land, over the canvas or the selection
     const g = show.gradient;
-    const [[ax, ay], [bx, by]] = g.line.map(([x, y]) => toScreen(x, y));
-    const paint = g.kind === "linear" ? ctx.createLinearGradient(ax, ay, bx, by) : ctx.createRadialGradient(ax, ay, 0, ax, ay, Math.max(1, Math.hypot(bx - ax, by - ay)));
-    for (const [at, colour] of g.stops) paint.addColorStop(Math.min(1, Math.max(0, at)), colour);
+    const paint = gradientOn(ctx, g.kind, g.stops, toScreen(...g.line[0]), toScreen(...g.line[1]));
     const area = document.createElement("canvas");
     [area.width, area.height] = [canvas.width, canvas.height];
     const actx = area.getContext("2d")!;
@@ -266,47 +311,41 @@ export function CanvasView() {
       if (compositor.stroke) compositor.stroke.dirty = true;
       invalidate();
     };
-    // Strokes that were sent and are not in the engine's pictures yet. They stay on screen, and a
-    // new stroke is drawn over them, until the picture holding all of them arrives.
-    let pending: PendingStrokes | null = null;
-    let pendingSince = 0; // when the oldest waiting stroke was sent
+    // Strokes that were sent and are not in the engine's pictures yet are on the canvas's own (see Compositor.mark).
+    let markedAt = 0; // when the oldest of them was sent
     let strokeDown = 0; // when the stroke being drawn began, until it is first on screen
-    let pendingView = "";
-    const dropPending = () => {
-      if (pending) timings.add({ what: "stroke-settled", layer: pending.layer, ms: performance.now() - pendingSince });
-      pending = null;
-      compositor.pending = null;
+    /** The transform box takes in what was just painted through `points` on a layer's pixels. */
+    const inked = (id: string, points: [number, number][], radius: number) => {
+      const { doc, lastSeq, lastAck } = useApp.getState();
+      const layer = doc?.layers.find((l) => l.id === id);
+      if (!doc || !layer || !isRaster(layer)) return;
+      if (extents.of(layer, lastAck) === undefined) askInfo(layer, invalidate); // the box is this image's and the stroke's
+      extents.grow(layer, lastSeq, lastAck, strokeExtent(layer.transform, points, radius, doc.canvas.width_px / doc.canvas.height_px));
+    };
+    /** Put a stroke, fill or clear just sent on the layer's picture, or its mask's. */
+    const mark = (kind: "layer" | "mask", id: string, make: (region: Region) => Mark) => {
+      const state = useApp.getState();
+      if (!state.doc) return;
+      const seq = state.lastSeq;
+      const known = state.lastAck >= seq - 1; // nothing else is on its way: the keys are those from before it
+      if (compositor.ahead(kind, id) === undefined) markedAt = performance.now();
+      compositor.mark(kind, id, state.doc, currentView(), seq, known ? (kind === "mask" ? state.maskKeys : state.renderKeys)[id] : undefined, make);
+      pictures += 1;
       invalidate();
     };
-    /** Whether a picture from the engine may be shown. One from before the last waiting stroke would show the earlier strokes twice. */
+    /** Whether a picture from the engine may be shown. One from before the last waiting stroke would show the layer without it. */
     const settles = (kind: "mask" | "layer", frame: Frame): boolean => {
-      if (!pending || pending.kind !== kind || pending.layer !== frame.header.layer) return true;
+      const { layer, key } = frame.header;
+      const seq = compositor.ahead(kind, layer);
+      if (seq === undefined) return true;
       const state = useApp.getState();
-      const key = kind === "mask" ? state.maskKeys[pending.layer] : state.renderKeys[pending.layer];
-      if (!pending.confirmedBy(frame.header.key, state.lastAck, key)) return false;
-      dropPending();
+      if (!holdsAll(seq, key, state.lastAck, (kind === "mask" ? state.maskKeys : state.renderKeys)[layer])) return false;
+      timings.add({ what: "stroke-settled", layer, ms: performance.now() - markedAt });
       return true;
     };
     let hover: [number, number] | null = null;
     // a marquee or fill drag in progress: where it started and where it is
     let draft: { tool: "marquee" | "fill"; from: [number, number]; to: [number, number]; mode?: SelectionOp | "move"; base?: Selection | null } | null = null;
-    let strokeTimer = 0;
-    // a fill on pixels that was sent: shown until the engine's picture with it is on screen
-    let landing: { look: FillLook; layer: string; seq: number; timer: number } | null = null;
-    const landed = () => {
-      if (landing) window.clearTimeout(landing.timer);
-      landing = null;
-      invalidate();
-    };
-    // the fill's picture is on screen once the engine has answered it and the frame with it has arrived
-    const checkLanded = () => {
-      if (!landing) return;
-      const state = useApp.getState();
-      if (state.lastAck < landing.seq) return;
-      const cached = compositor.cached().layers.get(landing.layer)?.key;
-      const key = state.renderKeys[landing.layer];
-      if (key == null || key === cached) landed();
-    };
     let frameHandle = 0;
     let pumpTimer = 0;
     const dressed = new Set<string>(); // the copies given their source's pictures
@@ -358,13 +397,6 @@ export function CanvasView() {
       const state = useApp.getState();
       if (!state.doc || state.viewSize.width === 0) return;
       const view = currentView();
-      // a copy just made shows its source's pictures until the engine has drawn its own
-      for (const { id } of state.doc.layers) {
-        const source = copySource(id);
-        if (!source || dressed.has(id)) continue;
-        dressed.add(id);
-        compositor.copyPictures(source, id);
-      }
       compositor.settle(state.doc, view, state.renderKeys, state.maskKeys);
       const layer = selectedLayer(state);
       const brush = paints(state.tool) && layer ? state.brush : null;
@@ -385,16 +417,18 @@ export function CanvasView() {
       const onMaskFill = draft?.tool === "fill" && state.brush.on === "mask" && layer && brushTarget(layer, "mask") === "mask";
       const [hideC, showC] = ["#000000", "#ffffff"]; // theme-ok: a mask's black and white
       const colours: [string, string] = onMaskFill ? (state.brush.erase ? [hideC, showC] : [showC, hideC]) : [state.brush.colour, state.brush.background];
-      const gradient: FillLook | null = line && state.fill.mode !== "colour" ? { kind: state.fill.mode, stops: fillStops(state.fill, onMaskFill ? "mask" : "layer", colours[0], colours[1]), opacity: state.fill.opacity * (onMaskFill ? 0.5 : 1), line, selection: state.selection } : (landing?.look ?? null);
+      const gradient: FillLook | null = line && state.fill.mode !== "colour" ? { kind: state.fill.mode, stops: fillStops(state.fill, onMaskFill ? "mask" : "layer", colours[0], colours[1]), opacity: state.fill.opacity * (onMaskFill ? 0.5 : 1), line, selection: state.selection } : null;
       drawOverlay(overlay, state.doc, view, { hover, brush }, { box, line, gradient });
       paintAnts(marquee);
     };
 
     // Ask the engine for whatever is missing, but only once drags and zooms have gone quiet.
+    // While a drag or a slider is held nothing is asked for: a layer being moved is drawn from the picture on
+    // hand, strokes and all. Only painting on, or beside, a layer just moved or a view just changed asks for what was missing.
     const pump = () => {
       window.clearTimeout(pumpTimer);
       const state = useApp.getState();
-      if (!state.doc || state.viewSize.width === 0 || state.gestures > 0) return;
+      if (!state.doc || state.viewSize.width === 0 || (state.gestures > 0 && !(stroke && !state.training))) return;
       const wait = state.settleAt - Date.now();
       if (wait > 0) {
         pumpTimer = window.setTimeout(pump, wait + 2);
@@ -413,6 +447,9 @@ export function CanvasView() {
       const drawn = maskOnly ? undefined : isSoloing(state.doc, state.solo) ? soloDoc(state.doc, state.solo) : shownDoc(state.doc, state.targetView);
       const needed = plan({ doc: soloDoc(state.doc, state.solo), drawn, first: state.selectedId, renderKeys: state.renderKeys, maskKeys: state.maskKeys, view, reach, ...compositor.cached() });
       const request = (id: string, kind: "layer" | "mask", key: string) => {
+        // a stroke the engine has not answered: the picture is asked for once its key is known. One it has: once the hand is off
+        const seq = compositor.ahead(kind, id);
+        if (seq !== undefined && (stroke || state.lastAck < seq)) return;
         const wanted = kind === "layer" ? paddedRegion(region, reach[id] ?? 0, state.doc!) : region;
         const req = ledger.want(`${kind}:${id}`, key, JSON.stringify(wanted));
         if (req !== null) {
@@ -434,7 +471,6 @@ export function CanvasView() {
       timings.add({ what: "frame", layer: frame.header.layer, kind: "layer", n: frame.header.width * frame.header.height, note: frame.header.final ? "final" : "pass" });
       timings.time("upload", () => compositor.setLayerFrame(frame, doc), { layer: frame.header.layer, kind: "layer" });
       pictures += 1;
-      checkLanded();
       invalidate();
     });
     const offNone = onMessage((message) => {
@@ -479,7 +515,22 @@ export function CanvasView() {
       endHold?.();
       endHold = null;
     };
+    /** A copy just made shows its source's pictures, with the strokes on them, until the engine has drawn its own. */
+    const dress = (doc: Doc) => {
+      for (const { id } of doc.layers) {
+        const source = copySource(id);
+        if (!source || dressed.has(id)) continue;
+        dressed.add(id);
+        compositor.copyPictures(source, id);
+        extents.copy(source, id);
+      }
+    };
     const unsubscribe = useApp.subscribe((state, previous) => {
+      if (state.doc && state.doc !== previous.doc) {
+        if (previous.doc) compositor.follow(previous.doc, state.doc);
+        dress(state.doc);
+      }
+      if ((state.lastAck !== previous.lastAck || state.renderKeys !== previous.renderKeys || state.maskKeys !== previous.maskKeys) && compositor.answer(state.lastAck, state.renderKeys, state.maskKeys)) pictures += 1;
       if (state.doc !== previous.doc || state.solo !== previous.solo || state.targetView !== previous.targetView) pictures += 1;
       // the transform box closing (Esc, Enter), or the dragged layers going, ends the drag
       if (movesLayers(drag) && ((drag.box && !state.transforming) || (state.doc !== previous.doc && !drag.starts.some((s) => state.doc?.layers.some((l) => l.id === s.id))))) endDrag();
@@ -499,13 +550,6 @@ export function CanvasView() {
         return;
       }
       if (state.connected && !previous.connected) ledger.clear(); // nothing asked before the drop will be answered
-      if (pending) {
-        // a stroke that was undone or refused: no new picture will come to take its place
-        const mask = pending.kind === "mask";
-        const cached = compositor.cached()[mask ? "masks" : "layers"].get(pending.layer)?.key;
-        if (pending.nothingComing(state.lastAck, (mask ? state.maskKeys : state.renderKeys)[pending.layer], cached)) dropPending();
-      }
-      checkLanded();
       // Esc while dragging the eyedropper: the drag ends and the colour goes back
       if (previous.eyedropper && !state.eyedropper && drag?.kind === "pick" && picking === previous.eyedropper) {
         const p = picking;
@@ -751,10 +795,8 @@ export function CanvasView() {
         const [x, y] = toDoc(event);
         strokeDown = performance.now();
         timings.add({ what: "input", note: "stroke-down" });
-        window.clearTimeout(strokeTimer);
         const on = brushTarget(target, state.brush.on) === "layer" ? "layer" : "mask";
-        // waiting strokes can only be drawn over where they were made: on the same layer, in the same view
-        if (pending && (pending.layer !== target.id || pending.kind !== on || pendingView !== JSON.stringify(currentView()))) dropPending();
+        if (on === "layer") compositor.prepare(target.id, state.doc!, currentView());
         drag = { kind: "brush", startX: x, startY: y, start: null, gesture: "", id: target.id };
         // from here the stroke is stamped into the picture as it grows, dab for dab as the engine will on release
         const view = currentView();
@@ -897,24 +939,18 @@ export function CanvasView() {
         s.stamper.finish();
         showFresh();
         useApp.getState().sendCmd({ ...strokeCommand(s.brush, s.tool, s.on, s.id, s.points, s.seed), ...(s.selection ? { selection: s.selection } : {}) } as Command, s.gesture);
-        // the stroke joins the ones waiting for the engine, and stays on screen until its version arrives
-        const b = s.stamper.box;
-        const rect = { x: b.x0, y: b.y0, width: b.x1 - b.x0, height: b.y1 - b.y0 };
-        if (compositor.stroke && rect.width > 0 && rect.height > 0) {
+        // the stroke goes on the layer's picture, and stays there until the engine's version arrives
+        const { box } = s.stamper;
+        const live = compositor.stroke;
+        if (live && box.x1 > box.x0 && box.y1 > box.y0) {
           timings.add({ what: "stroke-sent", layer: s.id });
-          if (!pending) {
-            pendingSince = performance.now();
-            const view = currentView();
-            pending = new PendingStrokes(s.id, s.on === "mask" ? "mask" : "layer", strokeCanvas.width, strokeCanvas.height);
-            pending.window = { cx: view.cx, cy: view.cy, halfX: view.width / 2 / view.zoom, halfY: view.height / 2 / view.zoom };
-          }
-          pending.bake(strokeCanvas.getContext("2d")!.getImageData(rect.x, rect.y, rect.width, rect.height).data, rect, compositor.stroke, useApp.getState().lastSeq);
-          pendingView = JSON.stringify(currentView());
-          compositor.pending = pending;
+          if (live.mode === 2) inked(s.id, s.points, (s.brush.size / 2) * (1 + 2 * s.brush.scatter));
+          const view = currentView();
+          const seen = { cx: view.cx, cy: view.cy, halfX: view.width / 2 / view.zoom, halfY: view.height / 2 / view.zoom };
+          mark(s.on === "mask" ? "mask" : "layer", s.id, () => ({ mode: live.mode, opacity: live.opacity, value: live.value, colour: live.colour, cover: live.canvas, window: seen }));
         }
         stroke = null;
         compositor.stroke = null;
-        strokeTimer = window.setTimeout(dropPending, 30000); // a last resort: a slow render ahead of the mask can take seconds
         invalidate();
       }
       if (draft) {
@@ -932,14 +968,18 @@ export function CanvasView() {
             const on = drag.on;
             const [hide, show] = ["#000000", "#ffffff"]; // theme-ok: a mask's black and white
             const [first, second] = on === "mask" ? (state.brush.erase ? [hide, show] : [show, hide]) : [state.brush.colour, state.brush.background];
-            state.sendCmd(fillCommand(layer.id, on, state.fill, first, second, draft.from, to, state.selection) as Command, drag.gesture || undefined);
+            const cmd = fillCommand(layer.id, on, state.fill, first, second, draft.from, to, state.selection);
+            state.sendCmd(cmd as Command, drag.gesture || undefined);
+            const flat = !("gradient" in cmd); // a click, or a drag as short as one
+            const stops: [number, string][] = flat ? [[0, first], [1, first]] : fillStops(state.fill, on, first, second);
             if (on === "layer") {
-              landed();
-              const flat = state.fill.mode === "colour" || Math.hypot(to[0] - draft.from[0], to[1] - draft.from[1]) < 1e-6;
-              rememberColours(...(flat ? [first] : fillStops(state.fill, on, first, second).map(([, c]) => c)));
-              const look: FillLook = { kind: flat ? "radial" : (state.fill.mode as "linear" | "radial"), stops: flat ? [[0, first], [1, first]] : fillStops(state.fill, on, first, second), opacity: state.fill.opacity, line: [draft.from, flat ? [draft.from[0] + 1, draft.from[1]] : to], selection: state.selection };
-              landing = { look, layer: layer.id, seq: useApp.getState().lastSeq, timer: window.setTimeout(landed, 15000) };
+              rememberColours(...(flat ? [first] : stops.map(([, c]) => c)));
+              const [x, y] = [state.doc!.canvas.width_px / state.doc!.canvas.height_px, 1];
+              const [x0, y0, x1, y1] = (state.selection && selectionBounds(state.selection)) ?? [-x, -y, x, y];
+              inked(layer.id, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], 0);
             }
+            const look = { kind: flat ? ("linear" as const) : (state.fill.mode as "linear" | "radial"), stops, opacity: state.fill.opacity, line: [draft.from, flat ? [draft.from[0] + 1, draft.from[1]] : to] as FillLook["line"] };
+            mark(on, layer.id, (region) => areaMark(region, state.selection, on === "mask" ? 1 : 2, look));
           }
         }
         draft = null;
@@ -1022,49 +1062,13 @@ export function CanvasView() {
     window.addEventListener("keyup", onKey);
     window.addEventListener("blur", onBlur);
 
-    // Delete in a selection: the cleared pixels (or the hidden part of the mask) wait on screen like a
-    // finished eraser stroke, until the engine's picture with them arrives.
+    // Delete in a selection: the pixels go (or that part of the mask is hidden) at once, like an eraser stroke.
     const offClearing = onClearing((id, on, selection) => {
       const state = useApp.getState();
       const layer = state.doc?.layers.find((l) => l.id === id);
       if (!layer || stroke) return;
       const kind = clearedOn(layer, on);
-      const pixels = kind === "layer";
-      if (pending && (pending.layer !== id || pending.kind !== kind || pendingView !== JSON.stringify(currentView()))) dropPending();
-      const [width, height] = [glCanvas.width, glCanvas.height];
-      // the part of the screen the selection reaches, in device pixels
-      const box = selectionBounds(selection);
-      const [ax, ay] = box ? toDevice(box[0], box[1]) : [0, 0];
-      const [bx, by] = box ? toDevice(box[2], box[3]) : [width, height];
-      const rect = { x: Math.max(0, Math.floor(ax) - 1), y: Math.max(0, Math.floor(ay) - 1), width: 0, height: 0 };
-      rect.width = Math.min(width, Math.ceil(bx) + 1) - rect.x;
-      rect.height = Math.min(height, Math.ceil(by) + 1) - rect.y;
-      if (rect.width <= 0 || rect.height <= 0) return;
-      // its coverage, white on black, in the red channel as a stroke's is
-      [strokeCanvas.width, strokeCanvas.height] = [rect.width, rect.height];
-      const held = document.createElement("canvas");
-      [held.width, held.height] = [rect.width, rect.height];
-      paintSelection(held.getContext("2d")!, selection, (x, y) => {
-        const [dx, dy] = toDevice(x, y);
-        return [dx - rect.x, dy - rect.y];
-      });
-      const ctx = strokeCanvas.getContext("2d", { willReadFrequently: true })!;
-      ctx.globalCompositeOperation = "source-over";
-      ctx.fillStyle = "black"; // theme-ok: coverage, not a UI colour
-      ctx.fillRect(0, 0, rect.width, rect.height);
-      ctx.drawImage(held, 0, 0);
-      if (!pending) {
-        pendingSince = performance.now();
-        const view = currentView();
-        pending = new PendingStrokes(id, kind, width, height);
-        pending.window = { cx: view.cx, cy: view.cy, halfX: view.width / 2 / view.zoom, halfY: view.height / 2 / view.zoom };
-      }
-      pending.bake(ctx.getImageData(0, 0, rect.width, rect.height).data, rect, { mode: pixels ? 3 : 1, opacity: 1, value: 0, colour: [0, 0, 0] }, state.lastSeq);
-      pendingView = JSON.stringify(currentView());
-      compositor.pending = pending;
-      window.clearTimeout(strokeTimer);
-      strokeTimer = window.setTimeout(dropPending, 30000);
-      invalidate();
+      mark(kind, id, (region) => areaMark(region, selection, kind === "layer" ? 3 : 1));
     });
 
     // For checking the WebGL composite against the engine's (parity checks).
@@ -1092,8 +1096,6 @@ export function CanvasView() {
       wrap.removeEventListener("pointerup", onPointerUp);
       wrap.removeEventListener("pointercancel", onPointerUp);
       wrap.removeEventListener("pointerleave", onLeave);
-      window.clearTimeout(strokeTimer);
-      if (landing) window.clearTimeout(landing.timer);
       wrap.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onDragKey, true);
       window.removeEventListener("keyup", onDragKey, true);

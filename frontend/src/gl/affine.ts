@@ -59,9 +59,10 @@ export function apply(m: Affine, x: number, y: number): [number, number] {
   return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
 }
 
-/** Document point -> the sample space of the layer's mask. */
+/** Document point -> the sample space of the layer's mask. A layer without one is given one that goes
+ * with it by the first stroke on its mask, shown before the engine has made it. */
 export function maskAffine(layer: Layer): Affine {
-  if (!layer.mask) return IDENTITY;
+  if (!layer.mask) return localAffine(layer.transform);
   const own = localAffine(layer.mask.transform);
   return layer.mask.linked ? compose(own, localAffine(layer.transform)) : own;
 }
@@ -93,32 +94,77 @@ export function covers(lookup: Affine, x0: number, y0: number, x1: number, y1: n
 }
 
 /** What is known about a cached raster: where and under which placement it was rendered, and from which image. */
-export type Rendered = { toLocal: Affine; region: Region; asset?: string; invert?: boolean };
+export type Rendered = { toLocal: Affine; region: Region; asset?: string; moved?: Moved; flip?: boolean };
 
-// A brush stroke can make the engine replace an image and its placement in one go (a mask redrawn
-// the right way up, a pixel layer put back on the canvas). The new document arrives before the new
-// raster, and the old raster only makes sense with the old placement: it is shown as it was
-// rendered until the new one is here. While the image is the same, a raster follows its layer.
+// A layer's picture follows its layer: moved, turned or flipped, the raster on hand is drawn there at once.
+// Some edits change what is in a layer and its placement together (Apply mask and Rasterize draw the
+// placement into the pixels and reset it; painting a stretched or inverted mask redraws it on the canvas).
+// The new document is here before the new raster, and what is shown must not jump: the raster then goes on
+// from where it was, `from` as the edit reset the placement `to`, and every move after that moves it.
 
-// Apply mask and Rasterize do the same to a live layer: its network's picture (no image behind it)
-// becomes pixels on the canvas, placement reset and mask gone; undo turns them back. The old raster
-// is shown as rendered, with the mask it was drawn with, until the new one is here.
+/** The placement a raster had when an edit changed it under the raster, and what it was changed to. */
+export type Moved = { from: Affine; to: Affine; was?: Transform; now?: Transform };
 
-/** Whether the raster on show was made from another picture than the layer holds now. */
-export function pictureReplaced(layer: Layer, raster: Rendered): boolean {
-  return raster.asset !== (layer.kind === "image" || layer.kind === "pixels" ? layer.asset : undefined);
+const through = (moved: Moved | undefined, current: Affine): Affine => (moved ? compose(moved.from, compose(invert(moved.to), current)) : current);
+
+/** Whether two placements come to the same. */
+export function near(a: Affine, b: Affine): boolean {
+  const size = Math.max(1e-12, ...a.map(Math.abs));
+  return a.every((v, i) => Math.abs(v - b[i]) <= 1e-9 * size);
+}
+
+const sameTransform = (a: Transform, b: Transform) => (Object.keys(a) as (keyof Transform)[]).every((k) => a[k] === b[k]);
+
+/** Document point -> the space of the layer the raster was drawn in, with the layer placed as it now is. */
+export function layerSpace(layer: Layer, raster: Rendered): Affine {
+  return through(raster.moved, localAffine(layer.transform));
+}
+
+/** The placement a layer's raster is shown under: the layer's, but for one an edit reset (see Moved). */
+export function placementNow(layer: Layer, raster: Rendered): Transform {
+  const { moved } = raster;
+  if (!moved) return layer.transform;
+  if (moved.was && moved.now && sameTransform(layer.transform, moved.now)) return moved.was;
+  return fromAffine(invert(layerSpace(layer, raster)));
 }
 
 /** Document point -> texture coordinate of a layer's cached raster. */
 export function layerLookup(layer: Layer, raster: Rendered): Affine {
-  return docToUv(raster.toLocal, pictureReplaced(layer, raster) ? raster.toLocal : localAffine(layer.transform), raster.region);
+  return docToUv(raster.toLocal, layerSpace(layer, raster), raster.region);
+}
+
+export function maskSpace(layer: Layer, raster: Rendered): Affine {
+  return through(raster.moved, maskAffine(layer));
 }
 
 /** The same for a layer's cached mask raster, with whether to invert what is read from it. */
 export function maskLookup(layer: Layer, raster: Rendered): { uv: Affine; invert: boolean } {
-  const replaced = raster.asset !== undefined && raster.asset !== layer.mask?.asset;
-  if (replaced) return { uv: docToUv(raster.toLocal, raster.toLocal, raster.region), invert: raster.invert ?? false };
-  return { uv: docToUv(raster.toLocal, maskAffine(layer), raster.region), invert: layer.mask?.invert ?? false };
+  return { uv: docToUv(raster.toLocal, maskSpace(layer, raster), raster.region), invert: (layer.mask?.invert ?? false) !== !!raster.flip };
+}
+
+/** The image behind a layer's picture; undefined for a live layer's. */
+export const imageOf = (layer: Layer): string | undefined => (layer.kind === "image" || layer.kind === "pixels" ? layer.asset : undefined);
+
+/** A layer's raster once the document has changed from one to the other: a new image behind it with a
+ *  new placement does not move it. (A stroke, a fill and a clear keep the placement.) */
+export function pictureAfter<R extends Rendered>(raster: R, before: Layer, after: Layer): R & Rendered {
+  if (imageOf(before) === imageOf(after)) return raster;
+  const settled = raster.moved ? { ...raster, moved: undefined } : raster;
+  if (imageOf(after) === raster.asset) return settled; // the picture of this very image
+  const [from, to] = [layerSpace(before, raster), localAffine(after.transform)];
+  return near(from, to) ? settled : { ...raster, moved: { from, to, was: placementNow(before, raster), now: after.transform } };
+}
+
+/** The same for its mask's raster. `frozen`: the mask went into the layer's pixels (Apply mask), whose
+ *  picture on hand is still the one from before. Null when the mask is gone. */
+export function maskAfter<R extends Rendered & { frozen?: boolean }>(raster: R, before: Layer, after: Layer): (R & Rendered & { frozen?: boolean }) | null {
+  if (!before.mask && !after.mask) return raster;
+  if (before.mask && after.mask && before.mask.asset === after.mask.asset) return raster;
+  if (!after.mask && imageOf(before) === imageOf(after)) return null; // deleted, or its making undone
+  if (after.mask && after.mask.asset === raster.asset) return { ...raster, moved: undefined, flip: false, frozen: false };
+  const inverted = (before.mask?.invert ?? false) !== !!raster.flip;
+  const [from, to] = [maskSpace(before, raster), maskAffine(after)];
+  return { ...raster, moved: near(from, to) ? undefined : { from, to }, flip: inverted !== (after.mask?.invert ?? false), frozen: !after.mask };
 }
 
 /** Column-major mat3 for a GLSL uniform. */

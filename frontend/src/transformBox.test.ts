@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { contentExtent, cursorFor, grabAt, layerBox, scalePivot, stretchAt } from "./transformBox";
+import { beforeEach, describe, expect, it } from "vitest";
+import { contentExtent, cursorFor, grabAt, layerBox, scalePivot, ShownExtents, strokeExtent, stretchAt, type Extent } from "./transformBox";
 import { useApp } from "./state/store";
 import { T0 } from "./testDocs";
 
@@ -152,5 +152,82 @@ describe("stretching with the box's handles", () => {
   it("never reaches a zero size", () => {
     const s = stretchAt(box, 5, -1.5, 0, 0, false, false);
     expect(Math.abs(s.fx)).toBeGreaterThan(0);
+  });
+});
+
+describe("the box of a layer just painted on", () => {
+  const near = (got: number[], want: number[]) => want.forEach((v, i) => expect(got[i]).toBeCloseTo(v, 9));
+  const [was, dab]: Extent[] = [[-0.5, -0.1, 0.5, 0.1], [0.4, 0.2, 0.9, 0.6]];
+  const both = [-0.5, -0.1, 0.9, 0.6];
+  /** What the engine has said each image shows. */
+  let said: Record<string, Extent | null>;
+  let shown: ShownExtents;
+  const image = (asset: string, id = "p") => ({ id, asset });
+  const of = (asset: string, lastAck: number, id = "p") => shown.of(image(asset, id), lastAck);
+  beforeEach(() => {
+    said = { "": null };
+    shown = new ShownExtents((l) => said[l.asset]);
+  });
+
+  it("takes the stroke in at once, and until the engine has said what the new image shows", () => {
+    said.a = was;
+    shown.grow(image("a"), 1, 0, dab);
+    expect(of("a", 0)).toEqual(both); // the old image, the stroke not answered
+    expect(of("b", 1)).toEqual(both); // the new image, nothing said of it yet
+    shown.copy("p", "q");
+    expect(of("b", 1, "q")).toEqual(both);
+    said.b = [-0.5, -0.1, 0.89, 0.6];
+    expect(of("b", 1)).toEqual(said.b);
+    expect(of("c", 2)).toEqual(said.b);
+  });
+
+  it("is not the stroke alone on a layer whose image nothing is known of: that may hold more", () => {
+    shown.grow(image("a"), 1, 0, dab);
+    shown.copy("p", "q");
+    for (const id of ["p", "q"]) {
+      expect(of("a", 0, id)).toBeUndefined();
+      expect(of("b", 1, id)).toBeUndefined();
+    }
+    said.a = was; // said late: of the image that was painted on
+    for (const id of ["p", "q"]) {
+      expect(of("a", 0, id)).toEqual(both);
+      expect(of("b", 1, id)).toEqual(both);
+    }
+  });
+
+  it("is the stroke's own on an empty layer, one just made or one known to be empty", () => {
+    for (const asset of ["", "blank"]) {
+      said.blank = null;
+      shown = new ShownExtents((l) => said[l.asset]);
+      expect(of(asset, 0)).toBeNull();
+      shown.grow(image(asset), 1, 0, dab);
+      expect(of(asset, 0)).toEqual(dab);
+      expect(of("b", 1)).toEqual(dab);
+    }
+  });
+
+  it("takes in strokes made one after the other, answered or not", () => {
+    shown.grow(image(""), 1, 0, dab);
+    shown.grow(image(""), 2, 0, [0, 0, 0.1, 0.1]);
+    expect(of("", 0)).toEqual([0, 0, 0.9, 0.6]);
+    shown.grow(image("b"), 3, 2, was); // on the image of the first two, not known yet
+    expect(of("b", 2)).toEqual([-0.5, -0.1, 0.9, 0.6]);
+  });
+
+  it("lets go of a stroke that was undone, known image or not", () => {
+    shown.grow(image("a"), 1, 0, dab);
+    expect(of("a", 2)).toBeUndefined();
+    said.a = was;
+    expect(of("a", 2)).toEqual(was);
+    shown.grow(image("a"), 3, 2, dab);
+    expect(of("a", 4)).toEqual(was);
+    shown.grow(image("a"), 5, 4, [0, 0, 0.1, 0.1]);
+    expect(of("a", 4)).toEqual(was); // the undone one is not in it
+  });
+
+  it("measures a stroke in the layer's own frame, as far as the canvas goes", () => {
+    near(strokeExtent({ ...T0, tx: 0.2, scale_x: -0.5 }, [[0.2, 0], [0.7, 0.1]], 0.1, 1.5), [-1.2, -0.1, 0.2, 0.2]);
+    near(strokeExtent({ ...T0, rotation: Math.PI / 2 }, [[0, 0], [0, 0.5]], 0.1, 1.5), [-0.1, -0.1, 0.6, 0.1]);
+    near(strokeExtent(T0, [[1.4, 0]], 0.3, 1.5), [1.1, -0.3, 1.5, 0.3]);
   });
 });
