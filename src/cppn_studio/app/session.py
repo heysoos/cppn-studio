@@ -296,6 +296,23 @@ def _similar(*transforms: Transform) -> bool:
     return abs(a * a + b * b - c * c - d * d) <= 1e-9 * max(size, 1e-300) * 2 and abs(a * c + b * d) <= 1e-9 * max(size, 1e-300)
 
 
+def _square_pixels(frame, w: int, h: int) -> bool:
+    """Whether the pixels of a `w` x `h` raster over the box `frame` are square, but for the rounding
+    of a raster made coarser to a whole number of pixels."""
+    x0, y0, x1, y1 = frame
+    return math.isclose((x1 - x0) / w, (y1 - y0) / h, rel_tol=2e-3)
+
+
+def _shows_turn(tip, place) -> bool:
+    """Whether a stroke of `tip` stamped in the axes of a raster that the affine `place` turns or flips
+    would differ from the one the canvas showed. Chalk's grain, spatter's drops and scattered dabs are
+    random patterns laid out along the canvas's axes; any other tip has only an angle, which is turned."""
+    if tip is None or not (tip.shape in ("chalk", "spatter") or tip.scatter > 0):
+        return False
+    a, b, c, d = place[:4]
+    return a <= 0 or d <= 0 or abs(b) > 1e-9 * a or abs(c) > 1e-9 * d
+
+
 def _placed(transforms) -> list[float]:
     """The affine that places a raster under a chain of placements (outermost first) on the canvas."""
     m = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
@@ -1607,10 +1624,11 @@ class Session(TextOps):
             colour = parse_hex(cmd.get("colour") or "#ffffff")
             h, w = rgba.shape[:2]
             clip = self._stroke_clip(chosen, (h, w), aspect, (layer.transform,), layer.frame)
-            if not layer.transform.uniform:
-                # stretched or flipped: a round dab on the canvas is an ellipse on the raster, so the
-                # stroke is drawn on the canvas and read back through the layer's placement
-                hit = self._stroke_through(place_affine(layer.transform), layer.frame, (h, w), aspect, points, size, feather, tip, flow, seed)
+            placed = place_affine(layer.transform)
+            if not layer.transform.uniform or not _square_pixels(raster_frame(w, h, aspect, layer.frame), w, h) or _shows_turn(tip, placed):
+                # stretched or flipped, or a frame that is: a round dab on the canvas is an ellipse on the
+                # raster, so the stroke is drawn on the canvas and read back through the layer's placement
+                hit = self._stroke_through(placed, layer.frame, (h, w), aspect, points, size, feather, tip, flow, seed)
                 layer.asset = assets.add_array(brush.paint_rgba(rgba, [], 0.0, feather, opacity, colour, erase, self.device, clip=clip, hit=hit or False))
                 return ("Erase" if erase else "Paint"), None, {}
             pixels, radius = to_pixels(points, layer.asset, layer.transform, frame=layer.frame)
@@ -1623,12 +1641,13 @@ class Session(TextOps):
         mask = layer.mask
         clip = self._stroke_clip(chosen, grey.shape, aspect, transforms)
         value = 0.0 if erase else 1.0
-        if _similar(*transforms):
+        placed = _placed(transforms)
+        if _similar(*transforms) and not _shows_turn(tip, placed):
             pixels, radius = to_pixels(points, mask.asset, *transforms)
             mask.asset = assets.add_array(brush.paint_grey(grey, pixels, radius, feather, opacity, value, self.device, tip, flow, seed, clip))
         else:
             # a round dab on the canvas is an ellipse on a stretched mask's raster: drawn on the canvas, read back
-            hit = self._stroke_through(_placed(transforms), None, grey.shape, aspect, points, size, feather, tip, flow, seed)
+            hit = self._stroke_through(placed, None, grey.shape, aspect, points, size, feather, tip, flow, seed)
             mask.asset = assets.add_array(brush.paint_grey(grey, [], 0.0, feather, opacity, value, self.device, clip=clip, hit=hit or False))
         return "Paint mask", None, {}
 

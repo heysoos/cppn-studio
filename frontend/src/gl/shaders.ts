@@ -106,6 +106,23 @@ uniform sampler2D uPendOver; // strokes sent to the engine and not in its pictur
 uniform sampler2D uPendCut;  // how much of the layer's pixels those strokes erased
 uniform int uPendMode;       // 0 none, 1 on the mask, 2 on the pixels
 uniform vec4 uPendView;      // centre and half extent of the view those strokes were drawn in
+// A picture between its pixels. Its colours are straight and black where it is see-through, so where
+// alpha changes they are weighed by it: smoothed as they are, that black would ring every hard edge.
+vec4 smoothed(sampler2D picture, vec2 uv) {
+  vec4 plain = texture(picture, uv);
+  if (plain.a <= 0.0 || plain.a >= 1.0) return plain; // all clear, or all opaque: nothing to weigh
+  ivec2 last = textureSize(picture, 0) - 1;
+  vec2 at = uv * vec2(last + 1) - 0.5;
+  ivec2 p = ivec2(floor(at));
+  vec2 f = at - floor(at);
+  vec4 a = texelFetch(picture, clamp(p, ivec2(0), last), 0);
+  vec4 b = texelFetch(picture, clamp(p + ivec2(1, 0), ivec2(0), last), 0);
+  vec4 c = texelFetch(picture, clamp(p + ivec2(0, 1), ivec2(0), last), 0);
+  vec4 d = texelFetch(picture, clamp(p + ivec2(1, 1), ivec2(0), last), 0);
+  vec4 w = vec4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y) * vec4(a.a, b.a, c.a, d.a);
+  float alpha = w.x + w.y + w.z + w.w;
+  return alpha > 0.0 ? vec4((a.rgb * w.x + b.rgb * w.y + c.rgb * w.z + d.rgb * w.w) / alpha, alpha) : vec4(0.0);
+}
 bool inside(vec2 uv) { return uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0; }
 vec2 toScreen(vec2 doc) { return 0.5 + 0.5 * vec2(doc.x - uCenter.x, uCenter.y - doc.y) / uHalf; }
 // The stroke in progress: its coverage at a screen point (none off the screen).
@@ -117,12 +134,12 @@ vec2 pendUv(vec2 doc) { return 0.5 + 0.5 * (doc - uPendView.xy) / uPendView.zw; 
 bool pendHere(vec2 pv) { return uPendMode != 0 && inside(pv); }
 vec4 layerSource(vec2 uv) {
   vec2 doc = (uUvDoc * vec3(uv, 1.0)).xy;
-  vec4 src = inside(uv) ? texture(uLayer, uv) : vec4(0.0);
+  vec4 src = inside(uv) ? smoothed(uLayer, uv) : vec4(0.0);
   // Strokes the engine has not drawn yet come first, in the order they were made.
   vec2 pv = pendUv(doc);
   bool here = pendHere(pv);
   if (uPendMode == 2) {
-    vec4 pend = here ? texture(uPendOver, pv) : vec4(0.0);
+    vec4 pend = here ? smoothed(uPendOver, pv) : vec4(0.0);
     if (here) src.a *= 1.0 - texture(uPendCut, pv).r;
     if (inside(uv)) {
       float pa = pend.a + src.a * (1.0 - pend.a);
@@ -202,7 +219,7 @@ void main() {
     vec4 src = layerSource(uv);
     if (uHasWhole && !inside(uv)) {
       vec2 wuv = (uWholeUv * vec3(vDoc, 1.0)).xy;
-      if (inside(wuv)) src = texture(uWhole, wuv);
+      if (inside(wuv)) src = smoothed(uWhole, wuv);
     }
     cs = src.rgb;
     as = src.a * uOpacity;
@@ -216,7 +233,7 @@ void main() {
   }
   vec2 pv = pendUv(vDoc);
   if (uPendMode == 1 && pendHere(pv)) {
-    vec4 pend = texture(uPendOver, pv);
+    vec4 pend = smoothed(uPendOver, pv);
     shown = mix(shown, pend.r, pend.a);
   }
   if (uStrokeMode == 1) shown = mix(shown, uStrokeValue, strokeCover(vScreen));

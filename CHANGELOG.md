@@ -42,6 +42,15 @@
   by the screen's. A held key is one undo step.
 - **Esc cancels a Move drag**, and undo in the middle of one takes that drag back.
 
+### Painting
+
+- Fixed: a round brush painted ovals on a layer whose picture is squeezed into its box, as a project
+  file can place one.
+- Fixed: chalk, spatter and scattered strokes on a turned or flipped layer or mask changed their
+  pattern when the button was let go. They now stay as they were drawn.
+- Fixed: a faint dark ring appeared round a hard-edged stroke when it was finished, and round any
+  hard edge against transparency. It was only on the canvas, never in exports.
+
 ### Training goals
 
 - **Every goal's card is laid out alike**: the target's picture with its facts beside it, the settings
