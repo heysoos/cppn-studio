@@ -10,7 +10,7 @@ import { isPlaced, useMovable } from "../kit/move";
 import type { Step } from "../protocol";
 import { useApp } from "../state/store";
 import { commitText } from "../text/session";
-import { BrushIcon, BucketIcon, ChevronIcon, CloseIcon, EraserIcon, HistoryIcon, LayerIcon, MarqueeIcon, MaskIcon, NetworkIcon, OpenIcon, TypeIcon } from "./icons";
+import { BrushIcon, BucketIcon, ChevronIcon, CloseIcon, EraserIcon, HistoryIcon, LayerIcon, MarqueeIcon, MaskIcon, MergeIcon, MergeVisibleIcon, NetworkIcon, OpenIcon, StampIcon, TypeIcon } from "./icons";
 
 const ICONS: Record<StepKind, ReactNode> = {
   brush: <BrushIcon />,
@@ -23,6 +23,9 @@ const ICONS: Record<StepKind, ReactNode> = {
   train: <Icon name="train" size={16} />,
   text: <TypeIcon />,
   open: <OpenIcon />,
+  merge: <MergeIcon />,
+  mergeVisible: <MergeVisibleIcon />,
+  stamp: <StampIcon />,
   layer: <LayerIcon />,
 };
 

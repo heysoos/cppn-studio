@@ -133,6 +133,37 @@ describe("while and after merging", () => {
     useApp.getState().receive(stateMsg(doc(cppn("a"), pixels("b", "m")), { ack: 1, created: "b" }));
     expect(useApp.getState()).toMatchObject({ selectedIds: ["b"], solo: ["b"] });
   });
+  it("undo selects, and solos, what was before the merge; redo the result again", () => {
+    const [a, b, c] = [cppn("a"), cppn("b"), cppn("c")];
+    const reply = (...layers: Layer[]) => useApp.getState().receive(stateMsg(doc(...layers), { ack: useApp.getState().lastSeq }));
+    const picked = () => useApp.getState().selectedIds;
+    useApp.getState().setSolo(["c"]);
+    useApp.getState().select("b", "toggle"); // c, then b: b is the main one
+    press("e");
+    useApp.getState().receive(stateMsg(doc(a, pixels("b", "m")), { ack: 1, created: "b" }));
+    expect([picked(), useApp.getState().solo]).toEqual([["b"], ["b"]]);
+    for (let i = 0; i < 2; i++) {
+      reply(a, b, c);
+      expect([picked(), useApp.getState().solo]).toEqual([["c", "b"], ["c"]]);
+      reply(a, pixels("b", "m"));
+      expect([picked(), useApp.getState().solo]).toEqual([["b"], ["b"]]);
+    }
+    // a jump back over a second merge, into the layer below
+    press("e");
+    useApp.getState().receive(stateMsg(doc(pixels("a", "n")), { ack: useApp.getState().lastSeq, created: "a" }));
+    expect(picked()).toEqual(["a"]);
+    reply(a, b, c);
+    expect(picked()).toEqual(["c", "b"]);
+    reply(pixels("a", "n"));
+    expect(picked()).toEqual(["a"]);
+  });
+  it("undo leaves a selection made since alone", () => {
+    press("e");
+    useApp.getState().receive(stateMsg(doc(cppn("a"), pixels("b", "m")), { ack: 1, created: "b" }));
+    useApp.getState().select("a");
+    load(cppn("a"), cppn("b"), cppn("c"));
+    expect(useApp.getState().selectedIds).toEqual(["a"]);
+  });
   it("the canvas keeps its picture until those of the new layers are here", () => {
     const [before, after] = [doc(cppn("a"), cppn("b"), cppn("c")), doc(cppn("a"), pixels("b", "m"))];
     expect(swapped(before, after)).toBe(true);

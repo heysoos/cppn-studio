@@ -22,7 +22,7 @@ from ..document import groups as g
 from ..document.model import Document, GroupLayer, ImageLayer, Layer, TextLayer, new_id
 from ..net.coords import canvas_region, place_affine
 from ..render.layer import PICTURE_PX, of_doc
-from .merge import CHANGED_LEVELS, CHANGED_PIXELS, _premultiplied
+from .merge import _differ, _premultiplied
 
 UNGROUPED = "Ungrouped. The picture changed: the group's own look is gone."
 
@@ -115,7 +115,7 @@ class GroupOps:
             for target in {l.target for l in self.doc.layers}:
                 before = _premultiplied(composite_region(self.doc, region, self.ctx, target=target))
                 after = _premultiplied(composite_region(doc, region, ctx, target=target))
-                if int(((before - after).abs().amax(dim=-1) > CHANGED_LEVELS / 255).sum()) > CHANGED_PIXELS:
+                if _differ(before, after):
                     return True
         return False
 

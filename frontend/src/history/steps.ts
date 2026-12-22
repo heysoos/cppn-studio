@@ -85,7 +85,7 @@ export function openingPlace(bar: { bottom: number } | null, viewHeight: number)
   return { top, height: Math.max(180, Math.min(440, viewHeight - top - 12)) };
 }
 
-export type StepKind = "brush" | "eraser" | "fill" | "marquee" | "mask" | "fx" | "net" | "train" | "text" | "open" | "layer";
+export type StepKind = "brush" | "eraser" | "fill" | "marquee" | "mask" | "fx" | "net" | "train" | "text" | "open" | "merge" | "mergeVisible" | "stamp" | "layer";
 
 const KINDS: Record<string, StepKind> = {
   paint: "brush",
@@ -111,6 +111,9 @@ const KINDS: Record<string, StepKind> = {
   set_train: "train",
   set_rate: "train",
   reset_rates: "train",
+  merge_layers: "merge",
+  merge_visible: "mergeVisible",
+  stamp_visible: "stamp",
   add_text: "text",
   set_text: "text",
   open: "open",

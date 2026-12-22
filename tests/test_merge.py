@@ -74,7 +74,7 @@ def test_merged_layers_become_one_pixel_layer_that_looks_the_same(s):
     assert merge(s, "a", "t", "b") == "a"
     out = s.doc.layers[0]
     assert ids(s) == ["a"] and s.notes == []
-    assert (out.kind, out.name, out.blend, out.opacity, out.mask, out.effects, out.clip, out.visible) == ("pixels", "a", "normal", 1.0, None, [], False, True)
+    assert (out.kind, out.name[:5], out.blend, out.opacity, out.mask, out.effects, out.clip, out.visible) == ("pixels", "Bloom", "normal", 1.0, None, [], False, True)
     assert out.transform == Transform() and s.ctx.assets.size(out.asset) == (W, H)
     assert levels(before, look(s)) <= 1.01
 
@@ -113,6 +113,7 @@ def test_one_layer_merges_into_the_one_below(s):
     before = look(s)
     assert merge(s, "t") == "b"
     assert ids(s) == ["a", "b"] and layer(s, "b").kind == "pixels" and layer(s, "a").kind == "cppn"
+    assert layer(s, "b").name == "b"
     assert levels(before, look(s)) <= 1.51
 
 
@@ -138,9 +139,42 @@ def test_a_layer_in_between_that_overlaps_nothing_needs_no_note(s):
 
 def test_the_note_says_when_layers_were_blending_with_what_is_below(s):
     props(s, "b", blend="multiply")
-    props(s, "t", blend="multiply")
+    props(s, "t", blend="screen")
     merge(s, "b", "t")
+    assert layer(s, "b").blend == "normal"
     assert s.notes == ["Merged. The picture changed: merged layers were blending with layers below them."]
+
+
+@pytest.mark.parametrize("blend", ["multiply", "screen"])
+def test_layers_that_share_a_blend_mode_keep_it_when_that_keeps_the_picture(s, blend):
+    props(s, "b", blend=blend, opacity=0.7)
+    props(s, "t", blend=blend)
+    before = look(s)
+    merge(s, "b", "t")
+    assert layer(s, "b").blend == blend and s.notes == []
+    assert levels(before, look(s)) <= 2.01
+
+
+def test_the_bottom_layers_blend_mode_serves_when_the_ones_above_stay_inside_it(s):
+    """The bottom one covers all of the canvas, so what is over it blends with nothing else."""
+    s.apply({"op": "duplicate_layers", "copies": [{"id": "a", "copy": "m", "above": "a"}]})
+    s.apply({"op": "set_net", "id": "m", "props": {"coord_scale": 1.0}})
+    props(s, "m", blend="multiply")
+    props(s, "b", blend="multiply", opacity=0.6)
+    props(s, "t", visible=False)
+    before = look(s)
+    merge(s, "m", "b")
+    assert layer(s, "m").blend == "multiply" and s.notes == [] and levels(before, look(s)) <= 2.01
+
+
+def test_clipped_layers_keep_their_blend_mode_and_their_clip(s):
+    s.apply({"op": "duplicate_layers", "copies": [{"id": "b", "copy": "c", "above": "b"}]})
+    for i in ("b", "c"):
+        props(s, i, clip=True, blend="multiply")
+    before = look(s)
+    merge(s, "b", "c")
+    assert layer(s, "b").clip and layer(s, "b").blend == "multiply" and s.notes == []
+    assert levels(before, look(s)) <= 2.01
 
 
 @pytest.mark.parametrize("size", [(W, H), (1700, 200), (90, 160)])
@@ -151,6 +185,7 @@ def test_the_note_is_right_at_the_size_the_app_compares_at(s, monkeypatch, size)
     assert s.notes == []
     s.undo()
     props(s, "b", blend="multiply")
+    props(s, "t", blend="screen")
     merge(s, "b", "t")
     assert s.notes == [f"Merged. The picture changed: {BLENDED}."]
 
@@ -449,6 +484,28 @@ def test_out_of_memory_changes_nothing_and_says_so(s, monkeypatch):
     with pytest.raises(CommandError):
         merge(s, "a", "b")
     assert doc_to_json(s.doc) == before and s.notes == ["Not merged: this canvas needs more memory than there is."]
+
+
+def test_a_jump_in_the_history_across_a_merge_brings_all_of_it_back(s):
+    from cppn_studio.app.history import StepPictures
+
+    s.train_anchor("b")
+    s.apply({"op": "set_weights", "id": "b", "layer": 0, "neuron": 0, "input": 0, "value": 2.5})
+    start, before, picture = s.history()[1], _kept(s), look(s)
+    merge(s, "b", "t")
+    merged = s.history()[1]
+    props(s, "b", opacity=0.5)
+    s.apply({"op": "stamp_visible"})
+    rows, at = s.history()
+    assert [(r["label"], r["op"], r["layer"]) for r in rows[-3:]] == [("Merge layers", "merge_layers", "Bloom"), ("Change opacity", "set_layer", "Bloom"), ("Stamp visible", "stamp_visible", "Stamp")]
+    pictures = StepPictures(s)
+    while pictures.draw_next(lambda: False):
+        pass
+    assert set(pictures.kept) == {r["id"] for r in rows} and all(data for _, data in pictures.kept.values())
+    for _ in range(2):
+        assert s.jump(start) and _same(_kept(s), before) and levels(picture, look(s)) == 0
+        assert s.jump(at) and "b" not in _kept(s)
+    assert s.jump(merged) and ids(s) == ["a", "b"]
 
 
 # ---------------------------------------------------------------- random documents

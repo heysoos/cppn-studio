@@ -20,6 +20,7 @@ from cppn_studio.document.model import PASS_THROUGH, CPPNLayer, GroupLayer, Tran
 from cppn_studio.document.serialize import DocumentError, ProjectVersionError, doc_from_json, doc_to_json, validate
 from cppn_studio.effects.registry import effects
 from cppn_studio.net.coords import canvas_region
+from cppn_studio.paint import brush
 
 W, H = 60, 40
 
@@ -27,6 +28,7 @@ W, H = 60, 40
 @pytest.fixture
 def s(device, tmp_path, monkeypatch):
     """Five small layers, bottom first: "a" a network over the canvas, "b" a see-through one, "p" and "q" pixels, "t" text."""
+    monkeypatch.setattr(brush, "PAINT_LONG_SIDE", 2 * W)  # not 2048: making and reading those rasters took nearly all the time
     monkeypatch.setattr(ops, "PICTURE_PX", W)
     monkeypatch.setattr(merging, "PICTURE_PX", W)
     s = Session(device, tmp_path / "work", tmp_path / "home", seed=4)
@@ -132,10 +134,10 @@ def test_files(s, tmp_path):
     s.apply({"op": "fold_group", "id": "g", "folded": True})
     text, before = doc_to_json(s.doc), look(s)
     data = json.loads(text)
-    assert data["schema"] == 11 and [l.get("group") for l in data["layers"]] == [None, "g", "g", None, None, None]
+    assert data["schema"] == 12 and [l.get("group") for l in data["layers"]] == [None, "g", "g", None, None, None]
     assert doc_from_json(text) == s.doc
     with pytest.raises(ProjectVersionError):
-        doc_from_json(text.replace('"schema": 11', '"schema": 12'))
+        doc_from_json(text.replace('"schema": 12', '"schema": 13'))
     s.save(tmp_path / "g.cppn")
     s.open(tmp_path / "g.cppn")
     assert doc_to_json(s.doc) == text and layer(s, "g").folded and levels(before, look(s)) == 0

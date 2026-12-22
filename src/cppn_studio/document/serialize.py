@@ -64,7 +64,7 @@ def _has_groups(data: dict) -> bool:
 
 NEEDS_SCHEMA = (
     (10, _has_weight_groups),  # 10: groups of weights drawn their own way
-    (11, _has_groups),  # 11: groups of layers (kind "group", and each layer's `group`)
+    (12, _has_groups),  # 12: groups of layers (kind "group", and each layer's `group`)
 )
 NEWEST_SCHEMA = max(SCHEMA_VERSION, *(schema for schema, _ in NEEDS_SCHEMA))
 
