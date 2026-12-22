@@ -155,7 +155,9 @@
 - **Training Fourier networks is about 1.5x faster**, and they draw about 15% faster. The Structure goal and the
   weight anchor cost less in every network.
 
-## 0.3.1 (not released yet)
+## 0.3.1
+
+A speed update. Projects from 0.3.0 open and look the same.
 
 ### Speed
 
