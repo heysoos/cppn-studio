@@ -134,6 +134,11 @@
 - Fixed: a message that was not a JSON object ended the server and lost the unsaved document. It is now
   refused with an error.
 
+### Speed
+
+- **Training Fourier networks is about 1.5x faster**, and they draw about 15% faster. The Structure goal and the
+  weight anchor cost less in every network.
+
 ## 0.3.1 (not released yet)
 
 ### Speed

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import math
 
 import numpy as np
@@ -115,17 +116,19 @@ def luma(img: torch.Tensor) -> torch.Tensor:
     return img.mean(dim=-1)
 
 
+@functools.lru_cache(maxsize=4)
+def _ssim_window(dtype, device) -> torch.Tensor:
+    with torch.inference_mode(False):  # kept for training, whoever asks first
+        x = torch.arange(11, dtype=dtype, device=device) - 5
+        g = torch.exp(-(x**2) / (2 * 1.5**2))
+        return (g[:, None] * g[None, :] / g.sum() ** 2)[None, None]
+
+
 def ssim(a: torch.Tensor, b: torch.Tensor, weight: torch.Tensor | None = None) -> torch.Tensor:
     """Structural similarity of two (H, W) images in [0, 1], 11-pixel gaussian window."""
-    x = torch.arange(11, dtype=a.dtype, device=a.device) - 5
-    g = torch.exp(-(x**2) / (2 * 1.5**2))
-    window = (g[:, None] * g[None, :] / g.sum() ** 2)[None, None]
-
-    def blur(t):
-        return F.conv2d(F.pad(t[None, None], (5, 5, 5, 5), mode="replicate"), window)[0, 0]  # the edge repeats: no black border
-
-    mu_a, mu_b = blur(a), blur(b)
-    var_a, var_b, cov = blur(a * a) - mu_a**2, blur(b * b) - mu_b**2, blur(a * b) - mu_a * mu_b
+    planes = torch.stack([a, b, a * a, b * b, a * b])[:, None]  # blurred in one go; the edge repeats: no black border
+    mu_a, mu_b, aa, bb, ab = F.conv2d(F.pad(planes, (5, 5, 5, 5), mode="replicate"), _ssim_window(a.dtype, a.device))[:, 0].unbind(0)
+    var_a, var_b, cov = aa - mu_a**2, bb - mu_b**2, ab - mu_a * mu_b
     c2 = 0.03**2
     # Brightness is compared as SSIM compares it at mid-grey, at every level: the usual
     # (2ab + c1) / (a² + b² + c1) goes flat near black, so dark targets would barely pull.
@@ -295,8 +298,11 @@ def load_vgg(device) -> VGGFeatures:
 
 def weight_distance(net: nn.Module, original: dict[str, torch.Tensor]) -> torch.Tensor:
     """How far the weights have moved from `original`, relative to its size: 0 means untouched."""
-    moved = sum(((p - original[name]) ** 2).sum() for name, p in net.named_parameters())
-    return moved / sum((v**2).sum() for v in original.values()).clamp_min(1e-12)
+    names, params = zip(*net.named_parameters())
+    before = torch.cat([original[n].flatten() for n in names])  # all in one row: a few operations, not a few per tensor
+    moved = ((torch.cat([p.flatten() for p in params]) - before) ** 2).sum()
+    rest = [v.flatten() for n, v in original.items() if n not in names]  # buffers: they count in its size
+    return moved / (torch.cat([before, *rest]) ** 2).sum().clamp_min(1e-12)
 
 
 def gram(features: torch.Tensor) -> torch.Tensor:
