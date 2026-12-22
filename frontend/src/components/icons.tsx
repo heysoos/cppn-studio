@@ -178,6 +178,23 @@ export const StampIcon = () => (
     <path d="M3 14h10" />
   </Icon>
 );
+/** Quick mask: a dashed frame with a filled dot, as Photoshop's. */
+export const QuickMaskIcon = () => (
+  <Icon>
+    <rect x="2" y="3" width="12" height="10" rx="1.5" strokeDasharray="2.2 1.8" />
+    <circle cx="8" cy="8" r="2.8" fill="currentColor" stroke="none" />
+  </Icon>
+);
+export const MinusIcon = () => (
+  <Icon>
+    <path d="M3 8h10" />
+  </Icon>
+);
+export const CheckIcon = () => (
+  <Icon size={13}>
+    <path d="M3 8.5l3.5 3.5L13 4.5" />
+  </Icon>
+);
 /** Clip: the arrow a clipped row shows. */
 export const ClipIcon = ({ size }: { size?: number }) => (
   <Icon size={size}>

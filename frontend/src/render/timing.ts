@@ -5,7 +5,7 @@
 export type Timing = {
   /** ms since the page started (performance.now) */
   t: number;
-  what: "input" | "request" | "frame" | "upload" | "composite" | "stroke-shown" | "stroke-sent" | "stroke-settled";
+  what: "input" | "request" | "frame" | "upload" | "composite" | "quick-mask" | "ants" | "stroke-shown" | "stroke-sent" | "stroke-settled";
   layer?: string;
   kind?: string;
   /** how long it took, where that applies */

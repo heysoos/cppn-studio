@@ -10,12 +10,15 @@ import "./styles/history.css";
 import { createRoot } from "react-dom/client";
 import { App } from "./components/App";
 import { Gallery } from "./kit/Gallery";
+import { gate } from "./input/gate";
 import { runAudit, showAudit } from "./kit/audit";
 import { installHelp } from "./kit/help";
 import { connect } from "./net/socket";
+import "./state/remembered";
 import { useApp } from "./state/store";
 import { applyTheme, savedTheme } from "./themes";
 
+gate(window); // first, so that it hears an event before anything else on the window does
 const theme = savedTheme();
 applyTheme(theme);
 useApp.getState().setTheme(theme);

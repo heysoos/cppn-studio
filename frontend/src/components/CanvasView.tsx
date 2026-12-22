@@ -14,7 +14,7 @@ import { groupsAround, isGroup, orderOf } from "../layers/tree";
 import { Hold, swapped, type Shown } from "../render/hold";
 import { holdsAll } from "../render/strokes";
 import { timings } from "../render/timing";
-import { copyLayers, dropCopies } from "../actions";
+import { copyLayers, dropCopies, selectAll } from "../actions";
 import { lockMove, type Copy, type GroupMove } from "../multi";
 import { clickPick, layerUnder } from "../pick";
 import { rememberColours } from "../state/recent";
@@ -24,7 +24,12 @@ import { LoupeChip } from "../palette/ColourPicker";
 import { overBackground, paintDropper, setCanvasReader, showLoupe, withinView, type CanvasReader } from "../palette/eyedropper";
 import { copySource, heldByMerge, marks, mergeGroups, newGestureId, paints, selectedLayer, useApp, type AppState, type Brush, type Eyedropper } from "../state/store";
 import { changesColours, strokeCommand } from "../state/brush";
-import { dragMode, fillCommand, fillStops, snapAngle, marqueeLabel, marqueeOutlines, marqueeResult, paintSelection, selectionBounds, type Selection, type SelectionOp } from "../state/selection";
+import { dragMode, fillCommand, fillStops, snapAngle, marqueeLabel, marqueeOutlines, marqueeResult, paintSelection, selectionBounds, selectionFromDrag, selectionReady, type Selection, type SelectionOp } from "../state/selection";
+import { quickErases } from "../state/quick";
+import { holdEvent } from "../input/gate";
+import { holding, selectionPending, whenSelected } from "../state/selecting";
+import { onCover } from "../render/covers";
+import { QuickMask, type QuickStroke } from "../render/quickMask";
 import { Ants, MARCH_MS } from "../render/ants";
 import { clearedOn, onClearing } from "../render/clearing";
 import { Stamper, type Box as TipBox } from "../render/tips";
@@ -271,12 +276,15 @@ export function CanvasView() {
   const glRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
   const antsRef = useRef<HTMLCanvasElement>(null);
+  const quickRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     const wrap = wrapRef.current!;
     const glCanvas = glRef.current!;
     const overlay = overlayRef.current!;
     const antsCanvas = antsRef.current!;
+    const quickMask = new QuickMask(quickRef.current!);
+    let quickStroke: { stroke: QuickStroke; stamper: Stamper; last: [number, number] } | null = null; // a stroke being painted in Quick mask
     let compositor: Compositor;
     try {
       compositor = new Compositor(glCanvas);
@@ -386,6 +394,9 @@ export function CanvasView() {
       window.clearInterval(marchTimer);
       marchTimer = 0;
     };
+    let outlined: Selection | null = null;
+    /** The selection to outline: the one before while the picture of a new one is on its way. */
+    const drawable = (selection: Selection | null) => (!selection || selectionReady(selection) ? (outlined = selection) : outlined);
     /** Draw the outlines of `dragged` (a marquee being dragged: what it makes, and the box itself) or else of the selection. */
     const paintAnts = (dragged: Selection[] | null) => {
       const state = useApp.getState();
@@ -393,14 +404,14 @@ export function CanvasView() {
       const ctx = antsCanvas.getContext("2d")!;
       ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
       ctx.clearRect(0, 0, view.width, view.height);
-      const [shown, box] = draft?.tool === "marquee" ? (dragged ?? []) : [state.selection];
+      const [shown, box] = draft?.tool === "marquee" ? (dragged ?? []) : [state.quick ? null : drawable(state.selection)];
       if (!shown || !state.doc) return stopMarch();
       const aspect = state.doc.canvas.width_px / state.doc.canvas.height_px;
       const toScreen = (x: number, y: number): [number, number] => [view.width / 2 + (x - view.cx) * view.zoom, view.height / 2 + (y - view.cy) * view.zoom];
       const [left, top] = toScreen(-aspect, -1);
       const [right, bottom] = toScreen(aspect, 1);
       const byte = (c: [number, number, number]) => c.map((v) => Math.round(v * 255)) as [number, number, number];
-      const screen = { width: view.width, height: view.height, key: JSON.stringify(view) };
+      const screen = { ...view, key: JSON.stringify(view) };
       ants.draw(ctx, shown, screen, [left, top, right, bottom], toScreen, antsPhase, byte(antsInk.dark), byte(antsInk.light));
       if (box) boxAnts.draw(ctx, box, screen, [left, top, right, bottom], toScreen, antsPhase, byte(antsInk.dark), byte(antsInk.light));
       if (draft?.tool === "marquee") stopMarch();
@@ -452,8 +463,8 @@ export function CanvasView() {
       const shown = scene(state);
       compositor.settle(shown.doc, view, shown.renderKeys, shown.maskKeys);
       const layer = selectedLayer(state);
-      const brush = paints(state.tool) && layer ? state.brush : null;
-      const onMask = brush && layer && brushTarget(layer, brush.on) === "mask";
+      const brush = paints(state.tool) && (layer || state.quick) ? state.brush : null;
+      const onMask = brush && layer && !state.quick && brushTarget(layer, brush.on) === "mask";
       compositor.maskOnly = state.maskView && shown.doc.layers.some((l) => l.id === state.maskView) ? state.maskView : null;
       compositor.overlay = onMask && state.maskOverlay ? layer!.id : null;
       compositor.setEffectCatalogue(state.effectCatalogue);
@@ -465,15 +476,26 @@ export function CanvasView() {
       }
       const transforming = state.transforming && !!layer && !brush;
       const box = transforming ? boxFor(layer!, state.doc.canvas.width_px / state.doc.canvas.height_px, invalidate) : null;
-      const marquee = draft?.tool === "marquee" ? marqueeOutlines(draft.mode ?? "new", draft.base ?? null, draft.from, draft.to, state.marqueeShape, shiftHeld, altHeld) : null;
+      const inQuick = draft?.tool === "marquee" && !!state.quick; // the mask is shown already: only the box is drawn
+      const marquee = inQuick ? [selectionFromDrag(draft!.from, draft!.to, state.marqueeShape, false, false)].filter((s) => s !== null) : draft?.tool === "marquee" ? marqueeOutlines(draft.mode ?? "new", draft.base ?? null, draft.from, draft.to, state.marqueeShape, shiftHeld, altHeld) : null;
       const line = draft?.tool === "fill" && state.fill.mode !== "colour" ? ([draft.from, draft.to] as [[number, number], [number, number]]) : null;
       const onMaskFill = draft?.tool === "fill" && state.brush.on === "mask" && layer && brushTarget(layer, "mask") === "mask";
       const [hideC, showC] = ["#000000", "#ffffff"]; // theme-ok: a mask's black and white
       const colours: [string, string] = onMaskFill ? (state.brush.erase ? [hideC, showC] : [showC, hideC]) : [state.brush.colour, state.brush.background];
       const gradient: FillLook | null = line && state.fill.mode !== "colour" ? { kind: state.fill.mode, stops: fillStops(state.fill, onMaskFill ? "mask" : "layer", colours[0], colours[1]), opacity: state.fill.opacity * (onMaskFill ? 0.5 : 1), line, selection: state.selection } : null;
       drawOverlay(overlay, state.doc, view, { hover, brush }, { box, line, gradient });
-      paintAnts(marquee);
+      if (state.quick) {
+        const [left, top] = toDevice(-state.doc.canvas.width_px / state.doc.canvas.height_px, -1);
+        const [right, bottom] = toDevice(state.doc.canvas.width_px / state.doc.canvas.height_px, 1);
+        const ready = !state.selection || selectionReady(state.selection);
+        timings.time("quick-mask", () => quickMask.show({ selection: state.selection, ready, ack: state.lastAck, view: `${JSON.stringify(view)} ${glCanvas.width}x${glCanvas.height}`, look: state.quick!.view, toDevice, scale: view.zoom * view.dpr, frame: [left, top, right, bottom] }));
+      } else quickMask.clear();
+      timings.time("ants", () => paintAnts(marquee));
     };
+    const offCover = onCover(() => {
+      selectionMask = null; // (made without the picture)
+      invalidate();
+    });
 
     // Ask the engine for whatever is missing, but only once drags and zooms have gone quiet.
     // While a drag or a slider is held nothing is asked for: a layer being moved is drawn from the picture on
@@ -553,7 +575,7 @@ export function CanvasView() {
     const resize = () => {
       const rect = wrap.getBoundingClientRect();
       const dpr = window.devicePixelRatio || 1;
-      for (const canvas of [glCanvas, overlay, antsCanvas]) {
+      for (const canvas of [glCanvas, overlay, antsCanvas, quickRef.current!]) {
         canvas.width = Math.max(1, Math.round(rect.width * dpr));
         canvas.height = Math.max(1, Math.round(rect.height * dpr));
       }
@@ -614,6 +636,13 @@ export function CanvasView() {
         invalidate();
       }
       if (state.tool !== previous.tool || state.brush !== previous.brush || state.maskView !== previous.maskView || state.maskOverlay !== previous.maskOverlay || state.selectedId !== previous.selectedId || state.solo !== previous.solo || state.transforming !== previous.transforming || state.eyedropper !== previous.eyedropper) {
+        if (quickStroke && (!state.quick || state.tool !== previous.tool)) {
+          // left in the middle of a stroke (Esc, another tool): it is dropped
+          quickStroke = null;
+          quickMask.cancel();
+          drag = null;
+          release();
+        }
         showToolCursor();
         invalidate();
       }
@@ -743,6 +772,7 @@ export function CanvasView() {
       return found && !state.doc!.layers.some((l) => l.id === found) ? ([...(hold?.now ?? [])].at(-1) ?? null) : found;
     };
     // the last stroke's end, so Shift-click can draw straight on from it
+    const QUICK = "quick-mask"; // the id its last dab goes under
     let lastDab: { id: string; at: [number, number]; above?: string } | null = null;
     type Drag = { kind: "pan" | "move" | "rotate" | "scale" | "brush" | "marquee" | "fill" | "pick"; startX: number; startY: number; start: any; gesture: string; id?: string; on?: "mask" | "layer"; middle?: boolean; moved?: boolean } & Partial<Moving>;
     /** A drag that moves, turns or scales the selected layers: where each began, where the pointer
@@ -804,9 +834,20 @@ export function CanvasView() {
     };
     showToolCursor();
 
-    let holding = 1; // the button the drag began with, as in PointerEvent.buttons
+    // (a press that waited for the selection may be over by the time it is taken)
+    const capture = (event: PointerEvent) => {
+      try {
+        wrap.setPointerCapture(event.pointerId);
+      } catch {
+        // nothing to capture
+      }
+    };
+    const uncapture = (event: PointerEvent) => {
+      if (wrap.hasPointerCapture(event.pointerId)) wrap.releasePointerCapture(event.pointerId);
+    };
+    let button = 1; // the button the drag began with, as in PointerEvent.buttons
     const onPointerDown = (event: PointerEvent) => {
-      holding = event.button === 1 ? 4 : event.button === 2 ? 2 : 1;
+      button = event.button === 1 ? 4 : event.button === 2 ? 2 : 1;
       let state = useApp.getState();
       if (!state.doc) return;
       // the type overlay handles its own pointer: React's stopPropagation comes too late for this listener
@@ -821,11 +862,11 @@ export function CanvasView() {
         state = useApp.getState();
       }
       const layer = selectedLayer(state);
-      wrap.setPointerCapture(event.pointerId);
+      capture(event);
       event.preventDefault();
       // the eyedropper: asked for, the tool, or Alt with the brush or fill picks the brush colour
       const byTool = state.tool === "eyedropper" && !state.eyedropper && !panning ? paintDropper(event.altKey ? "background" : "colour") : null;
-      const dropper = state.eyedropper ?? byTool ?? (event.altKey && (state.tool === "brush" || state.tool === "fill") ? { pick: (colour: string) => useApp.getState().setBrush({ colour }) } : null);
+      const dropper = state.eyedropper ?? byTool ?? (event.altKey && !state.quick && (state.tool === "brush" || state.tool === "fill") ? { pick: (colour: string) => useApp.getState().setBrush({ colour }) } : null);
       if (dropper && !panning) {
         picking = dropper;
         drag = { kind: "pick", startX: 0, startY: 0, start: null, gesture: "" };
@@ -835,6 +876,37 @@ export function CanvasView() {
         readPick(dropper, false);
         release();
         if (dropper.without) endHold = state.holdGesture(); // a paint colour changes no picture: training goes on showing
+        return;
+      }
+      if (state.quick && !panning) {
+        const at = toDoc(event);
+        if (state.tool === "fill") {
+          // all of the mask at once
+          if (!quickErases(state)) selectAll();
+          else if (state.selection) state.setSelection(null, "Deselect");
+          return;
+        }
+        if (state.tool === "marquee") {
+          const mode = event.shiftKey ? "add" : event.altKey || quickErases(state) ? "subtract" : "add";
+          draft = { tool: "marquee", from: at, to: at, base: state.selection, mode };
+          drag = { kind: "marquee", startX: at[0], startY: at[1], start: null, gesture: "" };
+        } else {
+          const { brush } = state;
+          const from = event.shiftKey && lastDab?.id === QUICK ? lastDab.at : at;
+          const stroke: QuickStroke = { brush, erase: quickErases(state), seed: Math.floor(Math.random() * 2 ** 31), points: [from] };
+          const { zoom, dpr } = currentView();
+          const stamper = new Stamper(glCanvas.width, glCanvas.height, Math.max(0.5, (brush.size / 2) * zoom * dpr), brush, brush.flow, stroke.seed, toDevice(...from));
+          if (from !== at) {
+            stroke.points.push(at);
+            stamper.lineTo(...toDevice(...at));
+          }
+          quickStroke = { stroke, stamper, last: at };
+          quickMask.begin(stroke, stamper);
+          drag = { kind: "brush", startX: at[0], startY: at[1], start: null, gesture: "" };
+          invalidate();
+        }
+        release();
+        endHold = state.holdGesture();
         return;
       }
       const taken = state.tool === "move" || state.transforming ? state.selectedIds : marks(state.tool) ? [layer?.id] : [];
@@ -926,13 +998,13 @@ export function CanvasView() {
 
     const onPointerMove = (event: PointerEvent) => {
       // letting go of the drag's button while another is held comes as a move, not as pointerup
-      if (drag && !(event.buttons & holding)) return onPointerUp(event);
+      if (drag && !(event.buttons & button)) return onPointerUp(event);
       const state = useApp.getState();
       if (paints(state.tool)) {
         hover = toDoc(event);
         invalidate();
       }
-      if (!drag && state.tool === "marquee" && !spaceHeld) {
+      if (!drag && state.tool === "marquee" && !spaceHeld && !state.quick) {
         // a press inside the selection moves it
         wrap.style.cursor = dragMode(state.selection, toDoc(event), event.shiftKey, event.altKey, state.marqueeOp) === "move" ? "move" : toolCursor("marquee", false);
       }
@@ -968,6 +1040,20 @@ export function CanvasView() {
         invalidate();
         return;
       }
+      if (quickStroke) {
+        const { stroke: s, stamper } = quickStroke;
+        const at = (quickStroke.last = toDoc(event));
+        const last = s.points[s.points.length - 1];
+        if (Math.hypot(at[0] - last[0], at[1] - last[1]) >= s.brush.size / 16) {
+          s.points.push(at);
+          timings.time("input", () => {
+            stamper.lineTo(...toDevice(...at));
+            quickMask.stamped();
+          }, { note: "quick-stroke" });
+          invalidate();
+        }
+        return;
+      }
       if (drag.kind === "brush") {
         if (!stroke) return;
         stroke.last = hover!;
@@ -1000,9 +1086,24 @@ export function CanvasView() {
         if (p) readPick(p, true);
         endPick();
         if (p && useApp.getState().eyedropper === p) useApp.getState().setEyedropper(null);
-        wrap.releasePointerCapture(event.pointerId);
+        uncapture(event);
         release();
         return;
+      }
+      if (quickStroke) {
+        const { stroke: s, stamper, last } = quickStroke;
+        quickStroke = null;
+        if (s.points[s.points.length - 1] !== last) {
+          s.points.push(last);
+          stamper.lineTo(...toDevice(...last));
+        }
+        stamper.finish();
+        lastDab = { id: QUICK, at: last };
+        const { id: _id, colour: _colour, ...cmd } = strokeCommand(s.brush, "brush", "layer", "", s.points, s.seed);
+        // (finished on the canvas first: sending it brings on a new look at the state)
+        quickMask.finish(useApp.getState().lastSeq + 1);
+        useApp.getState().sendCmd({ ...cmd, on: "selection", erase: s.erase } as Command);
+        invalidate();
       }
       if (drag.kind === "brush" && stroke) {
         const s = stroke;
@@ -1063,7 +1164,7 @@ export function CanvasView() {
       }
       if (drag.kind === "pan" && drag.middle && !drag.moved) useApp.getState().requestFit(); // a middle click, not a drag
       altDown = event.altKey;
-      wrap.releasePointerCapture(event.pointerId);
+      uncapture(event);
       const moved = movesLayers(drag);
       drag = null;
       release();
@@ -1072,6 +1173,7 @@ export function CanvasView() {
 
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
+      if (holding()) return whenSelected(() => onWheel(event)); // a press that waits is to land where it was made
       const state = useApp.getState();
       const [x, y] = toDoc(event);
       const factor = Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.0015));
@@ -1122,7 +1224,16 @@ export function CanvasView() {
       if (!drag) showToolCursor();
     };
 
-    wrap.addEventListener("pointerdown", onPointerDown);
+    // a press that goes by the selection waits for one still on its way (and the rest of its drag with it: input/gate.ts)
+    const down = (event: PointerEvent) => {
+      const state = useApp.getState();
+      const paintsQuick = !!state.quick && paints(state.tool);
+      const bySelection = event.button === 0 && !spaceHeld && (state.tool === "marquee" || state.tool === "move" || marks(state.tool)) && !paintsQuick;
+      if (drag || !bySelection || !selectionPending(state)) return onPointerDown(event);
+      event.preventDefault();
+      holdEvent(event);
+    };
+    wrap.addEventListener("pointerdown", down);
     wrap.addEventListener("pointermove", onPointerMove);
     wrap.addEventListener("pointerup", onPointerUp);
     wrap.addEventListener("pointercancel", onPointerUp);
@@ -1159,6 +1270,7 @@ export function CanvasView() {
         const { layers, masks } = missing(state, currentView(), compositor.cached(), state as Shown);
         return layers.length + masks.length > 0;
       },
+      quickMask,
       store: useApp,
     };
 
@@ -1174,7 +1286,7 @@ export function CanvasView() {
       window.clearTimeout(pumpTimer);
       cancelAnimationFrame(frameHandle);
       stopMarch();
-      wrap.removeEventListener("pointerdown", onPointerDown);
+      wrap.removeEventListener("pointerdown", down);
       wrap.removeEventListener("pointermove", onPointerMove);
       wrap.removeEventListener("pointerup", onPointerUp);
       wrap.removeEventListener("pointercancel", onPointerUp);
@@ -1188,6 +1300,7 @@ export function CanvasView() {
       offNone();
       offPreview();
       offClearing();
+      offCover();
       release();
     };
   }, []);
@@ -1196,6 +1309,7 @@ export function CanvasView() {
   return (
     <div ref={wrapRef} className="canvas-view" data-tool={tool}>
       <canvas ref={glRef} className="canvas-gl" />
+      <canvas ref={quickRef} className="canvas-overlay" />
       <canvas ref={overlayRef} className="canvas-overlay" />
       <canvas ref={antsRef} className="canvas-overlay" />
       <TextOverlay />

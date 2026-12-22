@@ -16,13 +16,13 @@ function items(html: string): string[] {
 
 describe("the layer row menu", () => {
   it("groups the mask, clip and rasterize, then grouping, then the merges, then Delete layer alone", () => {
-    expect(items(menu(masked))).toEqual(["Paint mask", "Show mask", "Apply mask", "Delete mask", "Clip", "Rasterize", "—", "Group", "—", "Merge", "Merge visible", "Stamp visible", "—", "Delete layer"]);
-    expect(items(menu(cppn("a")))).toEqual(["Add mask", "Clip", "Rasterize", "—", "Group", "—", "Merge", "Merge visible", "Stamp visible", "—", "Delete layer"]);
+    expect(items(menu(masked))).toEqual(["Paint mask", "Show mask", "Apply mask", "Delete mask", "Clip", "Select pixels", "Rasterize", "—", "Group", "—", "Merge", "Merge visible", "Stamp visible", "—", "Delete layer"]);
+    expect(items(menu(cppn("a")))).toEqual(["Add mask", "Clip", "Select pixels", "Rasterize", "—", "Group", "—", "Merge", "Merge visible", "Stamp visible", "—", "Delete layer"]);
   });
 
   it("has Ungroup for a group, and nothing that needs pixels of its own", () => {
     const { net: _n, z: _z, train: _t, trained_steps: _s, ...base } = masked;
-    expect(items(menu({ ...base, kind: "group", folded: false }))).toEqual(["Paint mask", "Show mask", "Delete mask", "Clip", "—", "Group", "Ungroup", "—", "Merge", "Merge visible", "Stamp visible", "—", "Delete group"]);
+    expect(items(menu({ ...base, kind: "group", folded: false }))).toEqual(["Paint mask", "Show mask", "Delete mask", "Clip", "Select pixels", "—", "Group", "Ungroup", "—", "Merge", "Merge visible", "Stamp visible", "—", "Delete group"]);
   });
 
   it("names the clip it releases", () => {

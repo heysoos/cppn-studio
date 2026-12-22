@@ -60,7 +60,7 @@ function TipPicture({ name }: { name: TipName }) {
   return <canvas ref={ref} width={TILE_W} height={TILE_H} aria-hidden="true" />;
 }
 
-function TipTiles({ names, brush, setBrush }: { names: TipName[]; brush: Brush; setBrush: (patch: Partial<Brush>) => void }) {
+export function TipTiles({ names, brush, setBrush }: { names: TipName[]; brush: Brush; setBrush: (patch: Partial<Brush>) => void }) {
   return (
     <div
       className="tip-tiles"
@@ -138,11 +138,20 @@ export function AboveTag({ layer }: { layer: Layer }) {
   );
 }
 
+/** The meters every brush has. `strength`: the opacity's help. */
+export function brushMeters(brush: Brush, setBrush: (patch: Partial<Brush>) => void, heightPx: number, strength = "The most a stroke covers, however often it goes over a place.") {
+  const size = <Slider icon={<Icon name="sizeup" size={12} />} label="Size" value={brush.size} min={SIZE_RANGE[0]} max={SIZE_RANGE[1]} log displayScale={heightPx / 2} digits={0} suffix=" px" resetTo={DEFAULT_BRUSH.size} help="The brush's width in canvas pixels; it keeps its share of the canvas if the canvas is resized." onChange={(v) => setBrush({ size: v })} />;
+  const hardness = <Slider icon={<Icon name="hardness" size={12} />} label="Hardness" value={brush.hardness} min={0} max={1} displayScale={100} digits={0} suffix="%" resetTo={TIP_PRESETS[brush.tipName].tip.hardness} help="How much of the tip is solid before it fades to its edge." onChange={(v) => setBrush({ hardness: v })} />;
+  const opacity = <Slider icon={<Icon name="opacity" size={12} />} label="Opacity" value={brush.opacity} min={0.01} max={1} displayScale={100} digits={0} suffix="%" resetTo={1} help={strength} onChange={(v) => setBrush({ opacity: v })} />;
+  return { size, hardness, opacity };
+}
+
 export function BrushBar() {
   const tool = useApp((s) => s.tool);
   const brush = useApp((s) => s.brush);
   const setBrush = useApp((s) => s.setBrush);
   const layer = useApp(selectedLayer);
+  const quick = useApp((s) => !!s.quick); // it has a bar of its own
   const maskView = useApp((s) => s.maskView);
   const setMaskView = useApp((s) => s.setMaskView);
   const overlay = useApp((s) => s.maskOverlay);
@@ -150,12 +159,12 @@ export function BrushBar() {
   const [more, toggleMore] = useFold("Brush tip", true);
   const heightPx = useApp((s) => s.doc?.canvas.height_px ?? 1000);
   // a mask offers only the mask tips: one left over from painting pixels gives way to the hard round
-  const onMaskNow = !!layer && paints(tool) && brushTarget(layer, brush.on) === "mask";
+  const onMaskNow = !quick && !!layer && paints(tool) && brushTarget(layer, brush.on) === "mask";
   useEffect(() => {
     const patch = onMaskNow ? forMask(brush) : null;
     if (patch) setBrush(patch);
   }, [onMaskNow, brush.tipName]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!paints(tool)) return null;
+  if (!paints(tool) || quick) return null;
   if (!layer) {
     return (
       <div className="brush-bar">
@@ -167,9 +176,7 @@ export function BrushBar() {
   const on = target === "mask" ? "mask" : "layer";
   const pick = <PixelsOrMask brush={brush} setBrush={setBrush} />;
   if (target === "locked" && tool === "eraser") return <LockedBar layer={layer} pick={pick} />;
-  const size = <Slider icon={<Icon name="sizeup" size={12} />} label="Size" value={brush.size} min={SIZE_RANGE[0]} max={SIZE_RANGE[1]} log displayScale={heightPx / 2} digits={0} suffix=" px" resetTo={DEFAULT_BRUSH.size} help="The brush's width in canvas pixels; it keeps its share of the canvas if the canvas is resized." onChange={(v) => setBrush({ size: v })} />;
-  const hardness = <Slider icon={<Icon name="hardness" size={12} />} label="Hardness" value={brush.hardness} min={0} max={1} displayScale={100} digits={0} suffix="%" resetTo={TIP_PRESETS[brush.tipName].tip.hardness} help="How much of the tip is solid before it fades to its edge." onChange={(v) => setBrush({ hardness: v })} />;
-  const opacity = <Slider icon={<Icon name="opacity" size={12} />} label="Opacity" value={brush.opacity} min={0.01} max={1} displayScale={100} digits={0} suffix="%" resetTo={1} help="The most a stroke covers, however often it goes over a place." onChange={(v) => setBrush({ opacity: v })} />;
+  const { size, hardness, opacity } = brushMeters(brush, setBrush, heightPx);
 
   if (on === "mask") {
     return (

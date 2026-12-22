@@ -2,7 +2,7 @@
 // changes how cached rasters are composited.
 import { isText } from "../text/model";
 import { convertLabel, convertText } from "../text/convert";
-import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { chooseImages, onFrame, send } from "../net/socket";
 import { placeMenu } from "../place";
@@ -19,11 +19,12 @@ import { showingArtwork, toMerge } from "../layers/merge";
 import { pressRow, useRowDrag } from "../layers/rowDrag";
 import { groupsAround, isGroup, isLowest, mustIsolate, orderOf, PASS_THROUGH, shownBlend, unfolded } from "../layers/tree";
 import { TextThumb } from "../text/CharacterBar";
-import { afterTransform, applyMask, chooseTool, duplicateSelected, groupSelected, mergeSelected, mergeVisible, rasterize, stampVisible, ungroupSelected } from "../actions";
+import { afterTransform, applyMask, chooseTool, duplicateSelected, groupSelected, mergeSelected, mergeVisible, rasterize, selectPixels, stampVisible, ungroupSelected } from "../actions";
+import { ctrlOver, pickPixels } from "../layers/pickPixels";
 import { liveRun, trainingMark } from "../training";
 import { BlendPicker } from "./BlendPicker";
 import { IconButton, pretty, Segmented } from "./controls";
-import { ApplyMaskIcon, BrushIcon, ClipIcon, CopyIcon, DeleteMaskIcon, EyeIcon, FoldIcon, FolderIcon, GoToIcon, ImageIcon, MaskIcon, MergeIcon, MergeVisibleIcon, PixelsIcon, StampIcon, StopIcon, PlusIcon, TargetIcon, TrashIcon, TypeIcon, UngroupIcon } from "./icons";
+import { ApplyMaskIcon, BrushIcon, ClipIcon, CopyIcon, DeleteMaskIcon, EyeIcon, FoldIcon, FolderIcon, GoToIcon, ImageIcon, MarqueeIcon, MaskIcon, MergeIcon, MergeVisibleIcon, PixelsIcon, StampIcon, StopIcon, PlusIcon, TargetIcon, TrashIcon, TypeIcon, UngroupIcon } from "./icons";
 
 const THUMB = 40;
 
@@ -75,7 +76,7 @@ export function opacityProps(layer: Pick<Layer, "id" | "opacity">, sendCmd: (cmd
 /** The last small picture of each layer. */
 const lastThumbs = new Map<string, RawPicture>();
 
-export function Thumb({ layer, view = "list", painting, onPick }: { layer: Layer; view?: string; painting?: boolean; onPick?: () => void }) {
+export function Thumb({ layer, view = "list", painting, onPick, attrs }: { layer: Layer; view?: string; painting?: boolean; onPick?: () => void; attrs?: HTMLAttributes<HTMLElement> }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const raw = useRef<RawPicture | null>(lastThumbs.get(layer.id) ?? lastThumbs.get(copySource(layer.id) ?? "") ?? null); // a new copy shows its source's until its own is here
   const [got, setGot] = useState(0);
@@ -108,7 +109,7 @@ export function Thumb({ layer, view = "list", painting, onPick }: { layer: Layer
   // the layer's effects are added here, as the canvas adds them: an edit shows at once
   useEffect(() => drawOwnLook(ref.current, raw.current, layer), [got, look, catalogue]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return <canvas ref={ref} className="layer-thumb" width={width} height={height} data-painting={painting || undefined} onClick={onPick} />;
+  return <canvas ref={ref} className="layer-thumb" width={width} height={height} data-painting={painting || undefined} onClick={onPick} {...attrs} />;
 }
 
 // Press on an eye, solo dot or target and drag over the others: every row passed takes the first one's new state.
@@ -146,6 +147,8 @@ function SweepButton({ kind, on, apply, title, help, keys = SWEEP_KEYS, classNam
     </button>
   );
 }
+
+const SELECT_KEYS = "`Ctrl`-click selects its pixels: `Shift` adds, `Alt` subtracts, both intersect";
 
 const KIND_LABEL = { cppn: "CPPN", pixels: "Pixel", image: "Image", text: "Text", group: "Group" } as const;
 
@@ -227,6 +230,7 @@ export function RowMenu({ layer, at, onClose }: { layer: Layer; at: { x: number;
         item(<MaskIcon />, "Add mask", paintMask)
       )}
       {item(<ClipIcon />, layer.clip ? "Release" : "Clip", () => sendCmd({ op: "set_layer", id: layer.id, props: { clip: !layer.clip } }), { disabled: isLowest(layers, layer) && !layer.clip, keys: "Alt+click" })}
+      {item(<MarqueeIcon />, "Select pixels", () => selectPixels(layer.id, "layer"), { keys: "Ctrl+click" })}
       {!group && !hasPixels(layer) && item(<PixelsIcon />, "Rasterize", () => rasterize(layer.id))}
       {isText(layer) && item(<TypeIcon />, convertLabel(layer), () => convertText(layer))}
       <li role="separator" className="menu-sep" />
@@ -256,7 +260,7 @@ function Row({ layer, layers }: { layer: Layer; layers: Layer[] }) {
   const maskShown = useApp((s) => s.maskView === layer.id);
   const brushOn = useApp((s) => s.brush.on);
   // which of this layer's pictures the brush paints: outlined while the brush is the tool
-  const paintingOn = useApp((s) => (paints(s.tool) && s.selectedId === layer.id && layer.mask ? s.brush.on : null));
+  const paintingOn = useApp((s) => (paints(s.tool) && !s.quick && s.selectedId === layer.id && layer.mask ? s.brush.on : null));
   const training = useApp((s) => trainingMark(s.training, layer.id));
   const muted = useApp((s) => !!s.doc && isSoloing(s.doc, s.solo) && !soloShows(s.doc.layers, s.solo, layer));
   const soloed = useApp((s) => s.solo.includes(layer.id));
@@ -311,7 +315,7 @@ function Row({ layer, layers }: { layer: Layer; layers: Layer[] }) {
       }}
       onPointerDown={(e) => {
         // Shift-click selects a run of layers, Ctrl-click adds or removes one; what is then changed applies to all of them.
-        // (Ctrl-click on the picture or folder alone is for selecting its pixels: it would be taken here first.)
+        // (Ctrl-click on the picture or folder selects its pixels: see pickPixels)
         if (e.button !== 0 || renaming) return;
         const mode = e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "only";
         const alone = mode === "only" && useApp.getState().selectedIds.length > 1 && selected; // pressed among several: they are dragged together
@@ -368,12 +372,13 @@ function Row({ layer, layers }: { layer: Layer; layers: Layer[] }) {
           >
             <FoldIcon />
           </button>
-          <span className="group-folder">
+          <span className="group-folder" {...pickPixels(layer.id, "layer")} {...helpAttrs(layer.name, `Group${layer.target ? ", training target" : ""}.`, SELECT_KEYS)}>
             <FolderIcon size={20} />
           </span>
         </>
-      ) : layer.kind === "text" ? <TextThumb layer={layer} /> : <Thumb
+      ) : layer.kind === "text" ? <TextThumb layer={layer} attrs={pickPixels(layer.id, "layer")} /> : <Thumb
         layer={layer}
+        attrs={{ ...pickPixels(layer.id, "layer"), ...helpAttrs(layer.name, `${KIND_LABEL[kind]} layer${layer.target ? ", training target" : ""}.`, SELECT_KEYS) }}
         painting={paintingOn === "layer"}
         onPick={() => {
           if (brushOn !== "layer") setBrush({ on: "layer", erase: false });
@@ -436,8 +441,9 @@ function Row({ layer, layers }: { layer: Layer; layers: Layer[] }) {
           data-active={maskShown || undefined}
           data-painting={paintingOn === "mask" || undefined}
           title="Mask"
-          {...helpAttrs("Mask", group ? "The group's mask." : "The layer's mask.", "Click paints on it · `Alt`-click shows the mask itself")}
+          {...helpAttrs("Mask", group ? "The group's mask." : "The layer's mask.", "Click paints on it · `Alt`-click shows the mask itself · `Ctrl`-click selects it")}
           aria-label="Layer mask"
+          {...pickPixels(layer.id, "mask")}
           onClick={(e) => {
             e.stopPropagation();
             if (e.altKey) return setMaskView(maskShown ? null : layer.id);
@@ -497,7 +503,11 @@ export function LayersPanel() {
   const setTargetView = useApp((s) => s.setTargetView);
   const transforming = useApp((s) => s.transforming);
   const gesture = useRef("");
-  const list = useRef<HTMLUListElement>(null);
+  const list = useRef<HTMLUListElement | null>(null);
+  const listRef = useCallback((ul: HTMLUListElement | null) => {
+    list.current = ul;
+    ctrlOver(ul);
+  }, []);
   // a layer selected elsewhere (on the canvas, by an undo) is kept in sight: the groups it is in unfold
   useEffect(() => {
     const layers = useApp.getState().doc?.layers ?? [];
@@ -604,7 +614,7 @@ export function LayersPanel() {
       {doc.layers.length === 0 ? (
         <p className="empty">No layers yet. Add a CPPN layer to start.</p>
       ) : (
-        <ul className="layer-list" ref={list}>
+        <ul className="layer-list" ref={listRef}>
           {[...unfolded(doc.layers)].reverse().map((layer) => (
             <Row key={layer.id} layer={layer} layers={doc.layers} />
           ))}

@@ -2,10 +2,10 @@
 import { brushTarget } from "../layers/kinds";
 import { helpAttrs } from "../kit/help";
 import { selectedLayer, useApp } from "../state/store";
-import { DEFAULT_FILL, invertSelection, type FillMode } from "../state/selection";
+import { DEFAULT_FILL, type FillMode } from "../state/selection";
 import { canvasRect } from "../render/scheduler";
 import { AboveTag, PixelsOrMask } from "./BrushBar";
-import { useUi } from "../actions";
+import { invertSelected, useUi } from "../actions";
 import { gradientCss } from "../palette/PaintPalette";
 import { Segmented, Slider } from "./controls";
 
@@ -35,7 +35,7 @@ function SelectionButtons() {
       <button type="button" className="button" onClick={all} {...helpAttrs("Select all", "Selects the whole canvas.", "`Ctrl+A`")}>
         All
       </button>
-      <button type="button" className="button" disabled={!selection} onClick={() => selection && setSelection(invertSelection(selection), "Invert selection")} {...helpAttrs("Invert", "Selects everything that was not selected, and nothing that was.", "`Ctrl+Shift+I`")}>
+      <button type="button" className="button" disabled={!selection} onClick={invertSelected} {...helpAttrs("Invert", "Selects everything that was not selected, and nothing that was.", "`Ctrl+Shift+I`")}>
         Invert
       </button>
       <button type="button" className="button" disabled={!selection} onClick={() => setSelection(null, "Deselect")} {...helpAttrs("Deselect", "Drops the selection: tools work on all of the layer again.", "`Ctrl+D` · `Esc` · `Ctrl+Shift+D` brings it back")}>
@@ -45,24 +45,31 @@ function SelectionButtons() {
   );
 }
 
-export function MarqueeBar() {
-  const tool = useApp((s) => s.tool);
+export function MarqueeShapes() {
   const shape = useApp((s) => s.marqueeShape);
   const setShape = useApp((s) => s.setMarqueeShape);
+  return (
+    <Segmented
+      value={shape}
+      options={[
+        { value: "rect", label: "Rectangle" },
+        { value: "ellipse", label: "Ellipse" },
+      ]}
+      onChange={setShape}
+      help="The shape a drag selects. The brush, fill and Delete stay inside it."
+    />
+  );
+}
+
+export function MarqueeBar() {
+  const tool = useApp((s) => s.tool);
+  const quick = useApp((s) => !!s.quick);
   const op = useApp((s) => s.marqueeOp);
   const setOp = useApp((s) => s.setMarqueeOp);
-  if (tool !== "marquee") return null;
+  if (tool !== "marquee" || quick) return null;
   return (
     <div className="brush-bar">
-      <Segmented
-        value={shape}
-        options={[
-          { value: "rect", label: "Rectangle" },
-          { value: "ellipse", label: "Ellipse" },
-        ]}
-        onChange={setShape}
-        help="The shape a drag selects. The brush, fill and Delete stay inside it."
-      />
+      <MarqueeShapes />
       <Segmented
         value={op}
         options={[
@@ -91,7 +98,8 @@ export function FillBar() {
   const fill = useApp((s) => s.fill);
   const setFill = useApp((s) => s.setFill);
   const layer = useApp(selectedLayer);
-  if (tool !== "fill") return null;
+  const quick = useApp((s) => !!s.quick);
+  if (tool !== "fill" || quick) return null;
   if (!layer) {
     return (
       <div className="brush-bar">

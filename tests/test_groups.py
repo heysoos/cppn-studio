@@ -1324,3 +1324,16 @@ def test_the_order_after_each_edit_is_what_the_page_works_out(s, monkeypatch):
         doc = copy.deepcopy(s.doc)
         getattr(s, f"_op_{cmd['op']}")(doc, cmd)
         assert [row(l) for l in doc.layers] == case["after"], case
+
+
+def test_selecting_the_pixels_of_a_group_selects_what_it_shows(s):
+    """After its effects and mask, without its opacity; and what is marked as target in it is left out."""
+    group(s, "p", "q", blend="multiply", opacity=0.3)
+    s.apply({"op": "paint", "id": "g", "on": "mask", "points": [[0.4, 0.3]], "size": 0.6, "opacity": 1.0, "erase": True})
+    s.apply({"op": "add_effect", "id": "g", "kind": "blur"})
+    want = layer_rgba(layer(s, "g"), s.doc.canvas, canvas_region(s.doc.canvas, W, H), s.ctx, bake_opacity=False)[..., 3]
+    s.apply({"op": "select_pixels", "id": "g", "on": "layer"})
+    grey, x0, y0 = s._as_picture(s.doc, s.doc.selection)
+    got = torch.zeros(H, W)
+    got[y0 : y0 + grey.shape[0], x0 : x0 + grey.shape[1]] = torch.from_numpy(grey.copy()).float() / 255
+    assert want.max() > 0.5 and (got - want.cpu()).abs().max() < 1 / 255 + 1e-6

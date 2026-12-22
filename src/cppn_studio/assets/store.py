@@ -264,6 +264,16 @@ class AssetStore:
         for key in [k for k in self._images if k[0] == asset_id]:
             del self._images[key]
 
+    def has(self, asset_id: str) -> bool:
+        return asset_id in self._paths
+
+    def rest(self, asset_id: str) -> None:
+        """Let go of a raster's pixels in memory, if its file is written: it is read again when asked for."""
+        job = self._writing.get(asset_id)
+        if job is None or job.done():
+            for key in [k for k in self._images if k[0] == asset_id]:
+                del self._images[key]
+
     def ids(self) -> list[str]:
         return sorted(self._paths)
 

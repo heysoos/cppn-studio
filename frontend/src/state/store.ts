@@ -7,11 +7,12 @@ import type { GradHistogram } from "../kit/gradChart";
 import type { Command, CopyAsked, Doc, EffectSpec, HistoryRow, Layer, Preset, ProjectInfo, RecentProject, ServerMessage, StateMessage, TrainEvent, TrainStatus, UndoInfo } from "../protocol";
 import { putBack, takeHold, type Held } from "../layers/placing";
 import { groupOf, orderOf, unfolded } from "../layers/tree";
-import { receiveHistory, receivePictures } from "../history/steps";
+import { maySelect, receiveHistory, receivePictures, useHistory } from "../history/steps";
 import { applyLocal } from "./applyCmd";
 import { viewAfterResize } from "../render/scheduler";
 import { brushOnPick } from "../layers/kinds";
 import { DEFAULT_BRUSH, type Brush } from "./brush";
+import { quickOff, staysQuick, type Quick } from "./quickMode";
 import { DEFAULT_FILL, sameSelection, selectionAfterDoc, type FillSettings, type Selection, type SelectionOp, type SelectionShape } from "./selection";
 
 /** The properties panel's tabs: all four for a CPPN layer, Layer and Effects for the others. */
@@ -122,8 +123,22 @@ export type AppState = {
   /** What a marquee drag does to the selection there is; Shift and Alt pick add or subtract for one drag. */
   marqueeOp: SelectionOp;
   setMarqueeOp: (op: SelectionOp) => void;
+  /** While on, the brush, the eraser and fill change the selection, shown as a mask (see quick.ts). */
+  quick: Quick | null;
+  /** The last edit sent whose selection only the engine can work out: until it is answered, `selection` is the one before. */
+  selecting: number;
+  /** Undos, redos and jumps in the history: how many were asked for, and how many the document here has had. */
+  stepsAsked: number;
+  stepsDone: number;
+  /** The last one asked for that may change the selection, and the last edit sent that does. */
+  stepSelecting: number;
+  selectionSent: number;
+  /** Ask for an undo, a redo or a jump. */
+  goStep: (message: { type: "undo" } | { type: "redo" } | { type: "jump"; step: number }) => void;
   /** The selection last dropped, for Reselect. */
   lastSelection: Selection | null;
+  /** The selection the last copy of pixels came from: a paste lands them there and selects them. */
+  copiedFrom: Selection | null;
   /** While set, a press on the canvas picks the colour under it, live as the pointer moves. */
   eyedropper: Eyedropper | null;
   setEyedropper: (eyedropper: Eyedropper | null) => void;
@@ -192,6 +207,9 @@ function withCopies(state: AppState, wanted: CopyAsked[]): Partial<AppState> {
     ...chosen(state, selectedIds),
   };
 }
+
+/** Whether an edit or an undo on its way brings a selection only the engine knows. (An undo that passes no change of the selection does not: what is done after it starts at once.) */
+export const selectionComing = (state: AppState): boolean => state.lastAck < state.selecting || state.stepsDone < state.stepSelecting;
 
 /** The selection as the user makes it: a layer the engine makes for an earlier edit no longer takes it. */
 export function chosen(state: AppState, selectedIds: string[]): Pick<AppState, "selectedIds" | "selectedId" | "picks"> {
@@ -305,6 +323,7 @@ function applyState(state: AppState, msg: StateMessage): Partial<AppState> {
     project: msg.project,
     recovery: msg.recovery ?? null,
     lastAck: Math.max(state.lastAck, msg.ack ?? 0),
+    stepsDone: Math.max(state.stepsDone, msg.stepped ?? 0),
     selectedId,
     selectedIds,
     // a deleted layer leaves the solo; a new one joins it, so what was just made can be seen
@@ -405,11 +424,13 @@ export const useApp = create<AppState>()((set, get) => ({
   transformEdit: null,
   setTransforming: (on) => {
     if (on && heldByMerge(get().selectedIds)) return;
-    set((state) => {
+    set((now) => {
+      const over = on ? quickOff(now) : {}; // Quick mask ends, and gives its tool back
+      const state = { ...now, ...over };
       if (!on) return { transforming: false, transformEdit: null, tool: state.transformEdit?.tool ?? state.tool };
       // with a tool that marks the canvas, a press would paint, fill or select instead of grabbing the box
       const aside = BOX_TOOLS.has(state.tool) ? undefined : (state.transformEdit?.tool ?? state.tool);
-      return { transforming: true, tool: aside ? "move" : state.tool, transformEdit: { gesture: newGestureId(), held: takeHold(state.doc ?? { layers: [] } as unknown as Doc, state.selectedIds), tool: aside } };
+      return { ...over, transforming: true, tool: aside ? "move" : state.tool, transformEdit: { gesture: newGestureId(), held: takeHold(state.doc ?? { layers: [] } as unknown as Doc, state.selectedIds), tool: aside } };
     });
   },
   cancelTransform: () => {
@@ -498,13 +519,14 @@ export const useApp = create<AppState>()((set, get) => ({
     if (isMerging(first) && first.merging!.ids.length && cmds.some((c) => c.op === "move_layer" || names(c, first.merging!.ids))) return first.notify(MERGING, "info");
     // a selection goes with its layer's pixels when the layer is moved, scaled or turned, in the same undo step
     const after = cmds.reduce(applyLocal, first.doc);
-    const followed = cmd.op === "set_selection" ? first.selection : selectionAfterDoc(first.selection, first.doc, after, first.selectedId);
+    // (one the engine is still working out stays where it will be)
+    const followed = cmd.op === "set_selection" || selectionComing(first) ? first.selection : selectionAfterDoc(first.selection, first.doc, after, first.selectedId);
     if (followed !== first.selection) cmds.push({ op: "set_selection", selection: followed, label: "Move selection" });
     const shared = gesture ?? (cmds.length > 1 ? newGestureId() : undefined);
     for (const each of cmds) {
       const state = get();
       const seq = state.lastSeq + 1;
-      set({ doc: applyLocal(state.doc!, each), lastSeq: seq, ...(each.op === "remove_layer" ? selectionAfterDelete(state, each.id) : {}), ...(each.op === "set_selection" && { selection: each.selection }), ...(each.op === "duplicate_layers" ? withCopies(state, each.copies) : {}), ...regrouped(state, each) });
+      set({ doc: applyLocal(state.doc!, each), lastSeq: seq, ...(each.op === "remove_layer" ? selectionAfterDelete(state, each.id) : {}), ...(each.op === "set_selection" && { selection: each.selection }), ...((each.op === "set_selection" || each.op === "select_pixels" || (each.op === "paint" && each.on === "selection")) && { selectionSent: seq }), ...((each.op === "select_pixels" || (each.op === "paint" && each.on === "selection")) && { selecting: seq }), ...(each.op === "duplicate_layers" ? withCopies(state, each.copies) : {}), ...regrouped(state, each) });
       sentAt.set(seq, state.picks);
       sender(shared ? { type: "cmd", seq, cmd: each, gesture: shared } : { type: "cmd", seq, cmd: each });
     }
@@ -529,6 +551,7 @@ export const useApp = create<AppState>()((set, get) => ({
   requestFit: () => set({ needsFit: true }),
   setTool: (tool) =>
     set((s) => {
+      if (s.quick) return staysQuick(tool) ? { tool } : { ...quickOff(s), tool }; // another tool ends Quick mask
       // choosing a tool leaves transform mode and puts an armed eyedropper away; the brush picked
       // on a live layer paints its mask
       const on = marks(tool) ? brushOnPick(selectedLayer(s), s.brush.on) : s.brush.on;
@@ -546,7 +569,21 @@ export const useApp = create<AppState>()((set, get) => ({
   setMarqueeShape: (marqueeShape) => set({ marqueeShape }),
   marqueeOp: "new",
   setMarqueeOp: (marqueeOp) => set({ marqueeOp }),
+  quick: null,
+  selecting: 0,
+  stepsAsked: 0,
+  stepsDone: 0,
+  stepSelecting: 0,
+  selectionSent: 0,
+  goStep: (message) => {
+    const { stepsAsked, stepsDone, lastAck, selectionSent } = get();
+    const step = stepsAsked + 1;
+    const selects = lastAck < selectionSent || maySelect(useHistory.getState(), step - stepsDone, message.type === "jump" ? message.step : undefined);
+    set({ stepsAsked: step, ...(selects ? { stepSelecting: step } : {}) });
+    sender({ ...message, asked: step });
+  },
   lastSelection: null,
+  copiedFrom: null,
   eyedropper: null,
   setEyedropper: (eyedropper) => set({ eyedropper }),
   fill: { ...DEFAULT_FILL },
@@ -573,7 +610,8 @@ export const useApp = create<AppState>()((set, get) => ({
   setMaskOverlay: (maskOverlay) => set({ maskOverlay }),
   setTheme: (theme) => set({ theme }),
   setStatus: (status) => set({ status }),
-  setConnected: (connected) => set({ connected }),
+  // (an undo asked for without a connection, or as it went, is not answered)
+  setConnected: (connected) => set((state) => ({ connected, stepsDone: state.stepsAsked })),
   notify: (text, kind = "info") => set({ message: { text, kind } }),
   clearMessage: () => set({ message: null }),
   beginExport: () => set({ exporting: { stage: "image", done: 0, total: 0 } }),
