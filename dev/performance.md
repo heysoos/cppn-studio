@@ -1,6 +1,7 @@
 # Performance
 
-Measure with `scripts/bench_app.py`; its `--versus OLD\src` runs two versions in turns. Never compare
+Measure with `scripts/bench_app.py`; its `--versus OLD\src` runs two versions in turns. `--versus` starts with the old version on a cooler card, which
+made unchanged training look 10-14% slower: check a surprise by running `--versus src`, or both in strict turns. Never compare
 two separate runs: a hot laptop card halves its clock, which once made unchanged code look 34% slower.
 For the canvas, open the app with `?timings` and read `window.__cppnTimings.log`.
 

@@ -173,8 +173,8 @@
 
 ### Speed
 
-- **Training Fourier networks is about 1.5x faster**, and they draw about 15% faster. The Structure goal and the
-  weight anchor cost less in every network.
+- **Training a network on Classic Fourier waves is about 1.5x faster**, and it draws about 15% faster. The other
+  waves gain a little. The Structure goal and the weight anchor cost less at small training sizes.
 
 ## 0.3.1
 
