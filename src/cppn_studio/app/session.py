@@ -215,6 +215,7 @@ class _Entry:
     op: str = ""
     names: dict = field(default_factory=dict)
     selects: bool = False  # it changes the selection: what goes by that waits for an undo of it
+    regroups: bool = False  # it changes which layers there are, their order or their groups: so does what goes by those
     # moves on when the step comes to lead somewhere else: a picture of it is then out of date
     version: int = field(default_factory=lambda: next(_numbers))
 
@@ -222,7 +223,7 @@ class _Entry:
         """The step as the History panel lists it: `on` is the same for two steps over the same layers."""
         layer = None if not self.names else next(iter(self.names.values())) if len(self.names) == 1 else f"{len(self.names)} layers"
         on = next(iter(self.names)) if len(self.names) == 1 else _digest(sorted(self.names)) if self.names else None
-        return {"id": self.id, "label": self.label, "op": self.op, "layer": layer, "on": on, **({"selects": True} if self.selects else {})}
+        return {"id": self.id, "label": self.label, "op": self.op, "layer": layer, "on": on, **({"selects": True} if self.selects else {}), **({"regroups": True} if self.regroups else {})}
 
 
 def _same_picture(a: dict, b: dict) -> bool:
@@ -655,9 +656,11 @@ class Session(TextOps, SelectionOps, MergeOps, GroupOps):
         if not touches_weights and doc_to_json(new_doc) == before:
             return created  # nothing changed (e.g. a palette put back as it was): no undo step to land on
         selects = new_doc.selection != self.doc.selection
+        regroups = [(l.id, l.group) for l in new_doc.layers] != [(l.id, l.group) for l in self.doc.layers]
         step = self._commit(new_doc, before, label, gesture, copy_from)
         if step is not None:
             step.selects = step.selects or selects
+            step.regroups = step.regroups or regroups
             self._name_step(step, cmd, created)
         self._applying_layer = None
         self._log_changes(before, gesture)

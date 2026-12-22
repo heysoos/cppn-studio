@@ -1364,3 +1364,15 @@ def test_a_masked_layer_reaches_as_far_as_its_mask_shows(s):
     assert s._extent(s.doc, layer(s, "a")) == canvas
     s.apply({"op": "set_mask_props", "id": "a", "props": {"invert": False, "linked": False}})
     assert s._extent(s.doc, layer(s, "a")) == canvas  # a mask that stays put is no part of the layer
+
+
+def test_the_history_says_which_steps_change_the_layers(s):
+    """What is done right after an undo of one waits for the layers it leaves; after any other it does not."""
+    s.apply({"op": "set_layer", "id": "a", "props": {"opacity": 0.5}})
+    s.apply({"op": "paint", "id": "p", "on": "layer", "points": [[0.0, 0.0]], "size": 0.2, "opacity": 1.0, "erase": False})
+    group(s, "p", "q")
+    s.apply({"op": "transform_layers", "ids": ["g"], "move": [0.1, 0]})
+    s.apply({"op": "move_layers", "ids": ["p"], "above": "g"})
+    s.apply({"op": "merge_layers", "ids": ["a", "b"]})
+    s.apply({"op": "remove_layer", "id": "t"})
+    assert [bool(row.get("regroups")) for row in s.history()[0]][-7:] == [False, False, True, False, True, True, True]

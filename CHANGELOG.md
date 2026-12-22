@@ -56,6 +56,7 @@
 - A group moves, turns, scales, copies, deletes and merges with all it holds, can be a target, and can be read by masks, image inputs and goals.
 - Layer export lists the groups each layer is in, and the MCP tools have commands for groups.
 - Projects with groups need 0.3.2; those without still open in 0.3.1.
+- Fixed: a key pressed right after an undo or redo that brings back or removes layers acted on the layers from before it.
 - Fixed: a run did not follow changes to the weights of a target layer, or to what its mask or image inputs read.
 - Fixed: inverting a layer's mask did not redraw what reads that layer's picture.
 - Fixed: a text layer read by an image input was drawn at the wrong size.

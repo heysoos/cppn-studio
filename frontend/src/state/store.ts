@@ -7,7 +7,7 @@ import type { GradHistogram } from "../kit/gradChart";
 import type { Command, CopyAsked, Doc, EffectSpec, HistoryRow, Layer, Preset, ProjectInfo, RecentProject, ServerMessage, StateMessage, TrainEvent, TrainStatus, UndoInfo } from "../protocol";
 import { putBack, takeHold, type Held } from "../layers/placing";
 import { groupOf, orderOf, unfolded } from "../layers/tree";
-import { maySelect, receiveHistory, receivePictures, useHistory } from "../history/steps";
+import { mayPass, receiveHistory, receivePictures, useHistory } from "../history/steps";
 import { applyLocal } from "./applyCmd";
 import { viewAfterResize } from "../render/scheduler";
 import { brushOnPick } from "../layers/kinds";
@@ -133,6 +133,9 @@ export type AppState = {
   /** The last one asked for that may change the selection, and the last edit sent that does. */
   stepSelecting: number;
   selectionSent: number;
+  /** The same for undos that may change which layers there are, and the last command that did. */
+  stepRegrouping: number;
+  layersSent: number;
   /** Ask for an undo, a redo or a jump. */
   goStep: (message: { type: "undo" } | { type: "redo" } | { type: "jump"; step: number }) => void;
   /** The selection last dropped, for Reselect. */
@@ -210,6 +213,13 @@ function withCopies(state: AppState, wanted: CopyAsked[]): Partial<AppState> {
 
 /** Whether an edit or an undo on its way brings a selection only the engine knows. (An undo that passes no change of the selection does not: what is done after it starts at once.) */
 export const selectionComing = (state: AppState): boolean => state.lastAck < state.selecting || state.stepsDone < state.stepSelecting;
+
+/** Whether an undo on its way may change which layers there are, their order or groups: what is done next waits for it
+ *  (see input/gate.ts), or it would be done to the layers from before. */
+export const layersComing = (state: AppState): boolean => state.stepsDone < state.stepRegrouping;
+
+/** The commands that change which layers there are, their order or their groups. */
+const REGROUPING = /^(add_(cppn|image|pixels|text)|remove_layer|duplicate_layers?|paste_layers|merge_\w+|stamp_visible|move_layers?|group|ungroup)$/;
 
 /** The selection as the user makes it: a layer the engine makes for an earlier edit no longer takes it. */
 export function chosen(state: AppState, selectedIds: string[]): Pick<AppState, "selectedIds" | "selectedId" | "picks"> {
@@ -546,7 +556,7 @@ export const useApp = create<AppState>()((set, get) => ({
     for (const each of cmds) {
       const state = get();
       const seq = state.lastSeq + 1;
-      set({ doc: applyLocal(state.doc!, each), lastSeq: seq, ...(each.op === "remove_layer" ? selectionAfterDelete(state, each.id) : {}), ...(each.op === "set_selection" && { selection: each.selection }), ...((each.op === "set_selection" || each.op === "select_pixels" || (each.op === "paint" && each.on === "selection")) && { selectionSent: seq }), ...((each.op === "select_pixels" || (each.op === "paint" && each.on === "selection")) && { selecting: seq }), ...(each.op === "duplicate_layers" ? withCopies(state, each.copies) : {}), ...regrouped(state, each) });
+      set({ doc: applyLocal(state.doc!, each), lastSeq: seq, ...(each.op === "remove_layer" ? selectionAfterDelete(state, each.id) : {}), ...(each.op === "set_selection" && { selection: each.selection }), ...((each.op === "set_selection" || each.op === "select_pixels" || (each.op === "paint" && each.on === "selection")) && { selectionSent: seq }), ...((each.op === "select_pixels" || (each.op === "paint" && each.on === "selection")) && { selecting: seq }), ...(REGROUPING.test(each.op) && { layersSent: seq }), ...(each.op === "duplicate_layers" ? withCopies(state, each.copies) : {}), ...regrouped(state, each) });
       sentAt.set(seq, state.picks);
       sender(shared ? { type: "cmd", seq, cmd: each, gesture: shared } : { type: "cmd", seq, cmd: each });
     }
@@ -595,11 +605,13 @@ export const useApp = create<AppState>()((set, get) => ({
   stepsDone: 0,
   stepSelecting: 0,
   selectionSent: 0,
+  stepRegrouping: 0,
+  layersSent: 0,
   goStep: (message) => {
-    const { stepsAsked, stepsDone, lastAck, selectionSent } = get();
+    const { stepsAsked, stepsDone, lastAck, selectionSent, layersSent } = get();
     const step = stepsAsked + 1;
-    const selects = lastAck < selectionSent || maySelect(useHistory.getState(), step - stepsDone, message.type === "jump" ? message.step : undefined);
-    set({ stepsAsked: step, ...(selects ? { stepSelecting: step } : {}) });
+    const passes = (what: "selects" | "regroups") => mayPass(what, useHistory.getState(), step - stepsDone, message.type === "jump" ? message.step : undefined);
+    set({ stepsAsked: step, ...((lastAck < selectionSent || passes("selects")) && { stepSelecting: step }), ...((lastAck < layersSent || passes("regroups")) && { stepRegrouping: step }) });
     sender({ ...message, asked: step });
   },
   lastSelection: null,

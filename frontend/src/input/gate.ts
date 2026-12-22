@@ -2,6 +2,7 @@
 // after it wait behind it, whatever they are for, and are then given to the page again in the order they
 // were made. So each finds the layer, the tool and the document as the ones before it left them.
 import { holding, whenSelected } from "../state/selecting";
+import { layersComing, useApp } from "../state/store";
 import { describe, isTextEntry, type Focused } from "./keys";
 
 const TYPES = ["pointerdown", "pointermove", "pointerup", "pointercancel", "click", "dblclick", "contextmenu", "keydown", "keyup"];
@@ -40,11 +41,20 @@ export function holdEvent(event: Event): void {
   whenSelected(() => target?.dispatchEvent(copy), { event: true, ends: PRESS_ENDS.has(type) || type === "keyup" });
 }
 
+/** Whether an event begins something: a press, or a key that is no modifier and no undo or redo (those may follow each
+ *  other at once). After an undo that may bring or take layers it waits to see them. */
+function begins(event: Event): boolean {
+  if (event.type === "pointerdown") return true;
+  if (event.type !== "keydown") return false;
+  const { key, ctrlKey, metaKey } = event as KeyboardEvent;
+  return !["Control", "Shift", "Alt", "Meta", "AltGraph"].includes(key) && !((ctrlKey || metaKey) && /^[zy]$/i.test(key));
+}
+
 /** Listen on `win` before anything else does. */
 export function gate(win: EventTarget): void {
   const onEvent = (event: Event) => {
     if (again.has(event)) return;
-    if (!holding()) {
+    if (!holding() && !(begins(event) && layersComing(useApp.getState()))) {
       if (event.type === "pointerdown" || PRESS_ENDS.has(event.type)) pressed = null;
       return;
     }

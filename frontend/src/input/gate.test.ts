@@ -7,7 +7,7 @@ import "../state/remembered";
 import { DEFAULT_BRUSH } from "../state/brush";
 import { dropHeld, holding, selectionPending } from "../state/selecting";
 import type { Selection } from "../state/selection";
-import { setSender, useApp } from "../state/store";
+import { layersComing, setSender, useApp } from "../state/store";
 import { cppn, doc, stateMsg } from "../testDocs";
 import { gate, holdEvent } from "./gate";
 import { onShortcut } from "./shortcuts";
@@ -39,7 +39,7 @@ beforeEach(() => {
   sent = [];
   dropHeld();
   setSender((m) => sent.push(m));
-  useApp.setState({ connected: true, doc: null, lastSeq: 0, lastAck: 0, selecting: 0, stepsAsked: 0, stepsDone: 0, stepSelecting: 0, selectionSent: 0, selectedId: null, selectedIds: [], selection: null, lastSelection: null, copiedFrom: null, quick: null, tool: "move", transforming: false, brush: { ...DEFAULT_BRUSH } });
+  useApp.setState({ connected: true, doc: null, lastSeq: 0, lastAck: 0, selecting: 0, stepsAsked: 0, stepsDone: 0, stepSelecting: 0, selectionSent: 0, stepRegrouping: 0, layersSent: 0, selectedId: null, selectedIds: [], selection: null, lastSelection: null, copiedFrom: null, quick: null, tool: "move", transforming: false, brush: { ...DEFAULT_BRUSH } });
   answer(null);
   sent = [];
   setCover("aa", { levels: [], width: 4, height: 4, strongest: 1 });
@@ -174,6 +174,44 @@ describe("an undo", () => {
     app().setSelection(null);
     undo();
     expect(selectionPending(app())).toBe(true);
+  });
+});
+
+describe("an undo that brings or takes layers", () => {
+  const step = (id: number, regroups = false) => ({ id, label: "x", op: "x", layer: null, on: null, ...(regroups && { regroups }) });
+
+  it("keeps the next key and press for the layers it leaves, in their order", async () => {
+    app().select("b");
+    useHistory.setState({ steps: [step(0), step(1), step(2, true)], at: 2 });
+    undo();
+    fire("keydown", { key: "Control", ctrlKey: true });
+    fire("keydown", { key: "Delete" });
+    fire("pointerdown", { buttons: 1 });
+    expect([did(), heard.length]).toEqual([["undo"], 0]);
+    answer(null);
+    await turn();
+    await turn();
+    expect([did(), heard.length]).toEqual([["undo", "remove_layer b"], 1]);
+  });
+  it("lets the next undo through, and waits for the last of them", () => {
+    useHistory.setState({ steps: [step(0), step(1, true), step(2)], at: 2 });
+    undo();
+    expect(layersComing(app())).toBe(false); // a stroke, a slider: what follows starts at once
+    fire("keydown", { key: "z", ctrlKey: true });
+    expect([did(), layersComing(app())]).toEqual([["undo", "undo"], true]);
+    answer(null);
+    useHistory.setState({ steps: [step(0), step(1), step(2, true)], at: 1 });
+    app().goStep({ type: "redo" });
+    expect(layersComing(app())).toBe(true);
+    answer(null);
+    app().goStep({ type: "jump", step: 2 });
+    expect(layersComing(app())).toBe(true);
+  });
+  it("knows of a group just made, which the history does not list yet", () => {
+    useHistory.setState({ steps: [step(0)], at: 0 });
+    app().sendCmd({ op: "group", ids: ["a"], id: "g", name: "G" });
+    undo();
+    expect(layersComing(app())).toBe(true);
   });
 });
 
