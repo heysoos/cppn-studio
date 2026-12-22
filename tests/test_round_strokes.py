@@ -45,7 +45,7 @@ def add(s, kind: str, where: dict) -> str:
     elif kind == "mask":
         layer = s.apply({"op": "add_cppn"})
     else:  # an image; "uneven": its pixels are twice as wide as high in the layer's own space
-        layer = s.apply({"op": "add_image", "asset": s.ctx.assets.add_array(np.zeros((800, 800, 4), np.uint8))})
+        layer = s.apply({"op": "add_image", "asset": s.ctx.assets.add_array(np.zeros((1600, 1600, 4), np.uint8))})
         if kind == "uneven":
             find(s, layer).frame = [-1.0, -0.5, 1.0, 0.5]
             s.new_history()
@@ -106,3 +106,61 @@ def test_a_selection_and_a_gradient_fill_keep_their_shape(session, where, kind):
     session.apply({"op": "fill", "id": layer, "on": on, "gradient": fades, "selection": disc})
     long, short = axes(shown(session, layer, on))
     assert long / short < 1.02
+
+
+TEXTURED = {
+    "chalk": {"shape": "chalk", "hardness": 0.6, "spacing": 0.06},
+    "spatter": {"shape": "spatter", "hardness": 0.9, "spacing": 0.6, "scatter": 0.4},
+    "scattered round": {"hardness": 0.5, "spacing": 0.5, "scatter": 0.8},
+    "scattered flat": {"hardness": 0.8, "roundness": 0.3, "angle": 30.0, "spacing": 0.4, "scatter": 0.6},
+}
+
+
+def textured(tip: str, **more) -> dict:
+    return {"op": "paint", "points": [[-0.2, -0.05], [0.0, 0.08], [0.2, 0.0]], "size": 0.2, "tip": TEXTURED[tip], "seed": 11, **more}
+
+
+def off(a: np.ndarray, b: np.ndarray) -> float:
+    """How much two strokes differ, as a share of the paint in `b`."""
+    return float(np.abs(a - b).sum() / b.sum())
+
+
+@pytest.mark.parametrize("tip", list(TEXTURED))
+@pytest.mark.parametrize("kind", ["pixels", "image", "uneven", "mask new", "mask linked", "mask unlinked"])
+@pytest.mark.parametrize("where", ["turned", "stretched, turned", "flipped", "flipped, stretched"])
+def test_a_strokes_texture_lies_along_the_canvas(session, where, kind, tip):
+    """The canvas shows a stroke stamped along its own axes: what is painted is the same, not the
+    pattern turned or flipped with the layer. A layer that lies straight gives what was shown."""
+    plain = add(session, "pixels", {})
+    session.apply(textured(tip, id=plain, on="layer"))
+    kind, _, link = kind.partition(" ")
+    layer, on = add(session, kind, PLACES[where]), "mask" if kind == "mask" else "layer"
+    if link in ("linked", "unlinked"):  # a mask that is there already, itself turned
+        white = session.ctx.assets.add_array(np.full((800, 1200), 255, np.uint8))
+        session.apply({"op": "set_mask", "id": layer, "mask": {"asset": white, "channel": "luma", "linked": link == "linked", "fill": 1.0, "transform": place({"rotation": 0.6})}})
+    session.apply(textured(tip, id=layer, on=on, erase=on == "mask"))
+    # (0.6 to 2 when the pattern turned with the layer; what is left is the edge of each grain)
+    assert off(shown(session, layer, on), shown(session, plain, "layer")) < (0.2 if kind == "uneven" else 0.12)
+
+
+@pytest.mark.parametrize("tip", list(TEXTURED))
+def test_erasing_a_textured_stroke_on_a_turned_layer_takes_it_away(session, tip):
+    layer = add(session, "pixels", PLACES["turned"])
+    alpha = lambda: session.ctx.assets.image(find(session, layer).asset)[..., 3] / 255.0  # noqa: E731
+    session.apply(textured(tip, id=layer, on="layer"))
+    painted = alpha()
+    session.apply(textured(tip, id=layer, on="layer", erase=True))
+    assert painted.max() == 1.0 and np.abs(alpha() - painted * (1 - painted)).max() < 0.01  # the eraser's pattern is the brush's
+
+
+@pytest.mark.parametrize("where", list(PLACES))
+def test_the_same_command_paints_the_same_pixels(session, where):
+    pixels = []
+    for _ in range(2):
+        layer = add(session, "pixels", PLACES[where])
+        session.apply(textured("spatter", id=layer, on="layer"))
+        pixels.append(session.ctx.assets.image(find(session, layer).asset))
+    assert np.array_equal(*pixels)
+    session.undo()
+    session.redo()
+    assert np.array_equal(session.ctx.assets.image(find(session, layer).asset), pixels[1])

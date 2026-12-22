@@ -46,6 +46,8 @@
 
 - Fixed: a round brush painted ovals on a layer whose picture is squeezed into its box, as a project
   file can place one.
+- Fixed: chalk, spatter and scattered strokes on a turned or flipped layer or mask changed their
+  pattern when the button was let go. They now stay as they were drawn.
 
 ### Training goals
 
