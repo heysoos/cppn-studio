@@ -58,6 +58,15 @@
   border-style: dashed;
 }
 
+/* Custom, with no group changed. */
+.init-tile[data-dim] > * {
+  opacity: 0.4;
+}
+
+.init-tile[data-dim]:hover > * {
+  opacity: 0.75;
+}
+
 /* Clicked, and the canvas is still drawing the layer the new way. */
 .init-tile[data-busy] {
   position: relative;

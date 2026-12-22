@@ -28,7 +28,7 @@ export function useWeights(layerId: string, paused = false, ref = false): Weight
       try {
         const response = await fetch(`/api/layers/${layerId}/weights${ref ? "?ref=1" : ""}`);
         if (live && response.ok) {
-          const got = decode(await response.json());
+          const got = { ...decode(await response.json()), asked: key };
           rememberWeights(layerId, ref, got);
           setView(got);
         }

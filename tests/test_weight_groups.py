@@ -14,7 +14,7 @@ import torch
 
 from cppn_studio.app.session import CommandError, Session
 from cppn_studio.document.model import NetworkSpec
-from cppn_studio.document.serialize import BIAS_DISTS, GROUP_DISTS, INITS, WEIGHT_GROUPS, DocumentError, doc_from_json, doc_to_json, validate
+from cppn_studio.document.serialize import BIAS_DISTS, GROUP_DISTS, INITS, WEIGHT_GROUPS, NEWEST_SCHEMA, SCHEMA_VERSION, DocumentError, ProjectVersionError, doc_from_json, doc_to_json, validate
 from cppn_studio.net.cppn import CPPNNet, _init, build_network, reroll_signature, shape_signature
 from cppn_studio.net.groups import _tensors, fill_groups, group_default
 from cppn_studio.net.weights import chain
@@ -198,8 +198,56 @@ def _same(a, b):
 def test_an_entry_is_filled_in_from_the_draw(session):
     _set(session, init_groups={"hidden": {"dist": "sparse"}})
     assert session.doc.layers[0].net.init_groups == {"hidden": {"dist": "sparse", "spread": 1.0, "per": "none", "nu": 3.0, "k": 3}}
+    _set(session, init_groups={"hidden": {"spread": 2.0}})
+    assert session.doc.layers[0].net.init_groups["hidden"] == {"dist": "sparse", "spread": 2.0, "per": "none", "nu": 3.0, "k": 3}
     _set(session, init_weight=4.0, init="normal", init_groups={"readout": {"dist": "uniform"}})  # whatever the order
     assert session.doc.layers[0].net.init_groups["readout"]["spread"] == 8.0
+
+
+def test_a_change_to_one_group_leaves_the_others(session):
+    _set(session, init_groups={"hidden": {"dist": "sparse"}, "biases": {"spread": 2.0}})
+    before = session.doc.layers[0].net.init_groups
+    _set(session, init_groups={"inputs": {"dist": "normal"}})
+    after = session.doc.layers[0].net.init_groups
+    assert {g: after[g] for g in before} == before and after["inputs"]["dist"] == "normal"
+    _set(session, init_groups={"hidden": None})  # one group back to the draw's
+    assert list(session.doc.layers[0].net.init_groups) == ["inputs", "biases"]
+    _set(session, init_groups={})
+    assert list(session.doc.layers[0].net.init_groups) == ["inputs", "biases"]
+    _set(session, init_groups=None)  # all of them
+    assert session.doc.layers[0].net.init_groups == {}
+
+
+@pytest.mark.parametrize("init", INITS)
+def test_a_group_with_the_draws_own_settings_is_not_changed(session, init):
+    _set(session, init=init)
+    plain = _weights(session)
+    default = {g: group_default(session.doc.layers[0].net, g) for g in WEIGHT_GROUPS}
+    for groups in ({g: {} for g in WEIGHT_GROUPS}, default, {"biases": {"k": 9}}, {"hidden": {"nu": 7.0}} if init != "student_t" else {}):
+        _set(session, init_groups=groups)
+        assert session.doc.layers[0].net.init_groups == {} and _same(_weights(session), plain)
+    _set(session, init_groups={"hidden": {"dist": "uniform"}})
+    _set(session, init_groups={"hidden": {"dist": default["hidden"]["dist"]}})  # and back
+    assert session.doc.layers[0].net.init_groups == {} and _same(_weights(session), plain)
+
+
+def test_a_heavy_tail_is_finite_at_the_ends_of_its_range():
+    for nu in (0.01, 1e6):
+        w = _state(_with(_spec(), hidden={"dist": "student_t", "nu": nu}))["hidden.0.weight"]
+        assert torch.isfinite(w).all()
+
+
+def test_only_a_file_with_changed_groups_needs_the_newer_schema(session):
+    """0.3.1 reads schema 9 and knows no init_groups: it must open the first file and refuse the second."""
+    data = json.loads(doc_to_json(session.doc))
+    assert data["schema"] == SCHEMA_VERSION == 9 and "init_groups" not in data["layers"][0]["net"]
+    _set(session, init_groups={"hidden": {"dist": "sparse"}})
+    text = doc_to_json(session.doc)
+    assert json.loads(text)["schema"] == 10 == NEWEST_SCHEMA and doc_from_json(text) == session.doc
+    _set(session, init_groups=None)
+    assert json.loads(doc_to_json(session.doc))["schema"] == 9
+    with pytest.raises(ProjectVersionError, match="newer"):
+        doc_from_json(text.replace('"schema": 10', '"schema": 11'))
 
 
 def test_picking_a_draw_sets_every_group_again(session):
@@ -226,11 +274,15 @@ def test_picking_a_draw_sets_every_group_again(session):
         {"hidden": {"k": 0}},
         {"hidden": {"k": 2.5}},
         {"hidden": {"width": 2}},
+        {"hidden": {"spread": 1e308}},
+        {"hidden": {"spread": 10**400}},
+        {"hidden": {"dist": "student_t", "nu": 10**400}},
+        {"hidden": {"dist": "student_t", "nu": 1e-300}},
+        {"hidden": {"dist": "sparse", "k": 10**400}},
         {"hidden": "sparse"},
         ["hidden"],
-        None,
     ],
-    ids=str,
+    ids=lambda g: str(g)[:60],
 )
 def test_bad_values_are_refused_and_change_nothing(session, groups):
     before, weights = doc_to_json(session.doc), _weights(session)
@@ -241,7 +293,7 @@ def test_bad_values_are_refused_and_change_nothing(session, groups):
 
 def test_bias_distributions(session):
     for dist in BIAS_DISTS:
-        _set(session, init_groups={"biases": {"dist": dist}})
+        _set(session, init_groups={"biases": {"dist": dist, "spread": 2.0}})
         assert session.doc.layers[0].net.init_groups["biases"]["dist"] == dist
 
 
@@ -270,7 +322,7 @@ def test_saved_and_opened_again(session, device, tmp_path):
 
 def test_a_file_from_before_has_no_changed_groups(session):
     data = json.loads(doc_to_json(session.doc))
-    del data["layers"][0]["net"]["init_groups"]
+    assert "init_groups" not in data["layers"][0]["net"]
     assert doc_from_json(json.dumps(data)).layers[0].net.init_groups == {}
 
 
@@ -287,7 +339,7 @@ def test_a_copy_keeps_its_groups(session):
     a, b = session.doc.layers
     assert a.net.init_groups == b.net.init_groups and a.net.init_groups is not b.net.init_groups
     assert _same(_weights(session, 0), _weights(session, 1))
-    session.apply({"op": "set_net", "id": b.id, "props": {"init_groups": {}}})
+    session.apply({"op": "set_net", "id": b.id, "props": {"init_groups": None}})
     kept = next(l for l in session.doc.layers if l.id == a.id)
     assert kept.net.init_groups == a.net.init_groups != {}
 

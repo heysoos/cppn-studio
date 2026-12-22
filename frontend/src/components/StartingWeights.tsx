@@ -5,11 +5,11 @@
 // Pictures take the canvas's shape. While the pad is dragged the picture and the histogram follow
 // it; the network changes when the drag ends. Last, folded away, the draw group by group (WeightGroups).
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
-import type { CPPNLayer, InitScheme, NetworkSpec, WeightGroup } from "../protocol";
+import type { CPPNLayer, GroupChanges, InitScheme, NetChanges, NetworkSpec, WeightGroup } from "../protocol";
 import { DEFAULT_NET } from "../protocol";
 import { helpAttrs } from "../kit/help";
 import { Block } from "../kit/Card";
-import { useFold } from "../kit/fold";
+import { setFold, useFold } from "../kit/fold";
 import { Setting } from "../kit/Setting";
 import { onFrame, onMessage, send } from "../net/socket";
 import { Paced, PictureTargets } from "../render/livePictures";
@@ -19,13 +19,14 @@ import { useApp } from "../state/store";
 import { redrawn, type Busy } from "../weights/busy";
 import { initTiles, rememberTile } from "../weights/initTiles";
 import { paramTotal, rulerMax } from "../weights/draws";
-import { DRAG_MOST, dragShare, groupsChanged, groupsIn, joinParts, sampleGroup, sampleParts, splitParts } from "../weights/groups";
+import { DRAG_MOST, groupsChanged, groupsIn, joinParts, samplePart, sampleParts, splitParts, type Groups } from "../weights/groups";
+import { settled, type Settling } from "../weights/settling";
 import { useWeights } from "../weights/useWeights";
-import { allParams, type WeightsView } from "../weights/view";
+import { allParams } from "../weights/view";
 import { Button } from "./controls";
 import { DiceIcon, WeightsIcon } from "./icons";
 import { css, InitGlyph, useCanvas } from "./InitGlyph";
-import { PER_GROUP, WeightGroups, type Groups } from "./WeightGroups";
+import { PER_GROUP, showCard, WeightGroups } from "./WeightGroups";
 import { countLabel, WeightsHistogram } from "./WeightsHistogram";
 import { RestoreIcons, StatusChip } from "./WeightsStatus";
 
@@ -36,7 +37,6 @@ const FIXED: InitScheme[] = ["classic", "xavier", "kaiming"];
 
 const PREVIEW_PX = 112; // the long side of each preview, drawn by the engine
 const SETTLE_MS = 60; // the tiles are asked for again shortly after a change
-const SETTLED_MS = 3000; // sampled numbers give way to the engine's by then
 const STUCK_MS = 1500; // a drag picture that never comes back stops holding up the next
 let initReq = 4_000_000;
 /** The layer drawn the chosen way with its changed groups; without any, it is the chosen tile's picture. */
@@ -114,6 +114,8 @@ function useInitPictures(layer: CPPNLayer, scheme: InitScheme, props: InitProps,
   const dragging = drag !== null;
   useEffect(() => {
     if (dragging) return;
+    // a drag's last picture may still be on its way: it is not to paint over what the drag leaves
+    if (latest.current.req === dragReq.current) latest.current = { req: 0, order: [] };
     const kept = initTiles(layer.id, tilesKey) ?? new Map<string, RawPicture>();
     const now = nowPayload === null ? undefined : initTiles(`${layer.id}/${NOW}`, nowKey)?.get(NOW);
     if (now) kept.set(NOW, now);
@@ -287,7 +289,7 @@ export function WeightsActions({ layer }: { layer: CPPNLayer }) {
   );
 }
 
-export function StartingWeights({ layer, restart, reseed }: { layer: CPPNLayer; restart: (props: InitProps) => Promise<boolean>; reseed: () => void }) {
+export function StartingWeights({ layer, restart, reseed }: { layer: CPPNLayer; restart: (props: NetChanges) => Promise<boolean>; reseed: () => void }) {
   const net = layer.net;
   const open = useApp((s) => s.weightsOpen);
   const setOpen = useApp((s) => s.setWeightsOpen);
@@ -297,40 +299,47 @@ export function StartingWeights({ layer, restart, reseed }: { layer: CPPNLayer; 
   const [drag, setDrag] = useState<[number, number] | null>(null);
   const [groupDrag, setGroupDrag] = useState<{ groups: Groups; g: WeightGroup } | null>(null);
   // a group just changed: its new numbers are sampled until the engine's own arrive
-  const [settling, setSettling] = useState<{ g: WeightGroup; view: WeightsView | null } | null>(null);
+  const [settling, setSettling] = useState<Settling | null>(null);
   const changed = groupsChanged(net).length > 0;
   const others = { init_nu: net.init_nu ?? DEFAULT_NET.init_nu, init_k: net.init_k ?? DEFAULT_NET.init_k, init_groups: net.init_groups ?? {} };
   const set = { init_weight: net.init_weight ?? DEFAULT_NET.init_weight, init_bias: net.init_bias ?? DEFAULT_NET.init_bias, ...others };
   const dragged = drag && { init_weight: drag[0], init_bias: drag[1], ...others };
   const picture = useInitPictures(layer, scheme, set, dragged ?? (groupDrag && { ...set, init_groups: groupDrag.groups }), groupDrag !== null);
   const view = useWeights(layer.id, drag !== null || groupDrag !== null);
+  const ack = useApp((s) => s.lastAck);
+  const key = useApp((s) => s.renderKeys[layer.id]);
+  const waiting = settling !== null && !settled(settling, { layer: layer.id, ack, asked: view?.asked, key });
   useEffect(() => {
-    if (!settling) return;
-    if (view !== settling.view) return setSettling(null);
-    const timer = setTimeout(() => setSettling(null), SETTLED_MS);
-    return () => clearTimeout(timer);
-  }, [settling, view]);
+    if (settling && !waiting) setSettling(null);
+  }, [settling, waiting]);
 
   // the groups' numbers, in the histogram and the Per group card
   const [groupsOpen] = useFold(PER_GROUP, true);
   const [lastPicked, setPicked] = useState<WeightGroup>("inputs");
   const picked = groupsIn(net).includes(lastPicked) ? lastPicked : "inputs"; // one layer has nothing hidden
   const [lit, setLit] = useState<WeightGroup | null>(null);
-  const following = groupDrag?.g ?? settling?.g;
+  const following = groupDrag ? [groupDrag.g] : waiting ? settling.groups : null;
+  const followed = following?.join();
   const parts = useMemo(() => {
-    if (!tanh || (!groupsOpen && !drag)) return null;
+    if (!tanh) return null;
     if (dragged) return sampleParts({ ...net, ...dragged });
     if (!following) return view && splitParts(view.layers, net.z_dim);
     const next = groupDrag ? { ...net, init_groups: groupDrag.groups } : net;
     // the other groups stay as they are, unless training or edits moved them: the network starts again
     if (view?.status !== "seed") return sampleParts(next);
-    return { ...splitParts(view.layers, net.z_dim, DRAG_MOST), [following]: sampleGroup(next, following, dragShare(next)) };
+    return { ...splitParts(view.layers, net.z_dim, DRAG_MOST), ...Object.fromEntries(following.map((g) => [g, samplePart(next, g)])) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tanh, groupsOpen, drag, groupDrag, settling, view, net]);
-  const values = useMemo(() => (parts ? joinParts(parts) : view && allParams(view)), [parts, view]);
-  const setGroups = (init_groups: Groups, g: WeightGroup) => void restart({ init_groups }).then((ok) => ok && setSettling({ g, view }));
-  // drawn this way, but trained, edited or a group changed since: the tile is outlined, not lit
-  const moved = useApp((s) => s.training?.layer === layer.id && s.training.status === "running") || view?.status === "trained" || view?.status === "edited" || changed;
+  }, [tanh, drag, groupDrag, followed, view, net]);
+  const joined = useMemo(() => parts && joinParts(parts, lit ?? picked), [parts, lit, picked]);
+  const thinned = groupsOpen || drag !== null || following !== null;
+  const values = useMemo(() => (joined && thinned ? joined.all : view && allParams(view)), [joined, thinned, view]);
+  const setGroups = (init_groups: GroupChanges | null, groups: WeightGroup[]) =>
+    void restart({ init_groups }).then((ok) => ok && setSettling({ layer: layer.id, groups, seq: useApp.getState().lastSeq }));
+  const card = useRef<HTMLDivElement>(null);
+  // the tile of a draw with changed groups is Custom
+  const chosen = (value: InitScheme) => scheme === value && !changed;
+  // drawn this way, but trained or edited since: the tile is outlined, not lit
+  const moved = useApp((s) => s.training?.layer === layer.id && s.training.status === "running") || view?.status === "trained" || view?.status === "edited";
   const [busy, setBusy] = useState<(Busy & { tile: InitScheme }) | null>(null);
   useEffect(() => {
     if (!busy) return;
@@ -358,12 +367,12 @@ export function StartingWeights({ layer, restart, reseed }: { layer: CPPNLayer; 
       {tanh ? (
         <>
           <div {...helpAttrs("Weights now", "Every weight and bias in this network, blue below zero, red above. Follows the pad, training and your edits.")}>
-            <WeightsHistogram values={values} part={groupsOpen && parts ? parts[lit ?? picked] : null} ruler={rulerMax(net)} title={countLabel(paramTotal(net))} />
+            <WeightsHistogram values={values} part={groupsOpen && joined ? joined.part : null} ruler={rulerMax(net)} title={countLabel(paramTotal(net))} />
           </div>
           <div className="init-pad-row">
             <ScalePad weight={set.init_weight} bias={set.init_bias} disabled={FIXED.includes(scheme)} onDrag={setDrag} onCommit={(init_weight, init_bias) => void restart({ init_weight, init_bias })} />
             <div className="init-preview" {...helpAttrs("Preview", "This layer drawn the chosen way at these scales, before any training. Follows the pad live.")}>
-              <canvas ref={picture(groupDrag || some(net.init_groups) ? NOW : scheme)} />
+              <canvas ref={picture(groupDrag || changed ? NOW : scheme)} />
               <span>as drawn, before training</span>
             </div>
           </div>
@@ -374,7 +383,7 @@ export function StartingWeights({ layer, restart, reseed }: { layer: CPPNLayer; 
               aria-label={NETWORK.init.label}
               onContextMenu={(e) => {
                 e.preventDefault();
-                if (scheme !== "classic" || changed) void restart({ init: "classic", init_groups: {} });
+                if (scheme !== "classic" || changed) void restart({ init: "classic" });
               }}
             >
               {NETWORK.init.options.map((o) => (
@@ -382,23 +391,41 @@ export function StartingWeights({ layer, restart, reseed }: { layer: CPPNLayer; 
                   key={o.value}
                   type="button"
                   role="radio"
-                  aria-checked={scheme === o.value}
+                  aria-checked={chosen(o.value)}
                   className="init-tile"
-                  data-on={(scheme === o.value && !moved) || undefined}
-                  data-drawn={(scheme === o.value && moved) || undefined}
+                  data-on={(chosen(o.value) && !moved) || undefined}
+                  data-drawn={(chosen(o.value) && moved) || undefined}
                   data-busy={busy?.tile === o.value || undefined}
                   onClick={() => {
-                    if (scheme === o.value && !changed) return;
+                    if (chosen(o.value)) return;
                     const since = useApp.getState().renderKeys[layer.id];
-                    void restart({ init: o.value, init_groups: {} }).then((ok) => ok && setBusy({ layer: layer.id, since, tile: o.value }));
+                    void restart({ init: o.value }).then((ok) => ok && setBusy({ layer: layer.id, since, tile: o.value }));
                   }}
                   {...helpAttrs(o.label, o.help, "Click to draw this way · Right-click goes back to Classic")}
                 >
                   <canvas ref={picture(o.value)} />
-                  <InitGlyph scheme={o.value} on={scheme === o.value} />
+                  <InitGlyph scheme={o.value} on={chosen(o.value)} />
                   <span>{o.label}</span>
                 </button>
               ))}
+              <button
+                type="button"
+                role="radio"
+                aria-checked={changed}
+                className="init-tile"
+                data-on={(changed && !moved) || undefined}
+                data-drawn={(changed && moved) || undefined}
+                data-dim={!changed || undefined}
+                onClick={() => {
+                  setFold(PER_GROUP, true);
+                  requestAnimationFrame(() => showCard(card.current));
+                }}
+                {...helpAttrs("Custom", "Each part of the network drawn its own way, as set under Per group.", "Click opens Per group · Right-click goes back to Classic")}
+              >
+                <canvas ref={picture(groupDrag || changed ? NOW : scheme)} />
+                <InitGlyph values={joined?.all} on={changed} />
+                <span>Custom</span>
+              </button>
             </div>
           </Block>
           {scheme === "student_t" && <Setting spec={NETWORK.init_nu} value={net.init_nu ?? DEFAULT_NET.init_nu} onChange={(init_nu) => void restart({ init_nu })} />}
@@ -412,9 +439,10 @@ export function StartingWeights({ layer, restart, reseed }: { layer: CPPNLayer; 
             onPick={setPicked}
             onLit={setLit}
             onDrag={(groups, g) => setGroupDrag(groups && { groups, g })}
-            onChange={setGroups}
-            onResetAll={() => void restart({ init_groups: {} })}
+            onChange={(changes, g) => setGroups(changes, [g])}
+            onResetAll={() => setGroups(null, groupsChanged(net))}
             live={picture(NOW)}
+            root={card}
           />
         </>
       ) : (

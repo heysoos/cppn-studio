@@ -13,6 +13,8 @@ export type WeightsView = {
   inputs: string[];
   outputs: string[];
   version: number;
+  /** The layer's render key when these were asked for (useWeights). */
+  asked?: string;
   original: boolean;
   restore: RestorePoint[];
   status: WeightsStatus;

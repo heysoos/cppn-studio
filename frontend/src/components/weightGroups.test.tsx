@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { NetworkSpec } from "../protocol";
-import { withGroup } from "../weights/groups";
+import { withChanges } from "../weights/groups";
 import { GroupDiagram, GroupList } from "./WeightGroups";
 
 const net = { inputs: ["x", "y", "r"], image_inputs: [], widths: [128, 12, 4], activation: "tanh", output: "rgb", alpha: false, z_dim: 16, init: "classic", seed: 1 } as unknown as NetworkSpec;
@@ -11,7 +11,7 @@ describe("the Per group card", () => {
   const list = (n: NetworkSpec) => renderToStaticMarkup(<GroupList net={n} {...pick} />);
   const diagram = (n: NetworkSpec) => renderToStaticMarkup(<GroupDiagram net={n} width={280} {...pick} />);
   it("lists each group with its distribution and count", () => {
-    const html = list({ ...net, init_groups: withGroup(net, "hidden", { dist: "sparse" }) });
+    const html = list({ ...net, init_groups: withChanges(net, { hidden: { dist: "sparse" } }) });
     expect([...html.matchAll(/pg-name">([^<]*)</g)].map((m) => m[1])).toEqual(["Inputs", "Latent", "Hidden", "Biases", "Readout"]);
     expect([...html.matchAll(/pg-dist">([^<]*)</g)].map((m) => m[1])).toEqual(["Uniform", "Uniform", "Sparse", "Uniform", "Normal"]);
     expect([...html.matchAll(/pg-count">([^<]*)</g)].map((m) => m[1])).toEqual(["384", "2,048", "1,584", "16", "12"]);

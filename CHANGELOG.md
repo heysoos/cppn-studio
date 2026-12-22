@@ -103,6 +103,8 @@
   tanh network each their own way. Pick a group in the diagram or the list, drag its histogram's marks to
   set the spread, and choose its distribution. The other groups keep their weights, and right-click
   resets. Existing projects and seeds look the same.
+- A **Custom** tile after Kaiming is lit while any group is changed, and opens Per group.
+- A project with changed groups needs 0.3.2; others still open in 0.3.1.
 
 ### MCP
 

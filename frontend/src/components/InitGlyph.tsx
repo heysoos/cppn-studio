@@ -1,15 +1,17 @@
 // The small chart of a draw's spread, on the Weights section's tiles, chips and list.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { InitScheme } from "../protocol";
-import { glyphSample } from "../weights/draws";
+import { useApp } from "../state/store";
+import { glyphSample, spread } from "../weights/draws";
 
 /** A theme colour, for drawing on a canvas. */
 export const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-/** A canvas drawn at its laid-out size whenever that size or `deps` change. */
+/** A canvas drawn at its laid-out size whenever that size, the theme or `deps` change. */
 export function useCanvas(draw: (g: CanvasRenderingContext2D, w: number, h: number) => void, deps: unknown[]) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
+  const theme = useApp((s) => s.theme);
   useLayoutEffect(() => {
     const el = ref.current!;
     const observer = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
@@ -27,18 +29,24 @@ export function useCanvas(draw: (g: CanvasRenderingContext2D, w: number, h: numb
     g.clearRect(0, 0, size.w, size.h);
     draw(g, size.w, size.h);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [size, ...deps]);
+  }, [size, theme, ...deps]);
   return ref;
+}
+
+/** Numbers brought to unit spread, as a tile's chart draws them. */
+function unitSpread(values: Float32Array | null | undefined): Float32Array {
+  const sd = spread(values ?? []) || 1;
+  return (values ?? new Float32Array()).map((v) => v / sd);
 }
 
 const npdf = (x: number) => Math.exp((-x * x) / 2) / Math.sqrt(2 * Math.PI);
 
 /** The shape of a draw's spread: its bars and their outline, against a dashed unit normal; `small`,
- *  without it, for a chip or a list. */
-export function InitGlyph({ scheme, on, small }: { scheme: InitScheme; on: boolean; small?: boolean }) {
+ *  without it, for a chip or a list. `values`: these numbers' shape, not the draw's. */
+export function InitGlyph({ scheme, values, on, small }: { scheme?: InitScheme; values?: Float32Array | null; on: boolean; small?: boolean }) {
   const ref = useCanvas(
     (g, W, H) => {
-      const vals = glyphSample(scheme);
+      const vals = scheme ? glyphSample(scheme) : unitSpread(values);
       const bins = 17;
       const lo = -3.4;
       const hi = 3.4;
@@ -110,7 +118,7 @@ export function InitGlyph({ scheme, on, small }: { scheme: InitScheme; on: boole
       g.lineTo(W - 2, H - 2.5);
       g.stroke();
     },
-    [scheme, on, small],
+    [scheme, values, on, small],
   );
   return <canvas ref={ref} className="init-glyph" aria-hidden />;
 }

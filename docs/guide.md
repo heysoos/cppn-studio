@@ -95,7 +95,9 @@ The tab shows one section at a time, picked from the rail at its left: **Overvie
   Orthogonal; the first three for biases), and divide the spread by 1, √in or √avg for the layer's
   size. A dot marks a changed group: right-click resets it, on the card's title all of them. The
   other groups' weights stay as they are, the pad scales only the groups not changed, and a click on
-  a draw tile sets every group again.
+  a draw tile sets every group again. While a group is changed the **Custom** tile is lit; otherwise
+  a click on it opens Per group. Esc cancels a mark's drag. With several layers selected, a change
+  goes to that group on each. A project with changed groups does not open in 0.3.1 or older.
 - The chip in the section's header says where the weights stand (Seed, Preset, Trained, Edited,
   Training); the icons beside it put them back to the seed, the preset or where training stopped.
 - **Show weights** opens a drawer under the canvas with the whole network: **Weights** (red above

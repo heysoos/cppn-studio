@@ -2,7 +2,7 @@
 // weights, two views of one selection, then the picked group's histogram (drag its marks to set the
 // spread), its distribution, what the spread is divided by, and the distribution's own setting.
 // While a mark or a meter is dragged the layer's picture shows over the list, drawn that way.
-import { useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { Card } from "../kit/Card";
 import { Choice } from "../kit/Choice";
 import { useFold } from "../kit/fold";
@@ -10,14 +10,14 @@ import { clickKeys, helpAttrs } from "../kit/help";
 import { Setting } from "../kit/Setting";
 import { useWidth } from "../kit/useWidth";
 import { outputChannels } from "../palette/window";
-import type { GroupEntry, NetworkSpec, WeightGroup } from "../protocol";
+import type { GroupChanges, GroupEntry, NetworkSpec, WeightGroup } from "../protocol";
 import { NETWORK } from "../settings/network";
 import { chainShapes } from "../weights/draws";
 import { DIAGRAM_H, groupDiagram, type DiagramColumn } from "../weights/groupDiagram";
-import { axisFor, countShort, distAllowed, groupEntry, GROUPS, groupsChanged, groupsIn, groupSize, markOf, spreadAt, withGroup, type Parts } from "../weights/groups";
+import { axisFor, countShort, distAllowed, groupEntry, GROUPS, groupsChanged, groupsIn, groupSize, markOf, spreadAt, withChanges, type Groups, type Parts } from "../weights/groups";
+import { markDragKey } from "../weights/markDrag";
 import { css, InitGlyph, useCanvas } from "./InitGlyph";
 
-export type Groups = NonNullable<NetworkSpec["init_groups"]>;
 /** The card's name in the fold memory. */
 export const PER_GROUP = "Per group";
 const PICK_KEYS = "Click picks · Right-click resets · ⟲ starts the network again";
@@ -139,6 +139,24 @@ const tick = (v: number) => (v < 0 ? "−" : "") + String(+Math.abs(v).toPrecisi
 /** The picked group's numbers, with two marks for their spread: drag either. */
 function GroupHistogram({ name, values, mark, uniform, axis, dragging, onDrag, onDrop, onCancel, onReset }: { name: string; values: Float32Array | null; mark: number; uniform: boolean; axis: number; dragging: boolean; onDrag: (mark: number) => void; onDrop: () => void; onCancel: () => void; onReset: () => void }) {
   const hold = useRef<number | null>(null); // from the mark to the pointer, while one is held
+  const latest = useRef({ dragging, onCancel });
+  latest.current = { dragging, onCancel };
+  // Esc and undo cancel a drag; no other key gets at the document under it
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (hold.current === null) return;
+      const does = markDragKey(e, latest.current.dragging);
+      if (does === "cancel" || does === "stop") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+      if (does !== "cancel" && does !== "end") return;
+      hold.current = null;
+      latest.current.onCancel();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
   const ref = useCanvas(
     (g, W, H) => {
       const y0 = H - 16;
@@ -205,7 +223,7 @@ function GroupHistogram({ name, values, mark, uniform, axis, dragging, onDrag, o
       ref={ref}
       className="pg-big"
       data-dragging={dragging || undefined}
-      {...helpAttrs(name, "This group's numbers. The marks show how far the draw spreads them.", "Drag a mark sets the spread · Right-click resets · ⟲ starts the network again")}
+      {...helpAttrs(name, "This group's numbers. The marks show how far the draw spreads them.", "Drag a mark sets the spread, `Esc` cancels · Right-click resets · ⟲ starts the network again")}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -243,33 +261,40 @@ type Props = {
   onLit: (g: WeightGroup | null) => void;
   /** The groups as they are while something is dragged; null: let go without a change. */
   onDrag: (groups: Groups | null, g: WeightGroup) => void;
-  onChange: (groups: Groups, g: WeightGroup) => void;
+  onChange: (changes: GroupChanges, g: WeightGroup) => void;
   onResetAll: () => void;
   /** Draws the layer as the drag has it. */
   live: (el: HTMLCanvasElement | null) => void;
+  /** The card, for bringing it into view (showCard). */
+  root: RefObject<HTMLDivElement>;
 };
 
-export function WeightGroups({ layerId, net, parts, picked, lit, onPick, onLit, onDrag, onChange, onResetAll, live }: Props) {
+/** Bring the opened card into view: all of it, or its top when it is taller than the panel. */
+export function showCard(card: HTMLElement | null): void {
+  const panel = card?.closest(".hover-body");
+  card?.scrollIntoView({ block: panel && card.offsetHeight > panel.clientHeight ? "start" : "nearest" });
+}
+
+export function WeightGroups({ layerId, net, parts, picked, lit, onPick, onLit, onDrag, onChange, onResetAll, live, root }: Props) {
   const [open, toggle] = useFold(PER_GROUP, true);
-  const root = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Partial<GroupEntry> | null>(null);
   const axis = useRef({ of: "", half: 1 });
 
-  const shown = drag ? { ...net, init_groups: withGroup(net, picked, drag) } : net;
+  const shown = drag ? { ...net, init_groups: withChanges(net, { [picked]: drag }) } : net;
   const changed = groupsChanged(shown);
   const entry = groupEntry(shown, picked);
   const mark = markOf(shown, picked, entry);
   const of = `${layerId}/${picked}`;
   if (axis.current.of !== of) axis.current = { of, half: axisFor(mark) };
-  else if (!drag) axis.current.half = axisFor(mark, axis.current.half);
+  else if (!drag || !("spread" in drag)) axis.current.half = axisFor(mark, axis.current.half);
 
   const follow = (patch: Partial<GroupEntry> | null) => {
     setDrag(patch);
-    onDrag(patch && withGroup(net, picked, patch), picked);
+    onDrag(patch && withChanges(net, { [picked]: patch }), picked);
   };
   const change = (g: WeightGroup, patch: Partial<GroupEntry> | null) => {
-    const next = withGroup(net, g, patch);
-    if (JSON.stringify(next) !== JSON.stringify(net.init_groups ?? {})) onChange(next, g);
+    const changes = { [g]: patch };
+    if (JSON.stringify(withChanges(net, changes)) !== JSON.stringify(net.init_groups ?? {})) onChange(changes, g);
   };
   const reset = (g: WeightGroup) => change(g, null);
   const pick = { picked, lit, changed, onPick, onLit, onReset: reset };
@@ -283,7 +308,7 @@ export function WeightGroups({ layerId, net, parts, picked, lit, onPick, onLit, 
         open={open}
         onToggle={() => {
           toggle();
-          if (!open) requestAnimationFrame(() => root.current?.scrollIntoView({ block: "nearest" }));
+          if (!open) requestAnimationFrame(() => showCard(root.current));
         }}
         onReset={() => changed.length && onResetAll()}
         help="How each part of the network is drawn. The draw above sets them all; change one here."
@@ -300,7 +325,7 @@ export function WeightGroups({ layerId, net, parts, picked, lit, onPick, onLit, 
         </div>
         <GroupHistogram
           name={byName[picked].label}
-          values={parts && parts[picked]}
+          values={parts && parts[picked].v}
           mark={mark}
           uniform={entry.dist === "uniform"}
           axis={axis.current.half}

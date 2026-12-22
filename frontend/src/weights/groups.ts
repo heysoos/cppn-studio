@@ -2,13 +2,16 @@
 // sets them all (NetworkSpec.init_groups; the engine's side is net/groups.py). Here: how the draw has
 // each group, what counts as changed, and each group's numbers, real (from the engine) or sampled
 // while something is dragged. Sampled values are not the engine's own; their spread is.
-import type { GroupDist, GroupEntry, NetworkSpec, WeightGroup } from "../protocol";
+import type { GroupChanges, GroupDist, GroupEntry, NetworkSpec, WeightGroup } from "../protocol";
 import { DEFAULT_NET } from "../protocol";
 import { chainShapes, generator, READOUT_GAIN, T_CLAMP, TANH_GAIN } from "./draws";
 import type { WeightLayer } from "./view";
 
 export type GroupNet = Pick<NetworkSpec, "widths" | "inputs" | "image_inputs" | "z_dim" | "fourier" | "fourier_dim" | "output" | "alpha" | "seed" | "init" | "init_weight" | "init_bias" | "init_nu" | "init_k" | "init_groups"> & { fourier_mode?: NetworkSpec["fourier_mode"] };
-export type Parts = Record<WeightGroup, Float32Array>;
+export type Groups = NonNullable<NetworkSpec["init_groups"]>;
+/** A group's numbers, one kept in every `step`. */
+export type Part = { v: Float32Array; step: number };
+export type Parts = Record<WeightGroup, Part>;
 
 export const GROUPS: readonly { value: WeightGroup; label: string; help: string }[] = [
   { value: "inputs", label: "Inputs", help: "Weights from the coordinates and images into the first layer. They set how busy the picture is." },
@@ -61,93 +64,130 @@ export const groupsChanged = (net: GroupNet): WeightGroup[] => groupsIn(net).fil
 
 const divisor = (per: GroupEntry["per"], s: { fanIn: number; fanOut: number }) => Math.sqrt(per === "none" ? 1 : per === "in" ? s.fanIn : (s.fanIn + s.fanOut) / 2);
 
-/** What a spread of 1 comes to in the group's own numbers, once divided: over all its matrices. */
-export function unitSpread(net: GroupNet, g: WeightGroup, per: GroupEntry["per"]): number {
-  const shapes = groupShapes(net, g);
-  const size = shapes.reduce((n, s) => n + s.size, 0);
-  return size ? Math.sqrt(shapes.reduce((sum, s) => sum + s.size / divisor(per, s) ** 2, 0) / size) : 1;
+/** Where a spread of 1 puts the marks on the group's own histogram, over all its matrices: one spread
+ *  out, or a uniform draw's ends. Sparse: the spread of the weights that are not zero. */
+export function unitMark(net: GroupNet, g: WeightGroup, e: GroupEntry): number {
+  let sum = 0;
+  let drawn = 0;
+  for (const s of groupShapes(net, g)) {
+    sum += s.size / divisor(e.per, s) ** 2;
+    drawn += e.dist === "sparse" ? (s.size * Math.min(e.k, s.cols)) / s.cols : s.size;
+  }
+  return drawn ? Math.sqrt(sum / drawn) * (e.dist === "uniform" ? Math.sqrt(3) : 1) : 1;
 }
 
 const near = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a), Math.abs(b));
 const alike = (a: GroupEntry, b: GroupEntry) =>
   a.dist === b.dist && a.per === b.per && near(a.spread, b.spread) && (a.dist !== "student_t" || near(a.nu, b.nu)) && (a.dist !== "sparse" || a.k === b.k);
 
-/** init_groups with a group's settings changed. Back to what the draw has: no longer changed. */
-export function withGroup(net: GroupNet, g: WeightGroup, patch: Partial<GroupEntry> | null): NonNullable<NetworkSpec["init_groups"]> {
-  const { [g]: _, ...rest } = net.init_groups ?? {};
-  if (!patch) return rest;
-  const entry = { ...groupEntry(net, g), ...patch };
-  return alike(entry, groupDefault(net, g)) ? rest : { ...rest, [g]: entry };
+/** init_groups with these changes, as the engine makes them (net/groups.py fill_groups): each group
+ *  named takes the settings given and keeps its others; null puts it, or all of them, back to the draw.
+ *  A group that ends up as the draw has it is not a changed one. */
+export function withChanges(net: GroupNet, changes: GroupChanges | null): Groups {
+  if (!changes) return {};
+  const out: Groups = {};
+  for (const { value: g } of GROUPS) {
+    const change = changes[g];
+    if (change === undefined) {
+      if (net.init_groups?.[g]) out[g] = net.init_groups[g];
+    } else if (change) {
+      const entry = { ...groupEntry(net, g), ...change };
+      if (!alike(entry, groupDefault(net, g))) out[g] = entry;
+    }
+  }
+  return out;
 }
 
-export const DRAG_MOST = 60_000; // this many numbers show a histogram's shape; a wide network has millions
-const STILL_MOST = 250_000;
+/** Up to this many of a group's numbers show its histogram's shape; a wide layer has millions. */
+export const DRAG_MOST = 1 << 14;
+const STILL_MOST = 1 << 16;
+/** One in how many of `size` numbers is kept, a power of two: every one of a small group's. */
+export const stepFor = (size: number, most: number) => 2 ** Math.max(0, Math.ceil(Math.log2(size / most)));
+/** The number kept from the n-th run of `step`: a different place in each, so no column of a matrix is missed. */
+const keptAt = (n: number, step: number) => n * step + ((n * 37) % step);
 
-/** The share of the numbers kept while something is dragged: one in so many. */
-export const dragShare = (net: GroupNet) => 1 / Math.max(1, Math.ceil(GROUPS.reduce((n, g) => n + groupSize(net, g.value), 0) / DRAG_MOST));
+function thin(v: Float32Array, step: number): Float32Array {
+  if (step <= 1) return v;
+  const out: number[] = [];
+  for (let n = 0; keptAt(n, step) < v.length; n++) out.push(v[keptAt(n, step)]);
+  return Float32Array.from(out);
+}
 
-/** About `share` of a group's numbers, drawn as `entry` says. */
-export function sampleGroup(net: GroupNet, g: WeightGroup, share: number): Float32Array {
+/** One in `step` of a group's numbers, drawn as `entry` says. */
+export function samplePart(net: GroupNet, g: WeightGroup): Part {
   const e = groupEntry(net, g);
   const shapes = groupShapes(net, g);
-  const counts = shapes.map((s) => Math.ceil(s.size * share));
-  const out = new Float32Array(counts.reduce((a, b) => a + b, 0));
+  const step = stepFor(groupSize(net, g), DRAG_MOST);
+  const counts = shapes.map((s) => Math.ceil(s.size / step));
+  const v = new Float32Array(counts.reduce((a, b) => a + b, 0));
   const r = generator(net.seed * 40503 + 29 + GROUPS.findIndex((x) => x.value === g) * 7919);
   let at = 0;
   shapes.forEach((s, i) => {
     const std = e.spread / divisor(e.per, s);
     const k = Math.min(e.k, s.cols);
     for (let n = 0; n < counts[i]; n++) {
-      if (e.dist === "uniform") out[at++] = std * Math.sqrt(3) * (2 * r.uniform() - 1);
-      else if (e.dist === "student_t") out[at++] = std * Math.max(-T_CLAMP, Math.min(T_CLAMP, r.normal() / Math.sqrt((2 * r.gamma(e.nu / 2)) / e.nu)));
-      else if (e.dist === "sparse") out[at++] = r.uniform() * s.cols < k ? std * Math.sqrt(s.cols / k) * r.normal() : 0;
-      else out[at++] = std * r.normal(); // normal, and orthogonal's entries, which spread the same
+      if (e.dist === "uniform") v[at++] = std * Math.sqrt(3) * (2 * r.uniform() - 1);
+      else if (e.dist === "student_t") v[at++] = std * Math.max(-T_CLAMP, Math.min(T_CLAMP, r.normal() / Math.sqrt((2 * r.gamma(e.nu / 2)) / e.nu)));
+      else if (e.dist === "sparse") v[at++] = r.uniform() * s.cols < k ? std * Math.sqrt(s.cols / k) * r.normal() : 0;
+      else v[at++] = std * r.normal(); // normal, and orthogonal's entries, which spread the same
     }
   });
-  return out;
+  return { v, step };
 }
 
-/** Every group's numbers as the network's settings would draw them, thinned alike when there are many. */
-export function sampleParts(net: GroupNet): Parts {
-  const share = dragShare(net);
-  return Object.fromEntries(GROUPS.map((g) => [g.value, sampleGroup(net, g.value, share)])) as Parts;
-}
+/** Every group's numbers as the network's settings would draw them. */
+export const sampleParts = (net: GroupNet): Parts => Object.fromEntries(GROUPS.map((g) => [g.value, samplePart(net, g.value)])) as Parts;
 
-/** The engine's weights by group, thinned alike when there are many. */
+/** The engine's weights by group. */
 export function splitParts(layers: WeightLayer[], zDim: number, most = STILL_MOST): Parts {
-  const total = layers.reduce((n, l) => n + l.w.length + (l.b?.length ?? 0), 0);
-  const step = Math.max(1, Math.ceil(total / most));
-  const out: Record<WeightGroup, number[]> = { inputs: [], latent: [], hidden: [], biases: [], readout: [] };
+  // each group as runs of columns [from, to) of its matrices, or a layer's biases
+  type Run = { of: Float32Array; rows: number; cols: number; from: number; to: number };
+  const runs: Record<WeightGroup, Run[]> = { inputs: [], latent: [], hidden: [], biases: [], readout: [] };
   layers.forEach((l, i) => {
-    const ins = l.cols - zDim;
-    // rows and columns both taken in turn: a step that divides the row's length would read few columns
-    for (let r = 0; r < l.rows; r++)
-      for (let c = r % step; c < l.cols; c += step) out[i === 0 ? (c < ins ? "inputs" : "latent") : i === layers.length - 1 ? "readout" : "hidden"].push(l.w[r * l.cols + c]);
-    if (l.b && i > 0 && i < layers.length - 1) for (let r = 0; r < l.b.length; r += step) out.biases.push(l.b[r]);
+    const run = (from: number, to: number): Run => ({ of: l.w, rows: l.rows, cols: l.cols, from, to });
+    if (i === 0) {
+      const ins = Math.max(0, l.cols - zDim);
+      runs.inputs.push(run(0, ins));
+      runs.latent.push(run(ins, l.cols));
+    } else if (i === layers.length - 1) runs.readout.push(run(0, l.cols));
+    else runs.hidden.push(run(0, l.cols));
+    if (l.b && i > 0 && i < layers.length - 1) runs.biases.push({ of: l.b, rows: l.b.length, cols: 1, from: 0, to: 1 });
   });
-  return Object.fromEntries(Object.entries(out).map(([g, v]) => [g, Float32Array.from(v)])) as Parts;
+  const part = (of: Run[]): Part => {
+    const step = stepFor(of.reduce((n, r) => n + r.rows * (r.to - r.from), 0), most);
+    const v: number[] = [];
+    for (const r of of) {
+      const width = r.to - r.from;
+      for (let n = 0; keptAt(n, step) < r.rows * width; n++) {
+        const at = keptAt(n, step);
+        v.push(r.of[Math.floor(at / width) * r.cols + r.from + (at % width)]);
+      }
+    }
+    return { v: Float32Array.from(v), step };
+  };
+  return Object.fromEntries(Object.entries(runs).map(([g, r]) => [g, part(r)])) as Parts;
 }
 
-export function joinParts(parts: Parts): Float32Array {
-  const all = Object.values(parts);
-  const out = new Float32Array(all.reduce((n, v) => n + v.length, 0));
+/** The whole network's numbers, and one group's among them: every group thinned as much as the
+ *  largest, so each counts for its share. */
+export function joinParts(parts: Parts, g: WeightGroup): { all: Float32Array; part: Float32Array } {
+  const step = Math.max(...Object.values(parts).map((p) => p.step));
+  const each = Object.fromEntries(Object.entries(parts).map(([k, p]) => [k, thin(p.v, step / p.step)])) as Record<WeightGroup, Float32Array>;
+  const all = new Float32Array(Object.values(each).reduce((n, v) => n + v.length, 0));
   let at = 0;
-  for (const v of all) {
-    out.set(v, at);
+  for (const v of Object.values(each)) {
+    all.set(v, at);
     at += v.length;
   }
-  return out;
+  return { all, part: each[g] };
 }
 
-/** Where the marks stand on a group's own histogram: a uniform draw's ends, or one spread. */
-export const markOf = (net: GroupNet, g: WeightGroup, e: GroupEntry) => e.spread * unitSpread(net, g, e.per) * (e.dist === "uniform" ? Math.sqrt(3) : 1);
+/** Where the marks stand on a group's own histogram. */
+export const markOf = (net: GroupNet, g: WeightGroup, e: GroupEntry) => e.spread * unitMark(net, g, e);
 
 const MOST_SPREAD = 1000;
 /** The spread that puts the marks at `mark`. */
-export function spreadAt(net: GroupNet, g: WeightGroup, e: GroupEntry, mark: number): number {
-  const spread = mark / unitSpread(net, g, e.per) / (e.dist === "uniform" ? Math.sqrt(3) : 1);
-  return Math.min(MOST_SPREAD, Number(spread.toPrecision(3)));
-}
+export const spreadAt = (net: GroupNet, g: WeightGroup, e: GroupEntry, mark: number) => Math.min(MOST_SPREAD, Number((mark / unitMark(net, g, e)).toPrecision(3)));
 
 /** Half the width of a group's histogram: a power of two with room to drag the marks out several
  *  times over. The one in use stays while the marks are readable on it, so it does not jump about. */

@@ -2,6 +2,7 @@
 // stretch is the part of the ruler the histogram spans, so a draw spreading wider shows as a longer
 // stretch instead of a histogram that looks the same at every scale.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useApp } from "../state/store";
 import { histRange, niceStep, signColours, spread } from "../weights/draws";
 
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -16,6 +17,7 @@ export const countLabel = (n: number) => `${n.toLocaleString()} params`;
 export function WeightsHistogram({ values, part, ruler, title, className, colours = "w" }: { values: ArrayLike<number> | null; part?: ArrayLike<number> | null; ruler: number | "grow"; title: string; className?: string; /** whose sign colours: weights or their change */ colours?: "w" | "d" }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
+  const theme = useApp((s) => s.theme);
   const grown = useRef({ title, r: 0 });
 
   useLayoutEffect(() => {
@@ -142,7 +144,7 @@ export function WeightsHistogram({ values, part, ruler, title, className, colour
     if (la > pad.l + 34) g.fillText(`−${fmt(R)}`, pad.l, ly);
     g.textAlign = "right";
     if (ra + rw < pad.l + iw - 34) g.fillText(fmt(R), pad.l + iw, ly);
-  }, [values, part, ruler, title, size, colours]);
+  }, [values, part, ruler, title, size, colours, theme]);
 
   return <canvas ref={canvas} className={className ?? "weights-hist"} />;
 }
