@@ -72,6 +72,8 @@ export function overBackground(rgba: ArrayLike<number>, background: RGB | null):
 }
 
 type Size = { width: number; height: number };
+/** Whether a pixel (device pixels from the top left) lies in a view, not outside its edges. */
+export const withinView = ([x, y]: [number, number], view: Size & { dpr: number }): boolean => x >= 0 && y >= 0 && x < view.width * view.dpr && y < view.height * view.dpr;
 /** The pixel of a picture shown in a box, for CSS object-fit; null beside the picture. */
 export function pixelAt(box: Size, picture: Size, fit: string, x: number, y: number): [number, number] | null {
   if (!(box.width > 0 && box.height > 0 && picture.width > 0 && picture.height > 0)) return null;

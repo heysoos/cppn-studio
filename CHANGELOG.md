@@ -13,7 +13,7 @@
 - **Eyedropper tool** (`I`): click or drag on the canvas sets the foreground colour, with Alt the
   background colour.
 - Picking a colour from the canvas shows it beside the pointer, reads the document's background, and
-  keeps the last colour over transparent parts, where it used to turn black.
+  keeps the last colour over transparent parts, where it used to turn black, and over the panels.
 - Typing a hex value shows it at once, and Enter in the field applies the window.
 - The colour window no longer dims the canvas, so colours are judged as they are.
 - Text colours take a hex with transparency (`#rrggbbaa`).
