@@ -32,7 +32,7 @@ describe("a goal's picture", () => {
     "training through effects": (s) => (own(s).train.through_effects = !own(s).train.through_effects),
     "Use current": (s) => (s.anchors.L = 2),
   };
-  for (const kind of ["image", "style", "spectral", "anchor"] as const)
+  for (const kind of ["image", "style", "spectral", "anchor", "map"] as const)
     it(`of a kept original follows the settings it is drawn through (${kind})`, () => {
       const o = newObjective(kind, null, "original");
       for (const [what, change] of Object.entries(OWN)) expect(changes(plain, o, change), what).toBe(true);

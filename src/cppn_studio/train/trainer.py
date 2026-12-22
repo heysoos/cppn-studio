@@ -27,6 +27,7 @@ from ..net.cppn import CPPNNet, fourier_window
 from ..net import weights as wview
 from ..render.layer import RenderContext, build_inputs, render_mask, to_rgba
 from . import losses as L
+from . import maps as M
 from . import sampling as S
 
 MAX_HISTORY = 2000
@@ -654,6 +655,7 @@ class Trainer:
         px = pixel_size(region) / layer.transform.scale
         self._slice = {"doc": doc, "layer": layer, "region": region, "crop": None, "flat": flat, "aspect": canvas.width_px / canvas.height_px, "px": px, "keys": {}}
         with torch.no_grad():
+            plain = plain or o.kind == "map"  # its target is read, not aimed at: shown as it is
             target = self._source_image(o, width, height) if plain else self._target(o, width, height)
         colours = torch.where(target[..., 3:4] > 0, target[..., :3], torch.full_like(target[..., :3], 0.5))
         return torch.cat([colours, target[..., 3:4] if plain else target[..., 4:5]], dim=-1)
@@ -778,7 +780,7 @@ class Trainer:
             key = (o.kind, o.beta)
         else:
             fade = (o.feather, o.edge) if o.kind == "image" and o.outside == "fade" else None
-            look = (o.style_scale, o.style_colour) if o.kind == "style" else (o.spectrum_colour,) if o.kind == "spectral" else ()
+            look = (o.style_scale, o.style_colour) if o.kind == "style" else (o.spectrum_colour,) if o.kind == "spectral" else (o.map_from,) if o.kind == "map" else ()
             key = (o.kind, o.source, self._slice["keys"].setdefault(o.id, self._source_key(o)), self._slice["region"], fade, look)
         if key not in self._targets:
             if len(self._targets) >= MAX_TARGETS:  # a long session of moving things about: start over
@@ -797,6 +799,8 @@ class Trainer:
                     if o.outside == "fade":  # solid on the target, fading out around its outline
                         aim = L.feathered_alpha(image[..., 3], o.feather, o.edge)
                     value = torch.cat([image, aim[..., None]], dim=-1)
+                elif o.kind == "map":
+                    value = M.target_map(image, o.map_from)
                 elif o.kind == "spectral":
                     value = L.radial_spectrum(image[..., :3], colour=o.spectrum_colour)
                 else:
@@ -950,6 +954,10 @@ class Trainer:
                 alpha_weight = pixel_weight if o.outside == "free" else weight
                 loss = loss + L.image_loss(rgba[..., 3], target[..., 4], "mse", False, alpha_weight, o.detail, o.error, o.scales)
             return loss
+        if o.kind == "map":
+            if o.map_to == "a" and not self._slice["layer"].net.alpha:
+                raise ValueError("this objective trains transparency, and the layer has none: set its output to RGBA in the Network tab")
+            return M.map_loss(rgba, target, o, weight)
         if o.kind == "spectral":
             return L.spectral_loss(rgb, target, o.band_low, o.band_high, o.spectrum_colour)
         if o.kind == "style":
@@ -1407,7 +1415,7 @@ def point_bytes(spec) -> int:
 # What one pixel of the even grid holds for the backward pass, per objective that compares whole
 # pictures there: the picture and its target; SSIM's local averages; the feature network's
 # activations for a style (measured: about 2.6 KB a pixel for VGG19 up to relu5_1).
-PICTURE_BYTES = {"image": 64, "spectral": 96, "style": 3200}
+PICTURE_BYTES = {"image": 64, "spectral": 96, "style": 3200, "map": 400}
 SSIM_BYTES = 320
 
 

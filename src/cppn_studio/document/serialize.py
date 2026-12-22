@@ -89,11 +89,13 @@ OUTPUTS = ("rgb", "mono", "hsv", "oklab")
 GRADIENT_SPACES = ("rgb", "oklab")
 MASK_CHANNELS = ("alpha", "luma", "r", "g", "b")
 IMAGE_INPUT_CHANNELS = ("grey", "rgb", "rgba")
-OBJECTIVE_KINDS = ("image", "style", "spectral", "anchor")
+OBJECTIVE_KINDS = ("image", "style", "spectral", "anchor", "map")
+MAP_FEATURES = ("brightness", "colour", "saturation", "a", "edges", "detail", "r", "g", "b")
 OBJECTIVE_SOURCES = {
     "image": ("image", "layers", "layer", "original", "vignette"),
     "style": ("image", "layers", "layer", "original"),
     "spectral": ("image", "layers", "layer", "original"),
+    "map": ("image", "layers", "layer", "original"),
 }
 IMAGE_METRICS = ("mse", "luma", "ssim")
 FITS = ("cover", "contain", "stretch")
@@ -632,7 +634,7 @@ def _validate_train(spec: TrainSpec, fail) -> None:
             bad(f"the {o.kind} objective cannot compare against {o.source!r}")
         if not _finite(o.detail) or not 0.01 <= o.detail <= 1:
             bad("detail must be between 0.01 and 1")
-        needs_image = o.source == "image" and (o.kind in ("image", "style") or (o.kind == "spectral" and o.spectrum == "image"))
+        needs_image = o.source == "image" and (o.kind in ("image", "style", "map") or (o.kind == "spectral" and o.spectrum == "image"))
         if needs_image and not o.asset:
             bad(f"the {o.kind} objective needs an image")
         if not isinstance(o.channels, str) or set(o.channels) - set("rgba") or len(set(o.channels)) != len(o.channels):
@@ -657,6 +659,14 @@ def _validate_train(spec: TrainSpec, fail) -> None:
             bad("style needs five layer weights of at least 0")
         if o.kind == "spectral" and (o.spectrum not in ("image", "slope") or not _finite(o.beta)):
             bad("spectral needs a reference image or a finite slope")
+        if o.kind == "map":
+            for f in (o.map_from, o.map_to):
+                if f not in MAP_FEATURES:
+                    bad(f"a map's target and layer must each be one of {MAP_FEATURES}, got {f!r}")
+            if not isinstance(o.map_invert, bool) or not isinstance(o.map_local, bool):
+                bad("a map's invert and local must be true or false")
+            if not _finite(o.map_size) or not 0.02 <= o.map_size <= 0.5:
+                bad("a map's size must be from 0.02 to 0.5 of the canvas's short side")
         if not _finite(o.style_scale, o.style_colour) or not 0.1 <= o.style_scale <= 4 or not 0 <= o.style_colour <= 1:
             bad("style scale must be from 0.1 to 4 and its colour from 0 to 1")
         if not _finite(o.band_low, o.band_high) or not 0 <= o.band_low < o.band_high <= 1 or not isinstance(o.spectrum_colour, bool):

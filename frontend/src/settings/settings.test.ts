@@ -35,6 +35,8 @@ describe("training goals", () => {
     ["style", "original", "texture", true],
     ["spectral", "image", "texture", false],
     ["anchor", "image", "weights", true],
+    ["map", "image", "pixels", false],
+    ["map", "original", "pixels", true],
   ];
   it.each(cases)("%s from %s is %s, anchored %s", (kind, source, category, anchor) => {
     const d = describeObjective(newObjective(kind, null, source));
