@@ -149,6 +149,20 @@ layer was. Effects, masks, opacity and blending among the merged layers are bake
 **Shortcut conflict:** Ctrl+E is Export today. The proposal is to give Ctrl+E to Merge, as in Photoshop, and
 move Export to Ctrl+Alt+Shift+S, near Photoshop's Save for Web. The owner decides.
 
+## Details settled by the mockup
+
+- The indent comes after the eye, solo and target buttons, which stay in their columns. A clipped layer
+  shows an arrow before its picture.
+- A drop under a group's last member stays in the group; pulling the pointer left takes it out one level at a
+  time. The folder it lands in lights up.
+- Pass through is greyed out while effects or clipping isolate the group.
+- Select pixels is in the right-click menu too. With Ctrl held, the thumbnail gets a dashed outline.
+- A group's Layer tab has no Position section. Solo on a group shows its members; solo on a member shows it
+  alone, with the group's look.
+- The folder button does what Ctrl+G does. Several selected layers drag together.
+- Ctrl-click does not select the layer, as in Photoshop.
+- Open: a folder (recommended) or a small picture of the result on a group's row.
+
 ## Tests
 
 - Grouping any run of layers with Pass through at 100% leaves the picture identical (random documents).
