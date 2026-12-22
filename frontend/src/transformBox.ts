@@ -55,7 +55,7 @@ export class ShownExtents {
   private readonly ink = new Map<string, { seq: number; box: Extent }>();
 
   /** The command `seq` paints `box` on a layer. */
-  paint(id: string, seq: number, box: Extent): void {
+  grow(id: string, seq: number, box: Extent): void {
     if (box[2] > box[0] && box[3] > box[1]) this.ink.set(id, { seq, box: join(this.ink.get(id)?.box, box) });
   }
 

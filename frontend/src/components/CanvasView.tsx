@@ -307,7 +307,7 @@ export function CanvasView() {
     const inked = (id: string, points: [number, number][], radius: number) => {
       const { doc, lastSeq } = useApp.getState();
       const layer = doc?.layers.find((l) => l.id === id);
-      if (doc && layer) extents.paint(id, lastSeq, strokeExtent(layer.transform, points, radius, doc.canvas.width_px / doc.canvas.height_px));
+      if (doc && layer) extents.grow(id, lastSeq, strokeExtent(layer.transform, points, radius, doc.canvas.width_px / doc.canvas.height_px));
     };
     /** Put a stroke, fill or clear just sent on the layer's picture, or its mask's. */
     const mark = (kind: "layer" | "mask", id: string, make: (region: Region) => Mark) => {

@@ -163,7 +163,7 @@ describe("the box of a layer just painted on", () => {
   it("takes the stroke in at once, and until the engine has said what the new image shows", () => {
     const shown = new ShownExtents();
     expect(shown.of("p", was, 0)).toEqual(was);
-    shown.paint("p", 1, dab);
+    shown.grow("p", 1, dab);
     expect(shown.of("p", was, 0)).toEqual(both); // the old image, the stroke not answered
     expect(shown.of("p", undefined, 1)).toEqual(both); // the new image, nothing said of it yet
     shown.copy("p", "q");
@@ -175,14 +175,14 @@ describe("the box of a layer just painted on", () => {
   it("is the stroke's own on an empty layer, and unknown without one", () => {
     const shown = new ShownExtents();
     expect(shown.of("p", null, 0)).toBeUndefined();
-    shown.paint("p", 1, dab);
+    shown.grow("p", 1, dab);
     expect(shown.of("p", null, 0)).toEqual(dab);
   });
 
   it("lets go of a stroke that was undone", () => {
     const shown = new ShownExtents();
     shown.of("p", was, 0);
-    shown.paint("p", 1, dab);
+    shown.grow("p", 1, dab);
     expect(shown.of("p", was, 2)).toEqual(was);
   });
 
