@@ -28,8 +28,9 @@ def raster_frame(img_w: int, img_h: int, canvas_aspect: float, frame=None) -> tu
     return -hx, -hy, hx, hy
 
 
-def sample_image(store: AssetStore, asset_id: str, xy: torch.Tensor, canvas_aspect: float, px_size: float, frame=None) -> torch.Tensor:
-    """xy (h, w, 2) -> (h, w, 4) float32 RGBA in [0, 1] on xy.device; all zero outside the image.
+def sample_image(store: AssetStore, asset_id: str, xy: torch.Tensor, canvas_aspect: float, px_size: float, frame=None, extend: bool = False) -> torch.Tensor:
+    """xy (h, w, 2) -> (h, w, 4) float32 RGBA in [0, 1] on xy.device; all zero outside the image, or with
+    `extend` what the image holds at the nearest point of its edge.
 
     px_size is the spacing of the samples in the same units as xy; it selects the mip level, so
     minified images are averaged instead of aliased. Only the window of the image that the
@@ -48,6 +49,8 @@ def sample_image(store: AssetStore, asset_id: str, xy: torch.Tensor, canvas_aspe
     h, w = arr.shape[:2]
 
     x, y = xy[..., 0], xy[..., 1]
+    if extend:
+        x, y = x.clamp(fx0, fx1), y.clamp(fy0, fy1)
     inside = (x >= fx0) & (x <= fx1) & (y >= fy0) & (y <= fy1)
     if not bool(inside.any()):
         return torch.zeros(out_shape, dtype=torch.float32, device=xy.device)

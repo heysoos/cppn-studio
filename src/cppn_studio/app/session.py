@@ -1871,8 +1871,8 @@ class Session(TextOps, SelectionOps, MergeOps, GroupOps):
         grid = torch.stack([x / chx, y / chy], dim=-1).unsqueeze(0)
         src = torch.from_numpy(grey.astype(np.float32) / 255.0)[None, None]
         out = torch.nn.functional.grid_sample(src, grid, mode="bilinear", padding_mode="border", align_corners=False)[0, 0]
-        off = (x.abs() > chx) | (y.abs() > chy)
-        out = torch.where(off, torch.full_like(out, float(fill)), out)
+        if fill <= 0:
+            out = torch.where((x.abs() > chx) | (y.abs() > chy), torch.zeros_like(out), out)
         sampled = (out.clamp(0, 1) * 255.0).round().to(torch.uint8).numpy()
         return Mask(asset=assets.add_array(sampled), transform=placed, channel="luma", linked=True, fill=fill)
 
@@ -2013,7 +2013,7 @@ class Session(TextOps, SelectionOps, MergeOps, GroupOps):
 
     def _mask_reach(self, doc, layer, box) -> np.ndarray | None:
         """A painted mask's raster (uint8 grey), first grown in its own space with what lies past its
-        edge (its fill) to reach the document box `box` as far as it lies on the canvas. Nothing
+        edge (see Mask.fill) to reach the document box `box` as far as it lies on the canvas. Nothing
         moves: the mask's placement takes up the new size. None when the mask is not a plain painted
         raster (missing, read from a layer, inverted, with alpha) or cannot be grown in place."""
         assets, aspect = self.ctx.assets, doc.canvas.width_px / doc.canvas.height_px
@@ -2050,8 +2050,7 @@ class Session(TextOps, SelectionOps, MergeOps, GroupOps):
             h, w = grey.shape
             left, top, right, bottom = sides(w, h)
         s = (fx1 - fx0) / w
-        grown = np.full((h + top + bottom, w + left + right), round(min(1.0, max(0.0, mask.fill)) * 255.0), np.uint8)
-        grown[top:top + h, left:left + w] = grey
+        grown = np.pad(grey, ((top, bottom), (left, right)), mode="edge") if mask.fill > 0 else np.pad(grey, ((top, bottom), (left, right)))
         # the grown raster, fitted in the canvas by itself, placed so its old pixels stay where they were
         hx, hy = image_extent(grown.shape[1], grown.shape[0], aspect)
         k = s / (2 * hx / grown.shape[1])
@@ -2554,7 +2553,7 @@ class Session(TextOps, SelectionOps, MergeOps, GroupOps):
     def _adopt_painted(self, doc: Document) -> None:
         """Recognise masks and layers painted in an earlier version, which did not mark them.
 
-        A painted mask shows past the edge of its raster (`fill` 1) and a pixel layer can grow to
+        A painted mask goes on past the edge of its raster (`fill` 1) and a pixel layer can grow to
         cover the canvas; without the marks, a canvas change leaves such a mask hiding everything
         outside the old canvas. The app's own rasters are told by their size and format."""
         assets = self.ctx.assets

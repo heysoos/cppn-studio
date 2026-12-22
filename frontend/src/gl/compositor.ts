@@ -113,6 +113,10 @@ function serves(drawn: Region, region: Region, seen: Region, wanted: Region): bo
   return reaches && density(region) >= density(wanted) * MIN_DENSITY_RATIO;
 }
 
+/** Whether a mask goes on past the raster on hand as it is at that raster's edge: a painted one's does (see
+ *  Mask.fill). One a first stroke has begun is known only where it was drawn: past that it shows all. */
+const goesOn = (layer: Layer, raster: Raster): boolean => (layer.mask ? !layer.mask.layer && (layer.mask.fill ?? 0) > 0 : raster.edge === undefined);
+
 export class Compositor {
   private readonly gl: WebGL2RenderingContext;
   private readonly layerProgram: Program;
@@ -474,6 +478,7 @@ export class Compositor {
     gl.uniform1i(p.loc("uHasWhole"), under ? 1 : 0);
     if (under) gl.uniformMatrix3fv(p.loc("uWholeUv"), false, toMat3(compose(lookup(under), toDoc)));
     gl.uniform1f(p.loc("uEdge"), edge);
+    gl.uniform1i(p.loc("uExtend"), mask && old && goesOn(layer, old) ? 1 : 0);
     gl.uniform1i(p.loc("uInverted"), inverted ? 1 : 0);
     gl.uniformMatrix3fv(p.loc("uGridDoc"), false, toMat3(toDoc));
     gl.uniform2f(p.loc("uCanvasHalf"), canvas.x1, canvas.y1);
@@ -671,6 +676,7 @@ export class Compositor {
       gl.uniformMatrix3fv(p.loc("uMaskUv"), false, toMat3(look.uv));
       gl.uniform1i(p.loc("uMaskInvert"), look.invert ? 1 : 0); // mask rasters arrive un-inverted
       gl.uniform1f(p.loc("uMaskEdge"), mask.edge ?? 0);
+      gl.uniform1i(p.loc("uMaskExtend"), goesOn(layer, mask) ? 1 : 0);
     }
     const wholeMask = mask ? this.wholeMasks.get(layer.id) : undefined;
     const wholeMaskOn = !!mask && !!wholeMask && fillsGaps(mask, wholeMask);

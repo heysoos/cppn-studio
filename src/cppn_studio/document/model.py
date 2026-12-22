@@ -103,7 +103,7 @@ class Mask:
     invert: bool = False
     linked: bool = False  # True: follows the layer's transform; False: fixed in document space
     channel: str = "alpha"  # "alpha" | "luma" | "r" | "g" | "b"
-    fill: float = 0.0  # the mask past the edge of its image: 0 hides (imported masks), 1 shows (painted ones)
+    fill: float = 0.0  # the mask past the edge of its image: 0 hides (imported masks), 1 goes on as at the edge (painted ones)
     # A layer's id: the mask is that layer's picture as it looks (colour settings and its own mask
     # applied), read through `channel`; the layer's own id reads its own picture. It stays live, so
     # a CPPN source follows its network. Empty: the mask is the image `asset`. Transform, linked

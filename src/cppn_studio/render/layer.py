@@ -300,7 +300,10 @@ def render_mask(
         frame = mask_frame(layer)
         xy = to_layer_space(xy, frame)
         px /= frame.scale
-    sampled = sample_image(ctx.assets, mask.asset, to_layer_space(xy, mask.transform), canvas.width_px / canvas.height_px, px)
+    # past its picture's edge (one that moved with its layer) a painted mask goes on as it is at the edge
+    painted = mask.fill > 0 and not ctx.assets.has_alpha(mask.asset)
+    lxy, aspect = to_layer_space(xy, mask.transform), canvas.width_px / canvas.height_px
+    sampled = sample_image(ctx.assets, mask.asset, lxy, aspect, px, extend=painted)
 
     grey = sampled[..., :3].mean(dim=-1)
     if mask.channel in RGB:
@@ -310,8 +313,6 @@ def render_mask(
         value = sampled[..., 3] if ctx.assets.has_alpha(mask.asset) else grey
     else:
         value = grey * sampled[..., 3]
-    if mask.fill and not ctx.assets.has_alpha(mask.asset):
-        value = value + mask.fill * (1.0 - sampled[..., 3])  # past the image's edge (a mask that moved with its layer)
     return 1.0 - value if mask.invert and apply_invert else value
 
 

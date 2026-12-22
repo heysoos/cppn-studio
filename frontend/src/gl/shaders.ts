@@ -174,7 +174,8 @@ uniform bool uHasFrom;
 uniform sampler2D uWhole;  // the kept picture of the whole canvas, where that one does not reach
 uniform mat3 uWholeUv;
 uniform bool uHasWhole;
-uniform float uEdge;       // what a mask holds past its raster
+uniform float uEdge;       // what a mask holds past its raster,
+uniform bool uExtend;      // or, with this, what it holds at the nearest point of its edge
 uniform bool uInverted;    // the mask is shown inverted
 uniform mat3 uGridDoc;     // grid -> document point
 uniform vec2 uCanvasHalf;  // nothing marks past the canvas's edge
@@ -198,7 +199,7 @@ void main() {
   vec4 paint = uHasColours && on ? texture(uColours, at) : vec4(uColour, 1.0);
   cover *= paint.a;
   if (uMask) {
-    float m = uHasFrom && inside(uv) ? texture(uFrom, uv).r : uHasWhole && inside(wuv) ? texture(uWhole, wuv).r : uEdge;
+    float m = uHasFrom && inside(uv) ? texture(uFrom, uv).r : uHasWhole && inside(wuv) ? texture(uWhole, wuv).r : uHasFrom && uExtend ? (uHasWhole ? texture(uWhole, wuv).r : texture(uFrom, uv).r) : uEdge;
     float value = uHasColours ? (paint.r + paint.g + paint.b) / 3.0 : uValue;
     outColor = vec4(mix(m, uInverted ? 1.0 - value : value, cover), 0.0, 0.0, 1.0);
     return;
@@ -220,7 +221,8 @@ uniform sampler2D uMask;
 uniform mat3 uMaskUv;      // document point -> mask texture coordinate
 uniform bool uHasMask;
 uniform bool uMaskInvert;
-uniform float uMaskEdge;   // what the mask holds past its raster
+uniform float uMaskEdge;   // what the mask holds past its raster,
+uniform bool uMaskExtend;  // or, with this, what it holds at the nearest point of its edge
 uniform sampler2D uWholeMask; // the kept picture of the whole mask, where that one does not reach
 uniform mat3 uWholeMaskUv;
 uniform bool uHasWholeMask;
@@ -229,7 +231,7 @@ float maskShown(vec2 doc) {
   if (uHasMask) {
     vec2 muv = (uMaskUv * vec3(doc, 1.0)).xy;
     vec2 wmuv = (uWholeMaskUv * vec3(doc, 1.0)).xy;
-    float m = inside(muv) ? texture(uMask, muv).r : uHasWholeMask && inside(wmuv) ? texture(uWholeMask, wmuv).r : uMaskEdge;
+    float m = inside(muv) ? texture(uMask, muv).r : uHasWholeMask && inside(wmuv) ? texture(uWholeMask, wmuv).r : uMaskExtend ? (uHasWholeMask ? texture(uWholeMask, wmuv).r : texture(uMask, muv).r) : uMaskEdge;
     shown = uMaskInvert ? 1.0 - m : m;
   }
   if (uStrokeMode == 1) shown = mix(shown, uStrokeValue, strokeCover(toScreen(doc)));

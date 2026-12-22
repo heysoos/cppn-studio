@@ -17,7 +17,7 @@ export type Levels = [number, number, number, number, number];
 export type ChannelCurve = { exposure?: number; contrast?: number; levels?: Levels; points?: CurvePoint[] };
 /** The Tone curve effect's `curves`: a curve by channel, All first, then R, G, B; A bends transparency. */
 export type Curves = Partial<Record<CurveChannel, ChannelCurve>>;
-/** `fill` is the mask past the edge of its image: 0 hides (imported masks), 1 shows (painted ones). */
+/** `fill` is the mask past the edge of its image: 0 hides (imported masks), 1 goes on as at the edge (painted ones). */
 export type MaskChannel = "alpha" | "luma" | "r" | "g" | "b";
 // `layer`: a layer's id (its own included) whose picture makes the mask, live; empty or missing: the image `asset`
 export type Mask = { asset: string; transform: Transform; invert: boolean; linked: boolean; channel: MaskChannel; fill?: number; layer?: string };

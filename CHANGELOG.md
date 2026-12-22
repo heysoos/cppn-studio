@@ -63,6 +63,9 @@
 
 ### Moving layers
 
+- A layer with a painted mask that is moved, turned or scaled no longer shows a strip where the mask's picture
+  ends: past its edge the mask goes on as it is there. This also changes such layers in projects saved before.
+  Imported masks go on hiding what lies outside them.
 - **Shift locks a move** to horizontal, vertical or 45°, with the Move tool and in the transform box.
   Pressing or letting go of Shift during the drag switches at once, as it now does for turning in
   15° steps and for scaling.

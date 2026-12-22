@@ -275,3 +275,23 @@ def test_minified_image_layers_render_the_same_tiled_and_untiled(ctx, tmp_path, 
     for px0, py0, sub in iter_tiles(region, 64):
         out[py0 : py0 + sub.height, px0 : px0 + sub.width] = render_layer(layer, CANVAS, sub, ctx)
     assert (out - full).abs().max() <= 1e-3
+
+
+@pytest.mark.parametrize("border", [0, 255])
+def test_past_its_picture_a_painted_mask_goes_on_as_at_its_edge(ctx, border):
+    """A masked layer moved or turned shows no strip where the mask's picture ends."""
+    grey = np.full((64, 64), border, np.uint8)
+    grey[20:44, 20:44] = 255 - border
+    layer = _layer()
+    layer.mask = Mask(asset=ctx.assets.add_array(grey), channel="luma", linked=True, fill=1.0)
+    region = canvas_region(SQUARE)
+    still = render_mask(layer, SQUARE, region, ctx)
+    layer.transform = Transform(tx=0.4, ty=0.3, rotation=0.5)
+    edges = render_mask(layer, SQUARE, region, ctx)
+    for side in (edges[0], edges[-1], edges[:, 0], edges[:, -1]):
+        assert torch.allclose(side, torch.full_like(side, border / 255), atol=1e-4)
+    layer.mask.invert = True
+    assert torch.allclose(render_mask(layer, SQUARE, region, ctx), 1 - edges, atol=1e-4)
+    # one that lies where it did is what it was, whatever the rule past its edge
+    layer.transform, layer.mask.invert, layer.mask.fill = Transform(), False, 0.0
+    assert torch.equal(render_mask(layer, SQUARE, region, ctx), still)
