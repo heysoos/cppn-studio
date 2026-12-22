@@ -382,6 +382,9 @@ def test_the_picture_is_only_as_large_as_what_is_selected_and_gone_when_no_step_
     for i in range(80):
         session.apply({**STROKE, "points": [[-1.2 + i * 0.03, 0.3 * math.sin(i)]], "size": 0.1})
     store, made = session._selection_pictures
+    for job in list(store._writing.values()):  # one still being written stays in memory until the next is made
+        job.result()
+    session.apply({**STROKE, "points": [[0.0, 0.0]], "size": 0.1})
     assert len(made) <= 20 + selecting.SWEEP_EVERY + 1
     assert len([p for p in store.root.iterdir() if p.suffix == ".png"]) <= len(store.ids()) + 1
     assert len({k[0] for k in store._images if k[0] in made}) <= selecting.IN_MEMORY + 1
