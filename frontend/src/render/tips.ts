@@ -204,7 +204,7 @@ export class Stamper {
     }
     const grow = (b: Box): Box => ({ x0: Math.min(b.x0, x0), y0: Math.min(b.y0, y0), x1: Math.max(b.x1, x1), y1: Math.max(b.y1, y1) });
     this.box = grow(this.box);
-    this.fresh = grow(this.fresh ?? this.box);
+    this.fresh = this.fresh ? grow(this.fresh) : { x0, y0, x1, y1 };
   }
 }
 

@@ -11,6 +11,7 @@ import base64
 import copy
 import io
 import json
+import math
 import secrets
 import struct
 import threading
@@ -62,6 +63,7 @@ IN_FLIGHT = 2  # messages on their way to a window while the engine works on
 USER_ERRORS = (CommandError, ProjectError, DocumentError, ValueError, OSError)
 Z_JITTER = 0.35
 MAX_PRESET_TILES = 120
+COVER_SIDE = 4096  # the longest side of a selection's picture as the canvas is sent it
 
 
 def encode_frame(header: dict, pixels: bytes) -> bytes:
@@ -109,6 +111,7 @@ class Connection:
         self.closed = False
         self._going: deque[Future] = deque()  # what was sent from other threads and is not yet out, oldest first
         self.last_seq = 0  # the newest edit of this client's that the engine has applied
+        self.stepped = 0  # the newest undo, redo or jump this client asked for that is done
         self.steps: tuple[list[dict], int] | None = None  # the history as this client has it: its steps, and the one it is at
         self.wants_pictures = False  # its History window is open
         self.pictured: dict[int, int] = {}  # the pictures of steps it has: step id -> the version drawn
@@ -212,7 +215,7 @@ class Engine:
         can ignore a state that is older than edits it is already showing."""
         self._dirty_told = self.session.dirty
         history = self._history(conn)
-        return {"type": "state", **self.session.state(), **extra, **({"history": history} if history else {}), "ack": conn.last_seq}
+        return {"type": "state", **self.session.state(), **extra, **({"history": history} if history else {}), "ack": conn.last_seq, "stepped": conn.stepped}
 
     def _history(self, conn: Connection) -> dict | None:
         """What has changed in the history since this client was last told: its steps from `first` on, the
@@ -306,6 +309,15 @@ class Engine:
 
         self.worker.submit(job, command=command)
 
+    def _step(self, conn: Connection, msg: dict, go) -> None:
+        """Queue an undo, a redo or a jump; the state that follows says it is done, whether it worked or not."""
+
+        def run():
+            conn.stepped = max(conn.stepped, int(msg.get("asked", 0)))
+            return go()
+
+        self._run(conn, run, what=msg["type"])
+
     # -------------------------------------------------------------- messages
 
     def handle(self, conn: Connection, msg: dict) -> None:
@@ -355,12 +367,15 @@ class Engine:
 
             self._run(conn, place, what="place_example")
         elif kind == "undo":
-            self._run(conn, s.undo, what="undo")
+            self._step(conn, msg, s.undo)
         elif kind == "redo":
-            self._run(conn, s.redo, what="redo")
+            self._step(conn, msg, s.redo)
         elif kind == "jump":  # to a step picked in the history
             step = int(msg["step"])
-            self._run(conn, lambda: s.jump(step), what="jump")
+            self._step(conn, msg, lambda: s.jump(step))
+        elif kind == "remember":  # pictures of selections the window may still ask for (among the edits, in their order)
+            pictures = {str(i) for i in msg["pictures"]}
+            self.worker.submit(lambda: s.remembered.__setitem__(conn, pictures), command=True)
         elif kind == "step_pictures":  # the History window opened or closed
             conn.wants_pictures = bool(msg.get("on"))
             self.worker.submit(lambda: None, priority=BACKGROUND)  # what it needs is drawn once there is nothing else to do
@@ -815,6 +830,7 @@ def create_app(session: Session, static_dir: Path | None, picker=None, mads_per_
             conn.closed = True
             with engine._connections_lock:
                 engine.connections.discard(conn)
+            worker.submit(lambda: session.remembered.pop(conn, None), command=True)
 
     @app.post("/api/assets")
     async def upload(request: Request, name: str = "image.png"):
@@ -840,6 +856,34 @@ def create_app(session: Session, static_dir: Path | None, picker=None, mads_per_
             return Response(await asyncio.wrap_future(worker.submit(make, priority=FAST)), media_type="image/png")
         except Exception:
             return JSONResponse({"message": "no such image"}, status_code=404)
+
+    @app.get("/api/assets/{asset_id}/cover")
+    async def asset_cover(asset_id: str):
+        """A selection's picture for the canvas: how much is selected, in the alpha of a white PNG. One
+        longer than COVER_SIDE is made smaller. `X-Strongest`: the most that is selected anywhere, 0 to 255."""
+        try:
+            assets = session.ctx.assets
+            arr, has_alpha = await asyncio.wrap_future(worker.submit(lambda: (assets.image(asset_id), assets.has_alpha(asset_id)), priority=FAST))
+        except Exception:
+            return JSONResponse({"message": "no such image"}, status_code=404)
+
+        def make() -> tuple[bytes, int]:
+            grey = arr[..., 3] if has_alpha else arr[..., 0]
+            if not has_alpha and not (np.array_equal(grey, arr[..., 1]) and np.array_equal(grey, arr[..., 2])):  # a colour image
+                grey = arr[..., :3].mean(axis=-1)
+            if grey.dtype != np.uint8:
+                grey = np.rint(grey * (255.0 / np.iinfo(arr.dtype).max)).astype(np.uint8)
+            strongest = int(grey.max())
+            alpha = Image.fromarray(np.ascontiguousarray(grey), "L")
+            by = math.ceil(max(alpha.size) / COVER_SIDE)
+            if by > 1:
+                alpha = alpha.reduce(by)
+            buf = io.BytesIO()
+            Image.merge("LA", (Image.new("L", alpha.size, 255), alpha)).save(buf, format="PNG", compress_level=1)
+            return buf.getvalue(), strongest
+
+        data, strongest = await asyncio.to_thread(make)  # off the engine's thread: a big one takes a while
+        return Response(data, media_type="image/png", headers={"X-Strongest": str(strongest), "Cache-Control": "no-store"})
 
     @app.get("/api/layers/{layer_id}/original")
     async def layer_original(layer_id: str, size: int = 160):

@@ -28,6 +28,6 @@ export function goToStep(id: number): void {
     const to = steps.findIndex((s) => s.id === id);
     if (to > from) noteRedo(passesCopies(steps, from, to) ? id : null);
     asked = id === at ? null : id;
-    useApp.getState().send({ type: "jump", step: id });
+    useApp.getState().goStep({ type: "jump", step: id });
   });
 }

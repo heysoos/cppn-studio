@@ -79,6 +79,21 @@ describe("selections built from several shapes", () => {
   });
 });
 
+describe("a selection made of pixels", () => {
+  const picture = { shape: "pixels" as const, asset: "aa", box: [0, 0, 1, 1] as [number, number, number, number] };
+  const rect = { shape: "rect" as const, box: [-1, -1, 0.5, 0.5] as [number, number, number, number] };
+  it("keeps its picture when added, subtracted, moved, turned and inverted", () => {
+    expect(combineSelection(rect, picture, "add")!.more).toEqual([{ ...picture, op: "add" }]);
+    expect(combineSelection(picture, rect, "subtract")).toEqual({ ...picture, more: [{ ...rect, op: "subtract" }] });
+    expect(moveSelection(picture, 1, 0)).toEqual({ ...picture, box: [1, 0, 2, 1] });
+    expect(invertSelection(picture)).toEqual({ ...picture, invert: true });
+  });
+  it("is not the same as another picture in the same place", () => {
+    expect(sameSelection(picture, { ...picture, asset: "bb" })).toBe(false);
+    expect(sameSelection(picture, { ...picture })).toBe(true);
+  });
+});
+
 describe("fill", () => {
   const fill: FillSettings = { mode: "linear", opacity: 0.5, stops: null };
   it("a click fills with the colour, a drag lays the gradient from the first colour to the second", () => {

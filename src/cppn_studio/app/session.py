@@ -64,6 +64,7 @@ from ..net.presets import PRESETS
 from . import events
 from .merge import MERGES, MergeOps
 from .presets import PresetStore
+from .selecting import SelectionOps
 from ..project.file import load_project, save_project
 from ..net.coords import Region, canvas_region, compose, compose_affine, composes_exactly, invert_affine, inverse, invertible, pixel_size, place_affine, region_grid, subregion, to_layer_space
 from ..paint import brush, selection as marquee, tips
@@ -208,6 +209,7 @@ class _Entry:
     id: int = field(default_factory=lambda: next(_numbers))
     op: str = ""
     names: dict = field(default_factory=dict)
+    selects: bool = False  # it changes the selection: what goes by that waits for an undo of it
     # moves on when the step comes to lead somewhere else: a picture of it is then out of date
     version: int = field(default_factory=lambda: next(_numbers))
 
@@ -215,7 +217,7 @@ class _Entry:
         """The step as the History panel lists it: `on` is the same for two steps over the same layers."""
         layer = None if not self.names else next(iter(self.names.values())) if len(self.names) == 1 else f"{len(self.names)} layers"
         on = next(iter(self.names)) if len(self.names) == 1 else _digest(sorted(self.names)) if self.names else None
-        return {"id": self.id, "label": self.label, "op": self.op, "layer": layer, "on": on}
+        return {"id": self.id, "label": self.label, "op": self.op, "layer": layer, "on": on, **({"selects": True} if self.selects else {})}
 
 
 def _same_picture(a: dict, b: dict) -> bool:
@@ -420,7 +422,7 @@ def _resized(rgba: np.ndarray, w: int, h: int) -> np.ndarray:
     return (torch.cat([rgb, a], 1)[0].permute(1, 2, 0).clamp(0, 1) * 255.0).round().to(torch.uint8).numpy()
 
 
-class Session(TextOps, MergeOps):
+class Session(TextOps, SelectionOps, MergeOps):
     def __init__(self, device, workdir: Path, home: Path, seed: int | None = None):
         self.device = torch.device(device)
         limit_memory(self.device)  # a step too big for the card fails, rather than crawl in borrowed memory
@@ -433,6 +435,7 @@ class Session(TextOps, MergeOps):
         self.presets = PresetStore(self.home)
         self.doc = Document(Canvas(3000, 2000, 300.0), [new_cppn_layer("Layer 1", self._seed(seed))])
         self._clipboard: list[_Copied] | _CopiedPixels = []  # outlives undo, and opening another project
+        self.remembered: dict[object, set[str]] = {}  # for each open window, the pictures of selections it may bring back (selecting.py)
         self._originals: dict[str, dict] = {}  # for the edit being applied: new layer id -> its original weights
         self._edits: dict[str, dict] = {}  # and layer id -> its weights edited by hand (training carries on)
         self._trainings: dict[str, dict] = {}  # and new layer id -> where the layer it copies left off training
@@ -625,8 +628,10 @@ class Session(TextOps, MergeOps):
         touches_weights = copy_from or self._edits or self._originals or self._trainings or self._copied_marks or self._preset_ids
         if not touches_weights and doc_to_json(new_doc) == before:
             return created  # nothing changed (e.g. a palette put back as it was): no undo step to land on
+        selects = new_doc.selection != self.doc.selection
         step = self._commit(new_doc, before, label, gesture, copy_from)
         if step is not None:
+            step.selects = step.selects or selects
             self._name_step(step, cmd, created)
         self._applying_layer = None
         self._log_changes(before, gesture)
@@ -1719,8 +1724,9 @@ class Session(TextOps, MergeOps):
         return "Add pixel layer", layer.id, {}
 
     def _op_paint(self, doc, cmd):
-        """One brush stroke, in document coordinates, on a layer's mask or on an image layer's own pixels."""
-        layer = _find(doc, cmd["id"])
+        """One brush stroke, in document coordinates, on a layer's mask, on an image layer's own pixels,
+        or on the selection (`on="selection"`: no layer)."""
+        layer = _find(doc, cmd["id"]) if cmd.get("on") != "selection" else None
         points = torch.tensor([[float(x), float(y)] for x, y in cmd["points"]][: brush.MAX_POINTS], dtype=torch.float32)
         size, feather, opacity = float(cmd["size"]), float(cmd.get("feather", 0.0)), float(cmd.get("opacity", 1.0))
         if len(points) == 0 or not all(math.isfinite(v) for v in (size, feather, opacity, float(points.abs().max()))) or size <= 0:
@@ -1738,6 +1744,8 @@ class Session(TextOps, MergeOps):
             if not math.isfinite(flow):
                 raise CommandError("a brush stroke's flow is a number from 0 to 1")
             flow = min(1.0, max(0.0, flow))
+        if layer is None:
+            return self._paint_selection(doc, points, size, feather, opacity, erase, tip, flow, seed)
         # the tip's angle is on the canvas; a point a little way along it finds the angle on the raster
         turn = math.radians(tip.angle) if tip else 0.0
         ahead = points[:1] + 1e-3 * torch.tensor([[math.cos(turn), math.sin(turn)]], dtype=torch.float32)
@@ -1853,9 +1861,13 @@ class Session(TextOps, MergeOps):
 
     def _selection(self, cmd) -> dict | None:
         try:
-            return marquee.parse_selection(cmd.get("selection"))
+            chosen = marquee.parse_selection(cmd.get("selection"))
         except marquee.SelectionError as e:
             raise CommandError(str(e)) from None
+        for asset in marquee.pictures(chosen):
+            if not self.ctx.assets.has(asset):
+                raise CommandError(f"the selection's picture {asset} is not there")
+        return chosen
 
     def _own_pixels(self, layer) -> np.ndarray:
         """An image layer's raster as uint8 RGBA (editing works in 8 bits)."""
@@ -2072,7 +2084,7 @@ class Session(TextOps, MergeOps):
         canvas = {"shape": "rect", "box": [-aspect, -1.0, aspect, 1.0]}
         cover = marquee.coverage(canvas, w, h, aspect, transforms, self.device, frame)
         if chosen is not None:
-            cover = cover * marquee.coverage(chosen, w, h, aspect, transforms, self.device, frame)
+            cover = cover * marquee.coverage(chosen, w, h, aspect, transforms, self.device, frame, self.ctx.assets)
         return cover
 
     def _stroke_clip(self, chosen, shape, aspect: float, transforms, frame=None):
@@ -2084,7 +2096,7 @@ class Session(TextOps, MergeOps):
         def clip(window):
             cover = marquee.coverage_in(canvas, w, h, aspect, transforms, window, self.device, frame)
             if chosen is not None:
-                cover = cover * marquee.coverage_in(chosen, w, h, aspect, transforms, window, self.device, frame)
+                cover = cover * marquee.coverage_in(chosen, w, h, aspect, transforms, window, self.device, frame, self.ctx.assets)
             return cover
 
         return clip
@@ -2291,7 +2303,7 @@ class Session(TextOps, MergeOps):
         if px1 <= px0 or py1 <= py0:
             raise CommandError("nothing to copy: the selection is off the canvas")
         window = (px0, py0, px1 - px0, py1 - py0)
-        cover = torch.from_numpy(marquee.window_coverage(chosen, width, height, aspect, window, self.device))
+        cover = torch.from_numpy(marquee.window_coverage(chosen, width, height, aspect, window, self.device, self.ctx.assets))
         region = subregion(canvas_region(canvas), *window)
         self._keep_training()
         with torch.no_grad():
@@ -2373,7 +2385,7 @@ class Session(TextOps, MergeOps):
         label = cmd.get("label", "Select")
         if not isinstance(label, str) or not label or len(label) > 40:
             raise CommandError("label must be a short piece of text")
-        doc.selection = self._selection(cmd)
+        doc.selection = self._one_picture(doc, self._selection(cmd))
         return label, None, {}
 
     def _op_set_canvas(self, doc, cmd):

@@ -783,6 +783,33 @@ def test_opening_a_file_that_fails_is_shown(served, tmp_path):
         assert not error.get("quiet")
 
 
+def test_an_undo_is_numbered_in_the_state_that_has_it_even_when_it_fails(served, monkeypatch):
+    client, session = served[0], served[1]
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "hello"})
+        assert recv_json(ws, "state")["stepped"] == 0
+        ws.send_json({"type": "undo", "asked": 1})
+        assert recv_json(ws, "state")["stepped"] == 1
+        monkeypatch.setattr(session, "redo", lambda: 1 / 0)
+        ws.send_json({"type": "redo", "asked": 2})
+        assert recv_json(ws, "state")["stepped"] == 2
+
+
+def test_a_window_says_which_selection_pictures_it_remembers_until_it_closes(served):
+    client, session = served[0], served[1]
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "hello"})
+        recv_json(ws, "state")
+        ws.send_json({"type": "remember", "pictures": ["aa"]})
+        ws.send_json({"type": "undo", "asked": 1})
+        recv_json(ws, "state")
+        assert list(session.remembered.values()) == [{"aa"}]
+    deadline = time.time() + 5
+    while session.remembered and time.time() < deadline:
+        time.sleep(0.01)
+    assert not session.remembered
+
+
 def test_a_merge_draws_waiting_pictures_says_how_far_it_is_and_leaves_its_note(served, monkeypatch):
     import cppn_studio.app.merge as merge
 

@@ -72,6 +72,7 @@
   pattern when the button was let go. They now stay as they were drawn.
 - Fixed: a faint dark ring appeared round a hard-edged stroke when it was finished, and round any
   hard edge against transparency. It was only on the canvas, never in exports.
+- Long strokes no longer slow down as they grow.
 - Strokes, fills and Delete settle sooner when the canvas is shown smaller than the layer's own pixels.
 - **What you paint is part of its layer at once.** Moving, copying, turning, nudging or picking a layer
   right after a stroke, a fill or Delete takes the new paint along; before, the layer could stay put
@@ -81,6 +82,19 @@
 - A fill shows with its layer's blend mode, opacity and effects as soon as it is made, and one on a mask
   shows at once.
 - The transform box takes in a fresh stroke at once.
+
+### Selections
+
+- **Ctrl-click a layer's thumbnail to select its pixels**, or a mask's to select what it reveals. Add
+  Shift to add to the selection, Alt to subtract, both to intersect. Also **Select pixels** in the
+  layer's right-click menu. Transparency carries over, so soft edges stay soft.
+- **Quick mask** (`Q`): paint a selection with the brush, any tip, hardness and opacity. Red covers what
+  is not selected. `X` switches between Add and Subtract, `Q` or Enter finishes, Esc cancels.
+- The brush, eraser, fill, gradients, Delete, copy, cut and paste follow these selections, partly
+  selected pixels included. They are saved with the project, which 0.3.1 and older then cannot open.
+- Fixed: Delete right after undoing a Deselect could delete the whole layer. Keys, clicks and strokes
+  made while a selection is being worked out now happen in the order you made them.
+- For Claude: `select_pixels`, and `paint` with `on: "selection"`.
 
 ### Training goals
 

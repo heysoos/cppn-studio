@@ -2,11 +2,12 @@
 // document coordinates; the engine reads the same shape (paint/selection.py).
 import type { Affine, Doc, Layer, Transform } from "../protocol";
 import { apply, compose, invert, placeAffine } from "../gl/affine";
+import { coverAt, coverOf, coverSettled } from "../render/covers";
 
 export type SelectionShape = "rect" | "ellipse";
-/** `matrix`, when there is one, places the shape (its box is then in its own space) in the document:
+/** `pixels`: a grey picture of how much each pixel is selected (`asset`), filling its box. `matrix`, when there is one, places the shape (its box is then in its own space) in the document:
  * a shape that turned or stretched with the layer it was drawn on. */
-type Part = { shape: SelectionShape; box: [number, number, number, number]; matrix?: Affine };
+type Part = { shape: SelectionShape | "pixels"; box: [number, number, number, number]; asset?: string; matrix?: Affine };
 export type SelectionOp = "new" | "add" | "subtract";
 /** One shape, then more added or taken away in order; `invert` selects everything else. */
 export type Selection = Part & { more?: (Part & { op: "add" | "subtract" })[]; invert?: boolean };
@@ -47,7 +48,7 @@ export function combineSelection(prev: Selection | null, next: Selection, op: Se
   if (op === "new" || !prev) return op === "subtract" ? null : next;
   if ((prev.more?.length ?? 0) >= MAX_PARTS) return prev;
   // an inverted selection inverts after its parts, so adding to it takes the part out first
-  const part = { shape: next.shape, box: next.box, op: prev.invert ? (op === "add" ? "subtract" : "add") : op } as const;
+  const part = { shape: next.shape, box: next.box, ...(next.asset && { asset: next.asset }), op: prev.invert ? (op === "add" ? "subtract" : "add") : op } as const;
   return { ...prev, more: [...(prev.more ?? []), part] };
 }
 
@@ -95,20 +96,36 @@ export function selectionAfterDoc(sel: Selection | null, prev: Doc | null, next:
   return followLayer(sel, a.transform, b.transform);
 }
 
-function partHas(p: Part, at: [number, number]): boolean {
+/** How much of a point one shape holds, 0 to 1. */
+function partHas(p: Part, at: [number, number]): number {
   const [x, y] = p.matrix ? apply(invert(p.matrix), at[0], at[1]) : at;
   const [x0, y0, x1, y1] = p.box;
-  if (p.shape === "rect") return x >= x0 && x <= x1 && y >= y0 && y <= y1;
+  if (p.shape !== "ellipse") {
+    if (x < x0 || x > x1 || y < y0 || y > y1) return 0;
+    return p.asset ? coverAt(p.asset, (x - x0) / (x1 - x0), (y - y0) / (y1 - y0)) : 1;
+  }
   const rx = Math.max((x1 - x0) / 2, 1e-9);
   const ry = Math.max((y1 - y0) / 2, 1e-9);
-  return ((x - (x0 + x1) / 2) / rx) ** 2 + ((y - (y0 + y1) / 2) / ry) ** 2 <= 1;
+  return ((x - (x0 + x1) / 2) / rx) ** 2 + ((y - (y0 + y1) / 2) / ry) ** 2 <= 1 ? 1 : 0;
 }
 
-/** Whether a document point is selected. */
+export const picturesOf = (sel: Selection): string[] => [sel, ...(sel.more ?? [])].flatMap((p) => p.asset ?? []);
+
+/** Whether the pictures a selection is drawn with are here. */
+export function selectionReady(sel: Selection): boolean {
+  return picturesOf(sel).map(coverSettled).every(Boolean); // (each is asked for)
+}
+
+/** The most that a selection made of one picture holds anywhere, 0 to 1; 1 for any other. */
+export function strongest(sel: Selection): number {
+  return sel.asset && !sel.more?.length && !sel.invert ? (coverOf(sel.asset)?.strongest ?? 1) : 1;
+}
+
+/** Whether a document point is selected (half or more of it, where the selection is soft). */
 export function selectionHas(sel: Selection, p: [number, number]): boolean {
   let inside = partHas(sel, p);
-  for (const part of sel.more ?? []) inside = part.op === "add" ? inside || partHas(part, p) : inside && !partHas(part, p);
-  return sel.invert ? !inside : inside;
+  for (const part of sel.more ?? []) inside = part.op === "add" ? Math.max(inside, partHas(part, p)) : inside * (1 - partHas(part, p));
+  return (sel.invert ? 1 - inside : inside) >= 0.5;
 }
 
 /** The document box [x0, y0, x1, y1] the selection lies in, or null when it is inverted (it then
@@ -151,7 +168,7 @@ export function marqueeResult(mode: SelectionOp | "move", base: Selection | null
 export function sameSelection(a: Selection | null, b: Selection | null): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
-  const part = (p: Part) => [p.shape, Math.min(p.box[0], p.box[2]), Math.min(p.box[1], p.box[3]), Math.max(p.box[0], p.box[2]), Math.max(p.box[1], p.box[3]), p.matrix ?? null];
+  const part = (p: Part) => [p.shape, Math.min(p.box[0], p.box[2]), Math.min(p.box[1], p.box[3]), Math.max(p.box[0], p.box[2]), Math.max(p.box[1], p.box[3]), p.matrix ?? null, p.asset ?? null];
   const form = (s: Selection) => JSON.stringify([part(s), (s.more ?? []).map((p) => [...part(p), p.op]), !!s.invert]);
   return form(a) === form(b);
 }
@@ -214,13 +231,32 @@ function tracePart(ctx: CanvasRenderingContext2D, part: Part, toScreen: ToScreen
   else ctx.ellipse((x0 + x1) / 2, (y0 + y1) / 2, Math.abs(x1 - x0) / 2, Math.abs(y1 - y0) / 2, 0, 0, Math.PI * 2);
 }
 
-/** Paint what is selected opaque, and the rest clear, on a context the size of the screen. */
+/** Draw a picture over its box, from the size of it nearest the one it has on screen. */
+function drawPicture(ctx: CanvasRenderingContext2D, part: Part, toScreen: ToScreen): void {
+  const cover = coverOf(part.asset!);
+  if (!cover) return;
+  const [x0, y0, x1, y1] = part.box;
+  const at = (x: number, y: number) => toScreen(...(part.matrix ? apply(part.matrix, x, y) : ([x, y] as [number, number])));
+  const [o, right, down] = [at(x0, y0), at(x1, y0), at(x0, y1)];
+  const across = [(right[0] - o[0]) / cover.width, (right[1] - o[1]) / cover.width];
+  const along = [(down[0] - o[0]) / cover.height, (down[1] - o[1]) / cover.height];
+  const base = ctx.getTransform();
+  const shrink = 1 / Math.max(1e-6, Math.sqrt(Math.abs(across[0] * along[1] - across[1] * along[0]) * Math.abs(base.a * base.d - base.b * base.c)));
+  const level = Math.min(cover.levels.length - 1, Math.max(0, Math.floor(Math.log2(shrink) + 1e-6)));
+  ctx.save();
+  ctx.transform(across[0], across[1], along[0], along[1], o[0], o[1]);
+  ctx.drawImage(cover.levels[level], 0, 0, cover.width, cover.height);
+  ctx.restore();
+}
+
+/** Paint on a context the size of the screen as opaque as the selection is strong: clear where nothing is selected. */
 export function paintSelection(ctx: CanvasRenderingContext2D, selection: Selection, toScreen: ToScreen): void {
   const { width, height } = ctx.canvas;
   ctx.save();
   ctx.fillStyle = "white"; // theme-ok: coverage, not a UI colour
   const fill = (p: Part, mode: GlobalCompositeOperation) => {
     ctx.globalCompositeOperation = mode;
+    if (p.shape === "pixels") return drawPicture(ctx, p, toScreen);
     ctx.beginPath();
     tracePart(ctx, p, toScreen);
     ctx.fill();

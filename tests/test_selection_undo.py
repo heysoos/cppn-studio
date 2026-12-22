@@ -87,3 +87,13 @@ def test_documents_round_trip_the_selection_and_read_old_ones_without(session):
     assert doc_from_json(json.dumps(data)).selection is None
     data["selection"] = {"shape": "star"}  # a damaged one is dropped, not the whole document
     assert doc_from_json(json.dumps(data)).selection is None
+
+
+def test_the_history_says_which_steps_change_the_selection(session):
+    layer = session.doc.layers[0].id
+    session.apply({"op": "set_layer", "id": layer, "props": {"opacity": 0.5}})
+    session.apply({"op": "set_selection", "selection": LEFT})
+    session.apply({"op": "set_layer", "id": layer, "props": {"opacity": 0.4}})
+    session.apply({"op": "set_layer", "id": layer, "props": {"opacity": 0.3}}, "drag")
+    session.apply({"op": "set_selection", "selection": None}, "drag")  # it goes along with a layer, in one step
+    assert [bool(row.get("selects")) for row in session.history()[0]] == [False, False, True, False, True]

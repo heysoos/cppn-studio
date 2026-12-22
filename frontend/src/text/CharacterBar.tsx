@@ -1,5 +1,6 @@
 // The character bar: over the canvas while the Type tool is picked or text is being typed. It
 // changes the text layer being edited (or the selected one); with none, the next new text.
+import type { HTMLAttributes } from "react";
 import type { TextProps } from "../protocol";
 import { selectedLayer, useApp } from "../state/store";
 import { Section } from "../components/controls";
@@ -52,7 +53,7 @@ export function TextSettings({ layer }: { layer: TextLayer }) {
 }
 
 /** A text layer's picture in the Layers list: a T. Double-click to type into it. */
-export function TextThumb({ layer }: { layer: TextLayer }) {
+export function TextThumb({ layer, attrs }: { layer: TextLayer; attrs?: HTMLAttributes<HTMLElement> }) {
   return (
     <span
       className="layer-thumb text-thumb"
@@ -62,7 +63,8 @@ export function TextThumb({ layer }: { layer: TextLayer }) {
         e.stopPropagation();
         typeInto(layer);
       }}
-      {...helpAttrs("Text", "A text layer.", "Double-click to edit the text")}
+      {...helpAttrs("Text", "A text layer.", "Double-click to edit the text · `Ctrl`-click selects its pixels")}
+      {...attrs}
     >
       <TypeIcon />
     </span>

@@ -398,6 +398,8 @@ export type Command =
   | { op: "set_text"; id: string; props: Partial<TextProps> }
   // with `tip`, dabs of that tip (`flow` per dab, `seed` for its random parts); without, the original line brush (`feather`)
   | { op: "paint"; id: string; on: "mask" | "layer"; points: [number, number][]; size: number; feather?: number; opacity: number; erase: boolean; colour?: string; tip?: Tip; flow?: number; seed?: number; selection?: Selection }
+  // Quick mask: the same stroke, on the selection
+  | { op: "paint"; on: "selection"; points: [number, number][]; size: number; opacity: number; erase: boolean; tip?: Tip; flow?: number; seed?: number }
   // fill all of a layer, or a selection, with a colour or a gradient; clear empties a selection
   | { op: "fill"; id: string; on: "mask" | "layer"; colour?: string; gradient?: Gradient; opacity?: number; selection?: Selection }
   | { op: "clear"; id: string; on: "mask" | "layer"; selection: Selection }
@@ -425,7 +427,9 @@ export type Command =
   | { op: "move_effect"; id: string; effect: string; to: number }
   | { op: "remove_effect"; id: string; effect: string }
   | { op: "set_canvas"; props: Partial<Canvas>; layers?: "fit" | "keep" }
-  | { op: "set_selection"; selection: Selection | null; label?: string };
+  | { op: "set_selection"; selection: Selection | null; label?: string }
+  /** Ctrl-click on a layer's picture: selects what it shows, or its mask. */
+  | { op: "select_pixels"; id: string; on: "layer" | "mask"; mode: "new" | "add" | "subtract" | "intersect" };
 
 /** Asks the engine to add an effect's example scene above a layer (or on top). */
 export type PlaceExampleMessage = { type: "place_example"; kind: string; above?: string | null };
@@ -437,7 +441,7 @@ export type Preset = { name: string; builtin: boolean; net: Partial<Omit<Network
 export type UndoInfo = { canUndo: boolean; canRedo: boolean; undoLabel: string | null; redoLabel: string | null };
 /** A step of the undo history. `op` is the command it began with, `layer` the name its layer had then
  * ("2 layers" for several; null: none), `on` the same for two steps over the same layers. */
-export type Step = { id: number; label: string; op: string; layer: string | null; on: string | null };
+export type Step = { id: number; label: string; op: string; layer: string | null; on: string | null; /** It changes the selection. */ selects?: boolean };
 /** What changed in the history: of the steps from `first` on the first `keep` stay, then come `steps`. `at`: the one the document is at. */
 export type HistoryPatch = { first: number; keep: number; steps: Step[]; at: number };
 export type ProjectInfo = { path: string | null; name: string; dirty: boolean };
@@ -445,6 +449,8 @@ export type ProjectInfo = { path: string | null; name: string; dirty: boolean };
 export type StateMessage = {
   type: "state";
   ack?: number;
+  /** The newest undo, redo or jump of this window's that the state includes. */
+  stepped?: number;
   created?: string;
   /** A layer the engine wants selected (the one an example is about); `created` is then its effect. */
   select?: string;

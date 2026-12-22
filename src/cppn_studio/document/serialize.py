@@ -55,8 +55,14 @@ def _has_weight_groups(data: dict) -> bool:
     return any("init_groups" in layer.get("net", {}) for layer in data["layers"])
 
 
+def _has_pixel_selection(data: dict) -> bool:
+    chosen = data.get("selection")
+    return bool(chosen) and any(part["shape"] == "pixels" for part in [chosen, *chosen.get("more", ())])
+
+
 NEEDS_SCHEMA = (
     (10, _has_weight_groups),  # 10: groups of weights drawn their own way
+    (11, _has_pixel_selection),  # 11: a selection made of pixels
 )
 NEWEST_SCHEMA = max(SCHEMA_VERSION, *(schema for schema, _ in NEEDS_SCHEMA))
 
@@ -366,7 +372,9 @@ def _validate_fill(layer: FillLayer, fail) -> None:
 
 
 def referenced_assets(doc: Document) -> set[str]:
-    ids: set[str] = set()
+    from ..paint.selection import pictures  # paint reads the document model
+
+    ids: set[str] = set(pictures(doc.selection))
     for layer in doc.layers:
         if layer.mask is not None and not layer.mask.layer:
             ids.add(layer.mask.asset)

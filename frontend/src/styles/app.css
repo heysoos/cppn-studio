@@ -824,6 +824,16 @@ button.swatch {
   outline-offset: 1px;
 }
 
+/* Ctrl held over a layer's picture, or its mask's: a click there selects its pixels */
+.layer-list[data-ctrl] [data-pixels] {
+  cursor: var(--cursor-select);
+}
+
+.layer-list[data-ctrl] [data-pixels]:hover {
+  outline: 1px dashed var(--c-ink);
+  outline-offset: 2px;
+}
+
 .mask-thumb {
   display: block;
   width: 100%;
@@ -883,6 +893,26 @@ button.swatch {
 .brush-bar .meter-row {
   width: 150px;
   flex: none;
+}
+
+.quick-bar .segmented button {
+  white-space: nowrap;
+}
+
+.quick-bar .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.quick-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--c-ink);
+  font-size: var(--fs-body);
+  font-weight: var(--fw-strong);
+  white-space: nowrap;
 }
 
 .brush-what {
