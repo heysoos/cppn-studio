@@ -1,6 +1,8 @@
 # Changes
 
-## 0.3.1 (not released yet)
+## 0.3.1
+
+A speed update. Projects from 0.3.0 open and look the same.
 
 ### Speed
 
