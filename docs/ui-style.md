@@ -147,6 +147,23 @@ target, Weight, what is compared, Placement, then the charts (`GoalChart.tsx`): 
 is a target picture, and one chart of what the method compares. The target is above the line and the
 layer below it, the axis's ends are named, and the values at the pointer take the key's place.
 
+## Naming a control
+
+The owner does not check labels one by one, so whoever adds a control makes sure of its name:
+
+1. **Cut first.** Leave out a setting that another one covers (a goal's weight, stopping the run). Fewer
+   controls need fewer names.
+2. **Borrow the word.** Look for the same control in this app (the vocabulary, rule 14), then Photoshop, then After
+   Effects, Figma or Blender, and use their word: Invert, Opacity, Feather, Radius. Note where it came from in the
+   commit.
+3. **One word, two at most.** A noun, or a verb for a button. No sentences, no coined terms, no words from the
+   code or the maths unless the user picks by them (Adam, Student-t).
+4. **Explain in the help,** with what the extremes do. If the label only makes sense with the help open,
+   go back to 1: the control itself is probably wrong.
+5. **Test it cold.** Give a fresh agent only a screenshot of the panel and one line on what the app is, not the code, the
+   design or the help. It says what each new control does, and what it would expect to see on moving it. Any
+   wrong or vague answer means a new name or a simpler control, then another fresh agent. Report the answers.
+
 ## Adding a setting: checklist
 
 - [ ] Spec in a registry, with label, help (≤120 characters, no gestures), default and range.
@@ -169,3 +186,4 @@ A UI change is done only when every answer is yes. Say which states were screens
 - [ ] After pressing every related key, is there no stray focus ring or moved focus?
 - [ ] Does switching tools close this tool's state, and do Enter and Esc leave the tool as it was?
 - [ ] Does every view of each value it touches update live, with no stale or uncommitted field?
+- [ ] Did a fresh agent, shown only a screenshot, say correctly what each new control does ("Naming a control")?
