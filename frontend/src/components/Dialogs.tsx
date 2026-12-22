@@ -1,6 +1,6 @@
 // New document, export, confirmation and crash-recovery dialogs.
 import { useEffect, useState } from "react";
-import { confirmKey, useUi } from "../actions";
+import { confirmKey, replaceDocument, useUi } from "../actions";
 import { pick, send } from "../net/socket";
 import { KeyText } from "../kit/keyText";
 import { ColourButton } from "../palette/ColourPicker";
@@ -131,8 +131,8 @@ export function NewDocDialog() {
   const px = (v: number) => Math.max(1, Math.round(unit === "in" ? v * dpi : v));
 
   const create = () => {
-    send({ type: "new", width: px(width), height: px(height), dpi, background: transparent ? null : background });
     close();
+    void replaceDocument({ type: "new", width: px(width), height: px(height), dpi, background: transparent ? null : background });
   };
 
   return (

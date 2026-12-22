@@ -422,6 +422,7 @@ class Session(TextOps):
         self.watch_grads = False  # whether runs record their gradients for the weights view (see Trainer.watch_grads)
         self._applying_gesture: str | None = None  # the gesture of the command being applied
         self._applying_layer: str | None = None  # and the layer it names, if one
+        self._copies: list[str] = []  # and every layer it made by duplicating, in the order asked for
         self._segment: dict | None = None  # weights and step count when the current run segment began
         # layer id -> what was changed while it trained: [{step, kind, key, label, from?, to?, text, gesture}]
         self.train_events: dict[str, list[dict]] = {}
@@ -517,7 +518,7 @@ class Session(TextOps):
         outs = _out_columns(self.doc)
         new_doc = doc_from_json(before)
         self._originals, self._trainings, self._edits = {}, {}, {}
-        self._copied_marks, self._preset_ids = {}, set()
+        self._copied_marks, self._preset_ids, self._copies = {}, set(), []
         self._applying_gesture = gesture
         self._applying_layer = cmd.get("id") if isinstance(cmd.get("id"), str) else None
         try:
@@ -560,15 +561,16 @@ class Session(TextOps):
             return True
         return shape_signature(probe.net) != shape_signature(layer.net)
 
-    def apply_all(self, commands: list[dict]) -> list[str | None]:
-        """Apply several commands as one undo step and return what each created. If one fails, the
-        ones before it are taken back and the error says which it was."""
+    def apply_all(self, commands: list[dict]) -> list[str]:
+        """Apply several commands as one undo step and return the ids of all they created, in order. If
+        one fails, the ones before it are taken back and the error says which it was."""
         undo, redo, dirty = list(self._undo), list(self._redo), self.dirty
         gesture = f"batch-{secrets.token_hex(6)}"
         created = []
         for n, cmd in enumerate(commands, 1):
             try:
-                created.append(self.apply(cmd, gesture))
+                made = self.apply(cmd, gesture)
+                created += self._copies or ([made] if made else [])
             except CommandError as e:
                 self._take_back(gesture, undo, redo, dirty)
                 raise CommandError(f"command {n} of {len(commands)} failed: {e}") from e
@@ -993,6 +995,30 @@ class Session(TextOps):
         below = self._undo[-1] if self._undo else None  # the history step the run comes after
         self._segment = {"weights": self._clone_state(layer), "step": self.trainer.step, "training": self.ctx.nets.training(layer), "below": below}
 
+    @contextlib.contextmanager
+    def _run_so_far(self):
+        """The document as it would be if the run going on stopped here, for writing it to a file: its
+        steps counted, its weights kept as the "trained" restore point. All put back afterwards, as
+        the run's own undo step does this when it ends."""
+        self._keep_training()
+        self._stamp_events()
+        trainer, segment = self.trainer, self._segment
+        layer = self._layer_by_id(trainer.layer_id) if trainer is not None and segment is not None else None
+        steps = trainer.step - segment["step"] if isinstance(layer, CPPNLayer) else 0
+        if steps <= 0:
+            yield
+            return
+        nets = self.ctx.nets
+        trained, marks = layer.trained_steps, nets.marks(layer.id)
+        with trainer.as_shown(nets.get(layer)):
+            try:
+                layer.trained_steps = trained + steps
+                nets.set_mark(layer, "trained")
+                yield
+            finally:
+                layer.trained_steps = trained
+                nets.put_marks(layer.id, marks)
+
     def _close_segment(self) -> None:
         """Make the steps since start/resume one undo step."""
         self._keep_training()
@@ -1049,7 +1075,10 @@ class Session(TextOps):
         trainer = self.trainer
         if trainer is None or trainer.status != "running":
             return None
+        step = trainer.step
         result = trainer.run(self.doc, budget_s, until_step, between, waiting)
+        if trainer.step > step and self.trainer is trainer:  # not a document opened meanwhile, between two chunks
+            self.dirty = True  # the weights have moved on from the saved ones
         if trainer.notices:  # what the run has to tell: a mark under the loss chart, not a reason for stopping
             log = self.train_events.setdefault(trainer.layer_id, [])
             for text in trainer.notices:
@@ -2079,6 +2108,7 @@ class Session(TextOps):
             source = _find(doc, each["id"])
             dup = self._copy_of(doc, source, each)
             made[source.id] = dup.id
+            self._copies.append(dup.id)
             if isinstance(source, CPPNLayer):
                 copy_from[dup.id] = source.id
         _read_copies([_find(doc, i) for i in made.values()], made)
@@ -2358,9 +2388,8 @@ class Session(TextOps):
         target = Path(path) if path is not None else self.path
         if target is None:
             raise CommandError("this project has not been saved yet; choose where to save it")
-        self._keep_training()  # a run in progress is saved as far as it has got
-        self._stamp_events()
-        save_project(target, self.doc, self.ctx.nets, self.ctx.assets, thumb=thumbnail(self.doc, self.ctx))
+        with self._run_so_far():  # a run in progress is saved as far as it has got
+            save_project(target, self.doc, self.ctx.nets, self.ctx.assets, thumb=thumbnail(self.doc, self.ctx))
         self.path = target
         self.dirty = False
         self._discard_recovery()
@@ -2387,9 +2416,8 @@ class Session(TextOps):
         """Write the recovery file if there are unsaved changes (never over an unanswered recovery)."""
         if not self.dirty or self._recovery is not None:
             return None
-        self._keep_training()
-        self._stamp_events()
-        save_project(self._recovery_file, self.doc, self.ctx.nets, self.ctx.assets)
+        with self._run_so_far():
+            save_project(self._recovery_file, self.doc, self.ctx.nets, self.ctx.assets)
         meta = {
             "name": self.path.name if self.path else "Untitled",
             "path": str(self.path) if self.path else None,

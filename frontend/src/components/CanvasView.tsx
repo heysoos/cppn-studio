@@ -18,9 +18,9 @@ import { rememberColours } from "../state/recent";
 import { toolCursor } from "../cursors";
 import { contentExtent, cursorFor, grabAt, handles, inside as insideBox, layerBox, stretchAt, turnTo, type Box } from "../transformBox";
 import { LoupeChip } from "../palette/ColourPicker";
-import { overBackground, paintDropper, setCanvasReader, showLoupe, type CanvasReader } from "../palette/eyedropper";
+import { overBackground, paintDropper, setCanvasReader, showLoupe, withinView, type CanvasReader } from "../palette/eyedropper";
 import { copySource, marks, newGestureId, paints, selectedLayer, selectedLayers, useApp, type Brush, type Eyedropper } from "../state/store";
-import { strokeCommand } from "../state/brush";
+import { changesColours, strokeCommand } from "../state/brush";
 import { dragMode, fillCommand, fillStops, snapAngle, marqueeLabel, marqueeOutlines, marqueeResult, paintSelection, selectionBounds, type Selection, type SelectionOp } from "../state/selection";
 import { Ants, MARCH_MS } from "../render/ants";
 import { clearedOn, onClearing } from "../render/clearing";
@@ -554,9 +554,10 @@ export function CanvasView() {
         const view = currentView();
         /** The point's pixel in a copy made for view `v`. */
         const at = (v: View): [number, number] => [((x - v.cx) * v.zoom + v.width / 2) * v.dpr, ((y - v.cy) * v.zoom + v.height / 2) * v.dpr];
+        if (!withinView(at(view), view)) return null; // over a panel: the document goes on under it, unseen
         // pictures drawn since the press may hold the colour being picked (letters, a palette): the copy
         // from the press goes on serving wherever it reaches
-        const reaches = () => at(reading!.view).every((d, i) => d >= 0 && d < [reading!.view.width, reading!.view.height][i] * reading!.view.dpr);
+        const reaches = () => withinView(at(reading!.view), reading!.view);
         const of = JSON.stringify([view, glCanvas.width, glCanvas.height, reading.live && pictures]);
         if (!reading.copy || (reading.of !== of && (reading.live || reading.without || !reaches()))) {
           reading.copy?.free();
@@ -978,6 +979,8 @@ export function CanvasView() {
         const state = useApp.getState();
         if (state.tool === "move" && !state.transforming) showToolCursor();
       }
+      // X and D would move the paint colours from under the pick, which on Esc puts back only its own
+      if (drag?.kind === "pick" && down && changesColours(event)) event.stopImmediatePropagation();
       if (!movesLayers(drag)) return;
       const stop = () => {
         event.preventDefault();

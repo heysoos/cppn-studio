@@ -13,7 +13,7 @@
 - **Eyedropper tool** (`I`): click or drag on the canvas sets the foreground colour, with Alt the
   background colour.
 - Picking a colour from the canvas shows it beside the pointer, reads the document's background, and
-  keeps the last colour over transparent parts, where it used to turn black.
+  keeps the last colour over transparent parts, where it used to turn black, and over the panels.
 - Typing a hex value shows it at once, and Enter in the field applies the window.
 - The colour window no longer dims the canvas, so colours are judged as they are.
 - Text colours take a hex with transparency (`#rrggbbaa`).
@@ -74,6 +74,11 @@
 - The vignette's picture reads the same in the light theme: light stays, dark fades.
 - Fixed: with In colour on, Detail's chart showed a difference where there was none.
 
+- Fixed: "An image's" no longer spills out of its button on the narrowest panel.
+- Fixed: **a training run counts as unsaved work from its first step**, not only once it stops. Opening
+  or starting another project during a run asks first, and the run is autosaved like any edit.
+- A project saved or recovered part way through a run knows how many steps it was trained.
+
 ### Effects
 
 - Fixed: on a flipped layer, effects with an angle (Mirror, Polar, Emboss, Drop shadow, Chromatic
@@ -89,6 +94,10 @@
 - **The MCP server is light while idle**: about 20 MB instead of 150–500 MB and no GPU memory. It
   starts the engine on the first tool call and stops it after 10 minutes without one
   (`--idle-stop`); the next call reopens the document as it was, without its undo history.
+- Images brought in but not used by a layer are still there after the engine has stopped for idleness.
+- `duplicate_layers` reports the id of every copy, not only the last.
+- Fixed: a message that was not a JSON object ended the server and lost the unsaved document. It is now
+  refused with an error.
 
 ## 0.3.1 (not released yet)
 
