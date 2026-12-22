@@ -32,6 +32,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .. import __version__
 from ..composite.compositor import composite_region
+from ..document.groups import mask_frame
 from ..document.model import BLEND_MODE_NAMES, CPPNLayer, GroupLayer, ImageLayer, Transform
 from ..document.serialize import DocumentError, validate_net
 from ..effects import registry
@@ -573,13 +574,13 @@ class Engine:
                     mask = render_mask(layer, s.doc.canvas, region, s.ctx, apply_invert=False)
                     to_local = local_affine(layer.mask.transform if not layer.mask.layer else Transform())
                     if layer.mask.linked and not layer.mask.layer:
-                        to_local = compose_affine(to_local, local_affine(layer.transform))
+                        to_local = compose_affine(to_local, local_affine(mask_frame(layer)))
                     # the image and the switch the raster was made with: a stroke can replace both at once
                     made_from = {"asset": layer.mask.asset, "invert": layer.mask.invert}
                     head = {**header, **made_from, "key": key, "width": region.width, "height": region.height, "final": True, "toLocal": to_local}
                     conn.send(encode_frame(head, _to_bytes(mask)))
                     return
-                header["toLocal"] = local_affine(layer.transform)  # lets the UI re-project this raster while the layer is dragged
+                header["toLocal"] = local_affine(mask_frame(layer))  # lets the UI re-project this raster while the layer is dragged
                 if isinstance(layer, ImageLayer):
                     header["asset"] = layer.asset
                 if passes is None and kind == "thumb":

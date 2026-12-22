@@ -416,8 +416,9 @@ class GroupLayer:
     """A group of layers. Its members lie directly below it in the document's list, in one unbroken
     run, each naming the group in `group`; groups may lie in groups (document/groups.py).
 
-    It has no placement: moving, turning or scaling a group changes its members, and its image mask
-    when that is linked. `transform` is there for what reads any layer's, and never changes."""
+    Moving, turning or scaling a group changes its members, and its image mask when that is linked.
+    `transform` follows along, and is only where its effects see it: their points, angles and sizes are
+    placed by it, as by any layer's. It moves nothing the group holds, nor its mask."""
 
     id: str
     name: str
@@ -426,16 +427,13 @@ class GroupLayer:
     visible: bool = True
     opacity: float = 1.0
     blend: str = PASS_THROUGH
+    transform: Transform = field(default_factory=Transform)
     mask: Mask | None = None
     target: bool = False  # part of the training target, with every layer in it
     clip: bool = False  # clipped to the layer below: it shows only where that layer does (a clipping mask)
     effects: list[Effect] = field(default_factory=list)  # applied in order, to the group's finished picture
     effects_on: bool = True  # the whole stack on or off, keeping each effect's own eye
     group: str = ""  # the id of the group it is in; empty: none
-
-    @property
-    def transform(self) -> Transform:
-        return Transform()
 
 
 Layer = CPPNLayer | ImageLayer | FillLayer | TextLayer | GroupLayer

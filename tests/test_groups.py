@@ -15,9 +15,10 @@ from cppn_studio.app.groups import UNGROUPED
 from cppn_studio.app.merge import BLENDED
 from cppn_studio.app.session import CommandError, Session
 from cppn_studio.composite.compositor import composite_region, layer_rgba
-from cppn_studio.document.groups import MAX_NESTING, Order, check, clip_units, in_target, is_group, placed
+from cppn_studio.document.groups import MAX_NESTING, Order, check, clip_units, in_target, is_group, moved_with, placed
 from cppn_studio.document.model import PASS_THROUGH, CPPNLayer, GroupLayer, Transform
 from cppn_studio.document.serialize import DocumentError, ProjectVersionError, doc_from_json, doc_to_json, validate
+from cppn_studio.effects.registry import effects
 from cppn_studio.net.coords import canvas_region
 
 W, H = 60, 40
@@ -132,7 +133,6 @@ def test_files(s, tmp_path):
     text, before = doc_to_json(s.doc), look(s)
     data = json.loads(text)
     assert data["schema"] == 11 and [l.get("group") for l in data["layers"]] == [None, "g", "g", None, None, None]
-    assert "transform" not in data["layers"][3]
     assert doc_from_json(text) == s.doc
     with pytest.raises(ProjectVersionError):
         doc_from_json(text.replace('"schema": 11', '"schema": 12'))
@@ -225,7 +225,7 @@ def _as_one_layer(s, i):
     inside = {l.id for l in order.flat(i)}
     from cppn_studio.document.model import ImageLayer
 
-    flat_ = ImageLayer(id=i, name="one", asset=asset, kind="pixels", blend="normal" if g.blend == PASS_THROUGH else g.blend, opacity=g.opacity, mask=g.mask, clip=g.clip, effects=g.effects, visible=g.visible, group=g.group)
+    flat_ = ImageLayer(id=i, name="one", asset=asset, kind="pixels", blend="normal" if g.blend == PASS_THROUGH else g.blend, opacity=g.opacity, mask=g.mask, clip=g.clip, effects=g.effects, transform=g.transform, visible=g.visible, group=g.group)
     twin.layers = [flat_ if l.id == i else l for l in twin.layers if l.id not in inside]
     return twin
 
@@ -847,6 +847,82 @@ def test_turning_and_flipping_a_group_about_the_middle(s, how):
     assert levels(before.flip(sides), flat(alone(s, "g"))) < 1.5
 
 
+HOWS = [{"move": [0.3, -0.2]}, {"rotate": 1.5707963267948966}, {"scale": 0.5}, {"scale": [-1, 1]}, {"scale": 0.6, "rotate": 0.5, "move": [0.2, 0.1]}]
+
+
+def _blobs(s):
+    """Two soft spots in the middle of the canvas, as "p" and "q"."""
+    for i, colour, at in (("p", "#ff4020", [-0.2, -0.1]), ("q", "#20a0ff", [0.2, 0.15])):
+        s.apply({"op": "clear", "id": i, "selection": {"shape": "rect", "box": [-2, -2, 2, 2]}})
+        s.apply({"op": "paint", "id": i, "on": "layer", "points": [at], "size": 0.7, "feather": 1.0, "colour": colour, "opacity": 1.0, "erase": False})
+
+
+PLACED = [kind for kind, mod in effects().items() if any(p.kind == "point" or p.unit in ("size", "angle") for p in mod.SPEC.params)]
+
+
+def _moved(doc, i, how):
+    """The document with a layer (a group with all in it) moved by hand, about the point the tests use."""
+    scale = how.get("scale", 1)
+    place = (scale if isinstance(scale, list) else [scale, scale], how.get("rotate", 0), how.get("move", [0, 0]))
+    ids_ = {l.id for l in moved_with(doc.layers, [i])[0]}
+    return dataclasses.replace(doc, layers=[dataclasses.replace(l, transform=placed(l.transform, (0.1, 0), *place)) if l.id in ids_ else l for l in doc.layers])
+
+
+@pytest.mark.parametrize("kind", PLACED)
+def test_effects_on_a_group_follow_it(s, kind):
+    """As on a layer of pixels that holds the same and is moved alike."""
+    _blobs(s)
+    group(s, "p", "q", blend="normal")
+    s.apply({"op": "add_effect", "id": "g", "kind": kind})
+    one = _as_one_layer(s, "g")
+    for how in HOWS:
+        s.apply({"op": "transform_layers", "ids": ["g"], "about": [0.1, 0], **how})
+        want, got = look(s, doc=_moved(one, "g", how)), look(s)
+        assert float((got - want).abs().mean()) * 255 < (1 if "scale" in how and how["scale"] != [-1, 1] else 0.01), how  # resized, pixels are sampled afresh
+        if kind in ("twirl", "mirror", "polar", "repeat") and "rotate" not in how:
+            layer(s, "g").transform = Transform()
+            assert float((look(s) - want).abs().mean()) * 255 > 0.1  # the placement is what does it
+        s.undo()
+    assert layer(s, "g").transform == Transform()
+
+
+def test_effects_on_groups_in_a_group_follow_too(s):
+    _blobs(s)
+    group(s, "p", id="h")
+    group(s, "h", "q", blend="normal")
+    s.apply({"op": "add_effect", "id": "h", "kind": "twirl"})
+    s.apply({"op": "add_effect", "id": "g", "kind": "drop_shadow"})
+    one, before, keys = _as_one_layer(s, "h"), doc_to_json(s.doc), s.keys()["renderKeys"]
+    for how in HOWS:
+        s.apply({"op": "transform_layers", "ids": ["g"], "about": [0.1, 0], **how})
+        assert float((look(s) - look(s, doc=_moved(one, "g", how))).abs().mean()) * 255 < 1
+        assert layer(s, "h").transform == layer(s, "g").transform != Transform()
+        s.undo()
+        assert doc_to_json(s.doc) == before
+    s.apply({"op": "place_layers", "layers": {"h": {"tx": 0.3}}})  # the inner one's alone: its twirl moves
+    assert s.keys()["renderKeys"]["g"] != keys["g"] and s.keys()["renderKeys"]["h"] == keys["h"]
+    s.undo()
+    s.apply({"op": "transform_layers", "ids": ["p"], "move": [0.2, 0]})  # a member alone takes no group along
+    assert layer(s, "h").transform == layer(s, "g").transform == Transform()
+
+
+def test_a_groups_placement_moves_nothing_but_its_effects(s):
+    group(s, "p", "q", blend="normal")
+    s.apply({"op": "paint", "id": "g", "on": "mask", "points": [[0.3, 0.2]], "size": 0.6, "opacity": 1.0, "erase": True})
+    before, keys = raw(s), s.keys()
+    s.apply({"op": "place_layers", "layers": {"g": {"tx": 0.4, "rotation": 1.0, "scale_x": 2.0, "scale_y": -1.0}}})
+    assert torch.equal(before, raw(s)) and s.keys() == keys
+    s.apply({"op": "paint", "id": "g", "on": "mask", "points": [[-0.5, 0.0]], "size": 0.4, "opacity": 1.0, "erase": True})
+    assert float(alone(s, "g")[H // 2, W // 2 - H // 4, 3]) < 1e-6  # painted where the brush was
+    s.apply({"op": "set_mask", "id": "t", "mask": {"layer": "g", "channel": "alpha"}})
+    s.apply({"op": "add_effect", "id": "g", "kind": "twirl"})
+    mask = s.keys()["maskKeys"]["t"]
+    s.apply({"op": "place_layers", "layers": {"g": {"tx": 0.1}}})
+    assert s.keys()["maskKeys"]["t"] != mask
+    s.apply({"op": "duplicate_layer", "id": "g", "copy": "g2"})
+    assert layer(s, "g2").transform == layer(s, "g").transform and levels(alone(s, "g"), alone(s, "g2")) == 0
+
+
 def test_a_group_is_scaled_about_the_middle_of_what_it_shows(s):
     s.apply({"op": "add_pixels", "id": "r"})
     s.apply({"op": "fill", "id": "r", "colour": "#ffffff", "selection": {"shape": "rect", "box": [-1.0, -0.5, 0.0, 0.5]}})
@@ -862,16 +938,16 @@ def test_a_drag_places_layers_and_masks_as_one_step(s):
     s.apply({"op": "paint", "id": "g", "on": "mask", "points": [[0.0, 0.0]], "size": 0.6, "opacity": 1.0, "erase": True})
     steps, before = len(s._undo), doc_to_json(s.doc)
     for x in (0.1, 0.2, 0.3):
-        s.apply({"op": "place_layers", "ids": ["g"], "layers": {"p": {"tx": x}, "q": {"tx": x}}, "masks": {"g": {"tx": x}}}, gesture="drag")
+        s.apply({"op": "place_layers", "ids": ["g"], "layers": {"p": {"tx": x}, "q": {"tx": x}, "g": {"tx": x}}, "masks": {"g": {"tx": x}}}, gesture="drag")
     assert len(s._undo) == steps + 1 and s._undo[-1].label == "Transform group" and s._undo[-1].row()["layer"] == "Group 1"
     assert [layer(s, i).transform.tx for i in "pq"] == [0.3, 0.3] and layer(s, "g").mask.transform.tx == 0.3
-    s.apply({"op": "place_layers", "ids": ["g"], "layers": {"p": {"tx": 0.0}, "q": {"tx": 0.0}}, "masks": {"g": {"tx": 0.0}}}, gesture="drag")
+    s.apply({"op": "place_layers", "ids": ["g"], "layers": {"p": {"tx": 0.0}, "q": {"tx": 0.0}, "g": {"tx": 0.0}}, "masks": {"g": {"tx": 0.0}}}, gesture="drag")
     assert len(s._undo) == steps and json.loads(doc_to_json(s.doc)) == json.loads(before)  # back where it began
 
 
 @pytest.mark.parametrize("cmd", [
     {"op": "set_layer", "id": "g", "props": {"transform": {"tx": 1}}},
-    {"op": "place_layers", "layers": {"g": {"tx": 1}}},
+    {"op": "place_layers", "layers": {"g": {"tx": "x"}}},
     {"op": "place_layers", "masks": {"g": {"tx": 1}}},
     {"op": "place_layers"},
     {"op": "place_layers", "layers": {"p": {"scale_x": 0}}},

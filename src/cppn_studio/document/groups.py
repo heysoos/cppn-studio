@@ -299,12 +299,17 @@ def read_closure(layers: list[Layer], ids: Iterable[str]) -> set[str]:
 
 
 def moved_with(layers: list[Layer], ids: Iterable[str]) -> tuple[list[Layer], list[GroupLayer]]:
-    """What moving, turning or scaling these layers together changes: the layers whose own placement
-    changes, and the groups whose image mask does (when linked: as a linked mask follows its layer)."""
+    """What moving, turning or scaling these layers together changes: the layers whose `transform` does (the
+    groups among them and in them too, for their effects), and the groups whose image mask's does (when
+    linked: as a linked mask follows its layer)."""
     order = Order(layers)
-    all_ = [l for r in order.roots(ids) for l in order.block(r)]
-    masks = [l for l in all_ if isinstance(l, GroupLayer) and l.mask is not None and l.mask.linked and not l.mask.layer]
-    return [l for l in all_ if not isinstance(l, GroupLayer)], masks
+    moved = [l for r in order.roots(ids) for l in order.block(r)]
+    return moved, [l for l in moved if isinstance(l, GroupLayer) and l.mask is not None and l.mask.linked and not l.mask.layer]
+
+
+def mask_frame(layer: Layer) -> Transform:
+    """What a linked image mask is placed in: its layer. A group's is placed on the canvas, and moved along."""
+    return Transform() if isinstance(layer, GroupLayer) else layer.transform
 
 
 def placed(t: Transform, about: tuple[float, float], scale: tuple[float, float] = (1.0, 1.0), rotate: float = 0.0, move: tuple[float, float] = (0.0, 0.0)) -> Transform:

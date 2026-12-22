@@ -11,6 +11,7 @@ import torch
 from ..assets.sample import image_extent, sample_image
 from ..assets.store import AssetStore
 from ..color import parse_hex, parse_hex_alpha
+from ..document.groups import mask_frame
 from ..document.model import Canvas, CPPNLayer, Document, FillLayer, GroupLayer, ImageLayer, Layer, NetworkSpec, TextLayer
 from ..net import expr
 from ..net.coords import Region, canvas_region, pixel_size, region_grid, to_layer_space
@@ -296,8 +297,9 @@ def render_mask(
     xy, px = at if at is not None else (region_grid(region, ctx.device), pixel_size(region))
     px = px / mask.transform.scale
     if mask.linked:
-        xy = to_layer_space(xy, layer.transform)
-        px /= layer.transform.scale
+        frame = mask_frame(layer)
+        xy = to_layer_space(xy, frame)
+        px /= frame.scale
     sampled = sample_image(ctx.assets, mask.asset, to_layer_space(xy, mask.transform), canvas.width_px / canvas.height_px, px)
 
     grey = sampled[..., :3].mean(dim=-1)
