@@ -5,6 +5,7 @@ import type { TargetView } from "../targetView";
 import { create } from "zustand";
 import type { GradHistogram } from "../kit/gradChart";
 import type { Command, Doc, EffectSpec, HistoryRow, Layer, Preset, ProjectInfo, RecentProject, ServerMessage, StateMessage, TrainEvent, TrainStatus, Transform, UndoInfo } from "../protocol";
+import { receiveHistory, receivePictures } from "../history/steps";
 import { applyLocal } from "./applyCmd";
 import { viewAfterResize } from "../render/scheduler";
 import { brushOnPick } from "../layers/kinds";
@@ -191,13 +192,16 @@ export function chosen(state: AppState, selectedIds: string[]): Pick<AppState, "
 const sentAt = new Map<number, number>();
 /** `picks` when a redo was last asked for. */
 let redoAt = -1;
-export function noteRedo(): void {
+/** The step a jump in the history goes to, when a duplication is redone on the way there. */
+let redoTo: number | null = null;
+export function noteRedo(pastCopiesTo: number | null = null): void {
   redoAt = useApp.getState().picks;
+  redoTo = pastCopiesTo;
 }
 
 /** The copies a redo has just made again: they join a solo and are selected, as when they were first made. */
 function copiesAgain(state: AppState, msg: StateMessage): string[] {
-  if (!msg.undo.undoLabel?.startsWith("Duplicate layer")) return [];
+  if (!msg.undo.undoLabel?.startsWith("Duplicate layer") && (redoTo === null || msg.history?.at !== redoTo)) return [];
   const had = new Set(state.doc?.layers.map((l) => l.id));
   const back = new Set(msg.doc.layers.map((l) => l.id).filter((id) => !had.has(id)));
   return [...copies.keys()].filter((id) => back.has(id));
@@ -354,6 +358,8 @@ export const useApp = create<AppState>()((set, get) => ({
   receive: (msg) => {
     switch (msg.type) {
       case "state":
+        // first, and whatever the state's age: each says only what changed since the one before
+        if (msg.history) receiveHistory(msg.history);
         set((state) => applyState(state, msg));
         break;
       case "meta": {
@@ -376,6 +382,9 @@ export const useApp = create<AppState>()((set, get) => ({
       }
       case "keys": // a training preview: only the pictures changed, not the document
         set({ renderKeys: msg.renderKeys, maskKeys: msg.maskKeys });
+        break;
+      case "step_pictures":
+        receivePictures(msg.pictures);
         break;
       case "error":
         if (msg.quiet) {

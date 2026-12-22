@@ -1,0 +1,229 @@
+/* The history of edits: its label in the top bar, the list under it and the window (components/History.tsx). */
+
+.topbar-group {
+  align-items: center;
+}
+
+/* a fixed place: a longer name moves nothing */
+.hist-menu {
+  flex: none;
+  width: 160px;
+}
+
+.hist-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  color: var(--c-ink-dim);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+
+.hist-label:hover,
+.hist-label[aria-expanded="true"] {
+  color: var(--c-ink);
+}
+
+.hist-label svg {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  opacity: 0.6;
+}
+
+.hist-name,
+.hist-what,
+.hist-row .of,
+.hist-row .two > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hist-pop {
+  width: 272px;
+  box-sizing: border-box;
+}
+
+.menu-list button.hist-row,
+.hist-win button.hist-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--s-2);
+  width: 100%;
+  height: var(--row);
+  padding: 0 var(--s-2);
+  background: none;
+  border: 0;
+  border-radius: var(--r-1);
+  color: var(--c-ink);
+  text-align: left;
+  font-size: var(--fs-body);
+  cursor: default;
+}
+
+.hist-row > svg {
+  flex: none;
+  color: var(--c-ink-dim);
+}
+
+.hist-what {
+  flex: 0 1 auto;
+}
+
+.hist-row .n {
+  color: var(--c-ink-faint);
+}
+
+/* a long layer name gives way before the step's does */
+.hist-row .of {
+  flex: 0 1000 auto;
+  min-width: 48px;
+  margin-left: auto;
+  color: var(--c-ink-faint);
+  font-size: var(--fs-small);
+  text-align: right;
+}
+
+.menu-list button.hist-row:hover,
+.menu-list button.hist-row[data-at],
+.hist-win button.hist-row:hover {
+  background: var(--c-raised);
+}
+
+/* once the arrow keys are used, only the row they are on is lit */
+.hist-pop[data-keys] button.hist-row:hover:not([data-at]) {
+  background: none;
+}
+
+.menu-list button.hist-row[aria-current],
+.hist-pop[data-keys] button.hist-row[aria-current]:hover:not([data-at]),
+.hist-win button.hist-row[aria-current] {
+  background: var(--c-accent-soft);
+}
+
+.hist-row[data-undone] > * {
+  opacity: 0.45;
+}
+
+.hist-row[aria-current]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--c-accent);
+}
+
+.hist-foot {
+  display: flex;
+  align-items: center;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--c-line);
+}
+
+.hist-foot button span:last-child {
+  color: var(--c-ink-faint);
+}
+
+.hist-win {
+  position: fixed;
+  left: 54px;
+  top: 48px;
+  z-index: 25;
+  width: 296px;
+  height: 440px;
+  min-width: 240px;
+  min-height: 180px;
+  max-width: calc(100vw - 60px);
+  max-height: calc(100vh - 60px);
+  display: flex;
+  flex-direction: column;
+  background: var(--c-bench-2);
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-2);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+  resize: both;
+}
+
+.hist-win header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  flex: none;
+  padding: 0 4px 0 12px;
+  border-bottom: 1px solid var(--c-line-soft);
+  cursor: move;
+}
+
+.hist-win header b {
+  font-weight: var(--fw-strong);
+}
+
+.hist-win header span {
+  color: var(--c-ink-faint);
+  font-size: var(--fs-small);
+}
+
+.hist-win header .icon-button {
+  margin-left: auto;
+}
+
+.hist-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px;
+}
+
+.hist-win button.hist-row.pic {
+  height: 42px;
+}
+
+.hist-pic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 36px;
+}
+
+/* the picture keeps the canvas's shape; the checker is for what is clear in it */
+.hist-pic img {
+  display: block;
+  max-width: 54px;
+  max-height: 36px;
+  background: var(--checker);
+  border-radius: 2px;
+}
+
+.hist-row .two {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.hist-row .two small {
+  color: var(--c-ink-faint);
+  font-size: var(--fs-small);
+}
+
+.hist-row.pic .of {
+  flex: none;
+  min-width: 0;
+  display: flex;
+}
+
+.hist-row.pic .of svg {
+  width: 14px;
+  height: 14px;
+}

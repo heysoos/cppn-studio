@@ -13,6 +13,7 @@ import dataclasses
 import hashlib
 import importlib
 import io
+import itertools
 import json
 import math
 import re
@@ -178,6 +179,9 @@ class _CopiedPixels:
     name: str
 
 
+_numbers = itertools.count(1)  # names every undo step, and every change to one
+
+
 @dataclass
 class _Entry:
     label: str
@@ -196,6 +200,18 @@ class _Entry:
     layer_ids: set = field(default_factory=set)
     # while this is the last step: what could be redone before it, for a gesture that ends where it began
     redo: list = field(default_factory=list)
+    # for the History panel: what names the step, the command it began with, and the layers it changed (id -> name)
+    id: int = field(default_factory=lambda: next(_numbers))
+    op: str = ""
+    names: dict = field(default_factory=dict)
+    # moves on when the step comes to lead somewhere else: a picture of it is then out of date
+    version: int = field(default_factory=lambda: next(_numbers))
+
+    def row(self) -> dict:
+        """The step as the History panel lists it: `on` is the same for two steps over the same layers."""
+        layer = None if not self.names else next(iter(self.names.values())) if len(self.names) == 1 else f"{len(self.names)} layers"
+        on = next(iter(self.names)) if len(self.names) == 1 else _digest(sorted(self.names)) if self.names else None
+        return {"id": self.id, "label": self.label, "op": self.op, "layer": layer, "on": on}
 
 
 def _same_picture(a: dict, b: dict) -> bool:
@@ -416,6 +432,7 @@ class Session(TextOps):
         self.dirty = False
         self._undo: list[_Entry] = []
         self._redo: list[_Entry] = []
+        self._base = _Entry("New project", "", "", op="new")  # where the history begins: only its row is used
         self._weights_version: dict[str, int] = {}
         self._recovery = self._read_recovery_meta()
         self.trainer: Trainer | None = None
@@ -495,11 +512,65 @@ class Session(TextOps):
             return None
         return _digest([self.state_key(layer, depth), _effects_key(layer), self.mask_key(layer, depth)])
 
-    def new_history(self) -> None:
-        """Forget undo/redo and mark the document clean."""
+    def new_history(self, label: str = "New project", op: str = "new") -> None:
+        """Forget undo/redo and mark the document clean. `label` and `op` name where the history begins."""
         self._undo.clear()
         self._redo.clear()
+        self._base = _Entry(label, "", "", op=op)
         self.dirty = False
+
+    def _trim_history(self) -> None:
+        """Keep the last UNDO_DEPTH steps. The last one let go is where the history now begins."""
+        gone = self._undo[:-UNDO_DEPTH]
+        if gone:
+            last = gone[-1]
+            self._base = _Entry(last.label, "", "", id=last.id, op=last.op, names=last.names, version=last.version)
+            del self._undo[:-UNDO_DEPTH]
+
+    # ---------------------------------------------------------------- history
+
+    def steps(self) -> list[_Entry]:
+        """Every step there is, oldest first: where the history begins, what can be undone, what can be redone."""
+        return [self._base, *self._undo, *reversed(self._redo)]
+
+    def history(self) -> tuple[list[dict], int]:
+        """The steps as the History panel lists them, oldest first, and the id of the one the document is at."""
+        return [e.row() for e in self.steps()], (self._undo[-1] if self._undo else self._base).id
+
+    def jump(self, step_id: int) -> bool:
+        """Undo or redo until the document is just after a step, as pressing either that many times
+        does. False, and nothing done, when it is there already or the step is gone."""
+        if step_id == (self._undo[-1] if self._undo else self._base).id or all(e.id != step_id for e in self.steps()):
+            return False
+        self.train_stop()  # the run becomes a step, which may take the undone ones away: look again
+        at = next((n for n, e in enumerate(self.steps()) if e.id == step_id), None)
+        if at is None:
+            return False
+        while len(self._undo) > at:
+            self.undo()
+        while len(self._undo) < at:
+            self.redo()
+        return True
+
+    def step_doc(self, step_id: int) -> Document | None:
+        """The document as it was just after a step."""
+        steps = self.steps()
+        at = next((n for n, e in enumerate(steps) if e.id == step_id), None)
+        if at is None:
+            return None
+        if at:
+            return doc_from_json(steps[at].after)
+        return doc_from_json(steps[1].before if len(steps) > 1 else doc_to_json(self.doc))
+
+    def step_weights(self, step_id: int, layer_id: str) -> dict | None:
+        """A network's weights just after a step; None when no step changed them, so that they are the
+        ones it has now."""
+        steps = self.steps()
+        at = next(n for n, e in enumerate(steps) if e.id == step_id)
+        for e in reversed(steps[: at + 1]):
+            if layer_id in e.after_weights:
+                return e.after_weights[layer_id]
+        return next((e.before_weights[layer_id] for e in steps[at + 1 :] if layer_id in e.before_weights), None)
 
     # --------------------------------------------------------------- commands
 
@@ -537,7 +608,9 @@ class Session(TextOps):
         touches_weights = copy_from or self._edits or self._originals or self._trainings or self._copied_marks or self._preset_ids
         if not touches_weights and doc_to_json(new_doc) == before:
             return created  # nothing changed (e.g. a palette put back as it was): no undo step to land on
-        self._commit(new_doc, before, label, gesture, copy_from)
+        step = self._commit(new_doc, before, label, gesture, copy_from)
+        if step is not None:
+            self._name_step(step, cmd, created)
         self._applying_layer = None
         self._log_changes(before, gesture)
         for layer in self.doc.layers:  # a copy keeps the original of the layer it was made from
@@ -546,6 +619,22 @@ class Session(TextOps):
             if layer.id in self._trainings:  # and carries on its training, not a fresh start
                 self.ctx.nets.set_training(layer, copy.deepcopy(self._trainings[layer.id]))
         return created
+
+    def _name_step(self, step: _Entry, cmd: dict, created: str | None) -> None:
+        """Note on an undo step the command it began with and the layers it changed, by the names they have now."""
+        step.op = step.op or cmd["op"]
+        now = {l.id: l.name for l in self.doc.layers}
+        before = lambda: {l["id"]: l["name"] for l in json.loads(step.before)["layers"]}  # noqa: E731
+        if cmd["op"] == "duplicate_layers":  # the layers copied, not the copies
+            ids = [c["id"] for c in cmd["copies"]]
+        elif cmd["op"] == "paste_layers":
+            ids = list(now.keys() - before().keys())
+        else:
+            ids = [i for i in (self._applying_layer or created,) if i is not None]
+        was = before() if any(i not in now for i in ids) else {}
+        for i in ids:
+            if name := now.get(i) or was.get(i) or step.names.get(i):
+                step.names[i] = name
 
     def _rebuilds(self, cmd: dict) -> bool:
         """Whether a command to the layer being trained replaces its network. A setting the network
@@ -564,7 +653,7 @@ class Session(TextOps):
     def apply_all(self, commands: list[dict]) -> list[str]:
         """Apply several commands as one undo step and return the ids of all they created, in order. If
         one fails, the ones before it are taken back and the error says which it was."""
-        undo, redo, dirty = list(self._undo), list(self._redo), self.dirty
+        kept = list(self._undo), list(self._redo), self._base, self.dirty
         gesture = f"batch-{secrets.token_hex(6)}"
         created = []
         for n, cmd in enumerate(commands, 1):
@@ -572,26 +661,26 @@ class Session(TextOps):
                 made = self.apply(cmd, gesture)
                 created += self._copies or ([made] if made else [])
             except CommandError as e:
-                self._take_back(gesture, undo, redo, dirty)
+                self._take_back(gesture, *kept)
                 raise CommandError(f"command {n} of {len(commands)} failed: {e}") from e
         return created
 
     @contextlib.contextmanager
     def trial(self, commands: list[dict]):
         """Apply commands to look at the result, then put the document, weights and history back."""
-        undo, redo, dirty = list(self._undo), list(self._redo), self.dirty
+        kept = list(self._undo), list(self._redo), self._base, self.dirty
         gesture = f"trial-{secrets.token_hex(6)}"
         try:
             for cmd in commands:
                 self.apply(cmd, gesture)
             yield
         finally:
-            self._take_back(gesture, undo, redo, dirty)
+            self._take_back(gesture, *kept)
 
-    def _take_back(self, gesture: str, undo: list, redo: list, dirty: bool) -> None:
+    def _take_back(self, gesture: str, undo: list, redo: list, base: _Entry, dirty: bool) -> None:
         if self._undo and self._undo[-1].gesture == gesture:
             self.undo()
-        self._undo[:], self._redo[:], self.dirty = undo, redo, dirty
+        self._undo[:], self._redo[:], self._base, self.dirty = undo, redo, base, dirty
 
     def _clone_state(self, layer: CPPNLayer) -> dict:
         return {k: v.detach().cpu().clone() for k, v in self.ctx.nets.get(layer).state_dict().items()}
@@ -599,7 +688,9 @@ class Session(TextOps):
     def _bump(self, layer_id: str) -> None:
         self._weights_version[layer_id] = self._weights_version.get(layer_id, 0) + 1
 
-    def _commit(self, new_doc: Document, before: str, label: str, gesture: str | None, copy_from: dict) -> None:
+    def _commit(self, new_doc: Document, before: str, label: str, gesture: str | None, copy_from: dict) -> _Entry | None:
+        """Make `new_doc` the document. Returns the undo step this is, or is part of; None when a gesture
+        ended where it began and left no step."""
         old = {l.id: l for l in self.doc.layers if isinstance(l, CPPNLayer)}
         new = {l.id: l for l in new_doc.layers if isinstance(l, CPPNLayer)}
         # a copy_from value is the id of a layer to copy weights from, or the weights themselves
@@ -664,6 +755,7 @@ class Session(TextOps):
         last = self._undo[-1] if self._undo else None
         if gesture is not None and last is not None and last.gesture == gesture:
             last.after = doc_to_json(new_doc)
+            last.version = next(_numbers)
             if self._applying_layer is not None:
                 last.layer_ids.add(self._applying_layer)
                 if len(last.layer_ids) > 1 and label == last.label and label in _PLURAL_LABELS:
@@ -688,14 +780,15 @@ class Session(TextOps):
                 self._undo.pop()  # the gesture ended where it began (a cancelled transform): nothing to undo
                 self._redo[:] = last.redo  # and nothing it took the place of
                 self.dirty = True
-                return
+                return None
         else:
             if last is not None:
                 last.redo = []
             self._undo.append(_Entry(label, before, doc_to_json(new_doc), before_weights, after_weights, gesture, before_training, dict.fromkeys(before_training), before_marks, after_marks, {self._applying_layer} - {None}, list(self._redo)))
-            del self._undo[:-UNDO_DEPTH]
+            self._trim_history()
         self._redo.clear()
         self.dirty = True
+        return self._undo[-1]
 
     def _restore(self, doc_json: str, weights: dict, touched: set[str], training: dict, marks: dict) -> None:
         self.doc = doc_from_json(doc_json)
@@ -1031,7 +1124,7 @@ class Session(TextOps):
             return
         before = doc_to_json(self.doc)
         layer.trained_steps += steps
-        entry = _Entry("Train layer", before, doc_to_json(self.doc), {layer.id: segment["weights"]}, {layer.id: self._clone_state(layer)})
+        entry = _Entry("Train layer", before, doc_to_json(self.doc), {layer.id: segment["weights"]}, {layer.id: self._clone_state(layer)}, op="train", names={layer.id: layer.name})
         entry.before_training, entry.after_training = {layer.id: segment["training"]}, {layer.id: self.ctx.nets.training(layer)}
         entry.before_marks = {layer.id: self.ctx.nets.marks(layer.id)}
         self.ctx.nets.set_mark(layer, "trained")
@@ -1043,12 +1136,14 @@ class Session(TextOps):
         later = self._undo[start:]
         if later and not any(layer.id in e.before_weights or layer.id in e.after_weights or layer.id in e.before_training or layer.id in e.before_marks for e in later):
             entry.before, entry.after = later[0].before, _add_steps(later[0].before, layer.id, steps)
+            entry.names = {l["id"]: l["name"] for l in json.loads(entry.before)["layers"] if l["id"] == layer.id}  # what it was called then
             for e in later:
                 e.before, e.after = _add_steps(e.before, layer.id, steps), _add_steps(e.after, layer.id, steps)
+                e.version = next(_numbers)  # they now come after the run
             self._undo.insert(start, entry)
         else:
             self._undo.append(entry)
-        del self._undo[:-UNDO_DEPTH]
+        self._trim_history()
         self._redo.clear()
         self._bump(layer.id)
         self.dirty = True
@@ -2367,7 +2462,7 @@ class Session(TextOps):
         self.path = Path(path)
         # keep versions moving forward so keys never repeat an earlier document's
         self._weights_version = {l.id: self._weights_version.get(l.id, 0) + 1 for l in doc.layers}
-        self.new_history()
+        self.new_history(f"Open {self.path.name}", "open")
 
     def _adopt_painted(self, doc: Document) -> None:
         """Recognise masks and layers painted in an earlier version, which did not mark them.
@@ -2439,6 +2534,7 @@ class Session(TextOps):
             # crashes the app, the work must still be there on the next launch.
             self.open(self._recovery_file)
             self.path = Path(meta["path"]) if meta.get("path") else None
+            self._base.label = f"Recover {meta['name']}"
             self.dirty = True
         else:
             self._discard_recovery()

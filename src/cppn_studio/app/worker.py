@@ -4,6 +4,7 @@ All document access happens here, so commands, renders, training and exports nev
 jobs run by priority, then in the order they were submitted: edits first, then quick jobs (masks,
 image layers, thumbnails), then network renders, then background work such as training steps. A long
 job can call `run_commands()` at a safe point to let waiting edits through without giving up its place.
+Spare work (`Worker.spare`) is done only once nothing has been waiting for a moment.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ from __future__ import annotations
 import heapq
 import itertools
 import threading
+import time
 from collections.abc import Callable
 
 import torch
@@ -18,6 +20,7 @@ from concurrent.futures import Future
 
 COMMAND, FAST, RENDER, BACKGROUND = 0, 1, 2, 3
 IDLE_AFTER_S = 3.0  # with nothing to do for this long, the worker counts as quiet
+SPARE_AFTER_S = 0.25  # with nothing to do for this long, it takes up spare work
 _QUIET = object()
 
 
@@ -26,6 +29,10 @@ class Worker:
         """`on_idle` is called on the worker, once, each time it has had nothing to do for
         `idle_after` seconds after doing something: the moment to give memory back."""
         self.on_idle, self.idle_after = on_idle, idle_after
+        # Work nobody is waiting for, one short piece a call, returning whether there is more. Asked
+        # for after each job, once nothing has been waiting for SPARE_AFTER_S. A piece should give up
+        # as soon as something is `waiting`.
+        self.spare: Callable[[], bool] | None = None
         self._heap: list = []
         self._ready = threading.Condition()
         self._order = itertools.count()
@@ -97,20 +104,28 @@ class Worker:
             self._execute(*item)
 
     def _run(self) -> None:
-        worked = False  # since it was last quiet
+        worked = spare = False  # since it was last quiet; since it last ran out of spare work
+        last = time.monotonic()  # when the last job ended
         while not self._stopped:
-            item = self._take(commands_only=False, block=True, timeout=self.idle_after if worked and self.on_idle is not None else None)
+            due = [last + SPARE_AFTER_S] if spare and self.spare is not None else []
+            due += [last + self.idle_after] if worked and self.on_idle is not None else []
+            item = self._take(commands_only=False, block=True, timeout=max(0.0, min(due) - time.monotonic()) if due else None)
             if item is None:
                 return
-            if item is _QUIET:
-                worked = False
-                try:
-                    self.on_idle()
-                except Exception:  # giving memory back is a courtesy: it must never stop the engine
-                    pass
+            if item is not _QUIET:
+                self._execute(*item)
+                worked = spare = True
+                last = time.monotonic()
                 continue
-            self._execute(*item)
-            worked = True
+            try:  # neither is asked for by anybody, so neither may stop the engine
+                if spare and self.spare is not None and time.monotonic() >= last + SPARE_AFTER_S:
+                    spare = False
+                    spare = bool(self.spare())
+                elif worked and time.monotonic() >= last + self.idle_after:
+                    worked = False
+                    self.on_idle()
+            except Exception:
+                pass
 
     def stop(self) -> None:
         """Finish the running job and stop; jobs still waiting are dropped."""

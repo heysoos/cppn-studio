@@ -236,3 +236,17 @@ describe("what a late answer may select", () => {
     }
   });
 });
+
+describe("a jump in the history past a duplication", () => {
+  const step = (id: number, label: string) => ({ id, label, op: "", layer: null, on: null });
+  it("selects the copies again, as redoing up to there does, and only then", () => {
+    duplicateSelected();
+    const copy = app().selectedId!;
+    app().receive(stateMsg(doc(cppn("a"), cppn("b"), cppn("c")), { ack: app().lastSeq })); // undone
+    expect(app().selectedId).toBe("c");
+    noteRedo(7);
+    const back = doc(cppn("a"), cppn("b"), cppn("c"), cppn(copy));
+    app().receive(stateMsg(back, { ack: app().lastSeq, history: { first: 7, keep: 0, steps: [step(7, "Change opacity")], at: 7 } }));
+    expect(app().selectedId).toBe(copy);
+  });
+});

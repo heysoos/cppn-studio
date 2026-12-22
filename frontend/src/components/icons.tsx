@@ -233,6 +233,24 @@ export const CloseIcon = () => (
   </Icon>
 );
 
+/** A network: three inputs into two outputs. */
+export const NetworkIcon = () => (
+  <Icon>
+    <circle cx="3" cy="3.5" r="1.3" />
+    <circle cx="3" cy="8" r="1.3" />
+    <circle cx="3" cy="12.5" r="1.3" />
+    <circle cx="13" cy="5.5" r="1.3" />
+    <circle cx="13" cy="10.5" r="1.3" />
+    <path d="M4.3 3.7 11.7 5.3M4.3 8 11.7 5.7M4.3 8l7.4 2.3M4.3 12.3l7.4-1.6" />
+  </Icon>
+);
+/** Opening a project: a folder. */
+export const OpenIcon = () => (
+  <Icon>
+    <path d="M2.5 13V3.5h4l1.5 2h5.5V13Z" />
+  </Icon>
+);
+
 /** Compare by style: a brush stroke across a swatch. */
 export const StyleIcon = () => (
   <Icon>
