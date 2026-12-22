@@ -5,8 +5,10 @@
     {"op": "stamp_visible", "id": id}       the same as a new layer on top, keeping the originals
 
 The result is drawn at the canvas's full resolution with effects, masks, opacity, clipping and the
-blending among the merged layers baked in. It lies where the topmost of them was, on Normal at 100%, and
-takes the id of the bottom one; what read any of them reads it.
+blending among the merged layers baked in. It lies where the topmost of them was, at 100% opacity, and
+takes the id of the bottom one; what read any of them reads it. It is on Normal, or on the bottom one's
+blend mode when only that keeps the picture. It has the topmost one's name, or the lower one's when one
+layer is merged down, as in Photoshop.
 """
 
 from __future__ import annotations
@@ -105,6 +107,21 @@ def _premultiplied(rgba: torch.Tensor) -> torch.Tensor:
     return torch.cat([rgba[..., :3] * rgba[..., 3:], rgba[..., 3:]], dim=-1)
 
 
+def _differ(a: torch.Tensor, b: torch.Tensor) -> bool:
+    return int(((a - b).abs().amax(dim=-1) > CHANGED_LEVELS / 255).sum()) > CHANGED_PIXELS
+
+
+# One way to put a merged layer in: the layer, still without its pixels; the layers with it among them; and
+# what draws it over a region.
+Way = tuple[ImageLayer, list[Layer], Callable]
+
+
+def _on(way: Way, blend: str) -> Way:
+    """The same way, the merged layer on another blend mode."""
+    result = dataclasses.replace(way[0], blend=blend)
+    return result, [result if l is way[0] else l for l in way[1]], way[2]
+
+
 class MergeOps:
     # Called with (done, total) between the tiles of a merge: the server lets waiting pictures be drawn
     # and says how far it has got.
@@ -120,7 +137,11 @@ class MergeOps:
             raise CommandError(str(e)) from None
 
     def _op_merge_layers(self, doc, cmd):
-        return self._merge(doc, self._merging(cmd), None, "Merge layers")
+        from .session import _find
+
+        ids = self._merging(cmd)
+        name = _find(self.doc, ids[0] if len(set(cmd["ids"])) == 1 else ids[-1]).name
+        return self._merge(doc, ids, name, "Merge layers")
 
     def _op_merge_visible(self, doc, cmd):
         return self._merge(doc, self._merging(cmd), "Merged", "Merge visible")
@@ -134,12 +155,12 @@ class MergeOps:
         self._own_id(doc, stamp, cmd)
         doc.layers.append(stamp)
         draw = lambda region, ctx: composite_region(self.doc, region, ctx)  # noqa: E731
-        if self._changes(doc.layers, stamp, draw):
+        if self._keeping([(stamp, doc.layers, draw)]) is None:
             self.notes.append(STAMPED)
         stamp.asset = self._flattened(draw)
         return "Stamp visible", stamp.id, {}
 
-    def _merge(self, doc, ids: list[str], name: str | None, label: str):
+    def _merge(self, doc, ids: list[str], name: str, label: str):
         """Put one layer in the place of `ids`. The merged layers are drawn from the document as it was
         (self.doc): in `doc` what read them reads the result."""
         from .session import _read_copies
@@ -150,7 +171,7 @@ class MergeOps:
         kept = [l for l in doc.layers if l.id not in ids]
         _read_copies(kept, dict.fromkeys(ids, ids[0]))
 
-        result = ImageLayer(id=ids[0], name=name or taken[0].name, asset="", kind="pixels", target=target)
+        result = ImageLayer(id=ids[0], name=name, asset="", kind="pixels", target=target)
         cut = lambda region, ctx: composite_region(self.doc, region, ctx, target=target, only=set(ids))  # noqa: E731
         ways = [(result, stacked(doc.layers, ids, result), cut)]
         clipped = next(clipped for base, clipped in groups(was) if ids[0] in [l.id for l in (base, *clipped)])
@@ -164,7 +185,9 @@ class MergeOps:
             uncut = lambda region, ctx: composite_region(alone, region, ctx)  # noqa: E731
             ways = [(held, swapped, uncut), *(ways if clipped[-1].id == ids[-1] else [])]
 
-        way = next((w for w in ways if not self._changes(w[1], w[0], w[2])), None)
+        if taken[0].blend != "normal":  # what blended with the layers below may still do so as one layer
+            ways = [w for way in ways for w in (way, _on(way, taken[0].blend))]
+        way = self._keeping(ways)
         if way is None:
             way = ways[0]
             order = [l.id for l in was]
@@ -175,31 +198,31 @@ class MergeOps:
         result.asset = self._flattened(draw)
         return label, result.id, {}
 
-    def _changes(self, layers: list[Layer], result: ImageLayer, draw) -> bool:
-        """Whether the picture would no longer look the same with these layers, `result` holding what `draw`
-        draws: the document composited before and after, small. Both are drawn alike but for the result,
-        which is drawn as small and lies on the same pixels, so nothing else tells them apart."""
+    def _keeping(self, ways: list[Way]) -> Way | None:
+        """The first of these ways that keeps the picture: the document composited before and after, small.
+        Both are drawn alike but for the result, which is drawn as small and lies on the same pixels, so
+        nothing else tells them apart."""
         canvas, assets = self.doc.canvas, self.ctx.assets
         k = PICTURE_PX / max(canvas.width_px, canvas.height_px)  # the size at which image inputs read a layer, too
         region = canvas_region(canvas, max(1, round(canvas.width_px * k)), max(1, round(canvas.height_px * k)))
-        known = set(assets.ids())
+        known, drawn = set(assets.ids()), {}
         with torch.no_grad():
-            small = assets.add_array(_bytes(draw(region, self.ctx)))
             try:
-                # held to the canvas's box: rounded to whole pixels, its own shape may be a little off the canvas's
-                small_result = dataclasses.replace(result, asset=small, frame=[region.x0, region.y0, region.x1, region.y1])
-                layers = [small_result if l is result else l for l in layers]
-                ctx = dataclasses.replace(self.ctx, find_layer=layer_finder(layers), picture_key=None, pictures={})
-                for target in {l.target for l in self.doc.layers}:
-                    before = _premultiplied(composite_region(self.doc, region, self.ctx, target=target))
-                    after = _premultiplied(composite_region(Document(canvas, layers), region, ctx, target=target))
-                    off = (before - after).abs().amax(dim=-1) > CHANGED_LEVELS / 255
-                    if int(off.sum()) > CHANGED_PIXELS:
-                        return True
+                before = {t: _premultiplied(composite_region(self.doc, region, self.ctx, target=t)) for t in {l.target for l in self.doc.layers}}
+                for way in ways:
+                    result, layers, draw = way
+                    if draw not in drawn:
+                        drawn[draw] = assets.add_array(_bytes(draw(region, self.ctx)))
+                    # held to the canvas's box: rounded to whole pixels, its own shape may be a little off the canvas's
+                    small = dataclasses.replace(result, asset=drawn[draw], frame=[region.x0, region.y0, region.x1, region.y1])
+                    after = Document(canvas, [small if l is result else l for l in layers])
+                    ctx = dataclasses.replace(self.ctx, find_layer=layer_finder(after.layers), picture_key=None, pictures={})
+                    if not any(_differ(was, _premultiplied(composite_region(after, region, ctx, target=t))) for t, was in before.items()):
+                        return way
             finally:
-                if small not in known:
-                    assets.remove(small)
-        return False
+                for asset in set(drawn.values()) - known:
+                    assets.remove(asset)
+        return None
 
     def _flattened(self, draw) -> str:
         """What `draw` draws over the canvas at its full resolution, tile by tile, as an image."""

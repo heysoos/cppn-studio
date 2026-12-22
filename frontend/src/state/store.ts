@@ -207,6 +207,19 @@ function copiesAgain(state: AppState, msg: StateMessage): string[] {
   return [...copies.keys()].filter((id) => back.has(id));
 }
 
+/** Each merge the engine has answered, oldest first: the result, the layers that went into it, and what was
+ * selected and soloed before. */
+let merges: { result: string; gone: string[]; selected: string[]; solo: string[] }[] = [];
+
+/** Layer ids across the merges that came or went between two documents: a merge undone gives its result's
+ * place to what was there before it, one done (again) gives the place of what went into it to the result. */
+function acrossMerges(ids: string[], before: Set<string>, now: Set<string>, was: "selected" | "solo"): string[] {
+  let out = ids;
+  for (const m of [...merges].reverse()) if (m.gone.every((id) => now.has(id) && !before.has(id))) out = out.flatMap((id) => (id === m.result ? m[was] : [id]));
+  for (const m of merges) if (m.gone.every((id) => before.has(id) && !now.has(id))) out = out.map((id) => (m.gone.includes(id) ? m.result : id));
+  return out.filter((id, i) => out.indexOf(id) === i);
+}
+
 /** The selected layers that are still there; a copy that is gone (undone, refused) gives its place to its source. */
 function stillSelected(selected: string[], ids: Set<string>): string[] {
   const kept = selected.map((id) => {
@@ -241,11 +254,14 @@ function applyState(state: AppState, msg: StateMessage): Partial<AppState> {
   const asked = (msg.ack === undefined ? undefined : sentAt.get(msg.ack)) ?? state.picks;
   if (msg.ack !== undefined) for (const seq of sentAt.keys()) if (seq <= msg.ack) sentAt.delete(seq);
   if (msg.ack !== undefined && msg.ack < state.lastSeq) return made ? { madeLate: { id: made, picks: asked } } : {};
+  // an earlier merge of one of these layers was undone, and with this edit it cannot come back
+  if (merged) merges = [...merges.filter((m) => !m.gone.some((id) => gone.includes(id))), { result: msg.created!, gone, selected: state.selectedIds, solo: state.solo }];
+  const had = new Set(state.doc?.layers.map((l) => l.id));
   const ids = now;
   const late = made ? { id: made, picks: asked } : state.madeLate;
   const created = late && ids.has(late.id) ? late.id : undefined;
   const again = copiesAgain(state, msg);
-  let selectedIds = stillSelected(state.selectedIds, ids);
+  let selectedIds = stillSelected(acrossMerges(state.selectedIds, had, ids, "selected"), ids);
   if (msg.select && ids.has(msg.select)) selectedIds = [msg.select];
   else if (created && late!.picks === state.picks) selectedIds = [created];
   else if (again.length && redoAt === state.picks) selectedIds = again;
@@ -267,7 +283,7 @@ function applyState(state: AppState, msg: StateMessage): Partial<AppState> {
     selectedId,
     selectedIds,
     // a deleted layer leaves the solo; a new one joins it, so what was just made can be seen
-    solo: soloAfter(merged ? soloMerged(state.solo, gone, msg.created!) : state.solo, ids, created ? [created] : again),
+    solo: soloAfter(acrossMerges(state.solo, had, ids, "solo"), ids, created ? [created] : again),
     ...(state.message?.kind === "info" && state.message.text.startsWith(MERGING) ? { message: null } : {}),
     madeLate: null,
     needsFit: state.needsFit || replaced,
@@ -285,11 +301,6 @@ function effectAfter(selected: Record<string, string>, msg: StateMessage): Recor
 
 /** What a merge that takes a while says; the engine adds how far it is. Gone once it is done. */
 export const MERGING = "Merging…";
-
-/** A merged layer that was soloed gives its place to the result. */
-function soloMerged(solo: string[], gone: string[], result: string): string[] {
-  return solo.some((id) => gone.includes(id)) && !solo.includes(result) ? [...solo, result] : solo;
-}
 
 function soloAfter(solo: string[], ids: Set<string>, created: string[]): string[] {
   const kept = solo.filter((id) => ids.has(id));
