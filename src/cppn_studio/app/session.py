@@ -143,12 +143,14 @@ def mask_key(layer: Layer, canvas: Canvas | None = None) -> str | None:
         return None
     mask = dataclasses.asdict(layer.mask)
     del mask["invert"]  # applied when compositing, so toggling it needs no new raster
-    return _digest([mask, dataclasses.asdict(layer.transform) if layer.mask.linked else None, _shape(canvas)])
+    return _digest([mask, dataclasses.asdict(layer_groups.mask_frame(layer)) if layer.mask.linked else None, _shape(canvas)])
 
 
 def _effects_key(layer: Layer) -> list:
-    """The effects that act on the layer, as they would change its picture."""
-    return [[e.kind, e.params] for e in effect_registry.active_effects(layer)]
+    """The effects that act on the layer, as they would change its picture. A group's come with its placement,
+    which is theirs alone; any other layer's is part of its render key."""
+    active = [[e.kind, e.params] for e in effect_registry.active_effects(layer)]
+    return [*active, dataclasses.asdict(layer.transform)] if active and isinstance(layer, GroupLayer) else active
 
 
 def _read_copies(copies: list[Layer], made: dict[str, str]) -> None:
@@ -1289,7 +1291,7 @@ class Session(TextOps, MergeOps, GroupOps):
             if key not in _LAYER_LABELS:
                 raise CommandError(f"unknown layer property {key!r}")
             if key == "transform" and isinstance(layer, GroupLayer):
-                raise CommandError("a group has no placement of its own: transform_layers moves, turns and scales what it holds")
+                raise CommandError("transform_layers moves, turns and scales a group, with what it holds")
             if key == "clip" and value and layer_groups.is_lowest(doc, layer):
                 raise CommandError("there is no layer below this one to clip to")
             if key == "adjust":  # `adjust` (exposure, contrast, ...) is applied as effects at the start of the chain
@@ -1708,7 +1710,7 @@ class Session(TextOps, MergeOps, GroupOps):
             return "Remove mask", None, {}
         mask = dict(mask)
         if isinstance(layer, GroupLayer):
-            mask.setdefault("linked", True)  # it has no placement to keep apart from: its mask moves with what it holds
+            mask.setdefault("linked", True)  # its mask moves with what it holds
         transform = Transform(**mask.pop("transform", {}))
         layer.mask = Mask(transform=transform, **mask)
         return "Set mask", None, {}
@@ -1724,7 +1726,7 @@ class Session(TextOps, MergeOps, GroupOps):
         if layer.mask.linked != was_linked and not moved:
             # Linking (or letting go) must not move the mask: from here on it follows the layer, or
             # stops, starting from exactly where it is now.
-            m, l = layer.mask.transform, layer.transform
+            m, l = layer.mask.transform, layer_groups.mask_frame(layer)
             if not layer.mask.layer and (not invertible(l) if layer.mask.linked else not composes_exactly(l, m)):
                 # a stretched, turned layer: no placement of this raster undoes it; redraw the mask as it looks
                 aspect = doc.canvas.width_px / doc.canvas.height_px
@@ -1835,7 +1837,7 @@ class Session(TextOps, MergeOps, GroupOps):
         placement (stretched and turned), the raster is redrawn square to the layer's turn and
         large enough to cover the canvas, stretched back by the mask's own placement."""
         assets, aspect = self.ctx.assets, doc.canvas.width_px / doc.canvas.height_px
-        l = layer.transform
+        l = layer_groups.mask_frame(layer)
         if not linked:
             return Mask(asset=assets.add_array(grey), transform=Transform(), channel="luma", linked=False, fill=fill)
         if invertible(l):
@@ -1982,7 +1984,7 @@ class Session(TextOps, MergeOps, GroupOps):
         grows in its own space and keeps all it had, also off the canvas; one that is missing, read
         from a layer, inverted or with alpha is made, or redrawn as it looks, covering the canvas."""
         assets, aspect = self.ctx.assets, doc.canvas.width_px / doc.canvas.height_px
-        own = lambda m: (layer.transform, m.transform) if m.linked else (m.transform,)  # noqa: E731
+        own = lambda m: (layer_groups.mask_frame(layer), m.transform) if m.linked else (m.transform,)  # noqa: E731
         grown = self._mask_reach(doc, layer, box or (-aspect, -1.0, aspect, 1.0))
         if grown is not None:
             return grown, own(layer.mask)
@@ -2009,7 +2011,7 @@ class Session(TextOps, MergeOps, GroupOps):
         grey = assets.image(mask.asset)[..., 0]
         if grey.dtype != np.uint8:
             grey = (grey.astype(np.float32) / np.iinfo(grey.dtype).max * 255.0).round().astype(np.uint8)
-        placed = _placed((layer.transform, mask.transform) if mask.linked else (mask.transform,))
+        placed = _placed((layer_groups.mask_frame(layer), mask.transform) if mask.linked else (mask.transform,))
         if abs(placed[0] * placed[3] - placed[1] * placed[2]) < 1e-12:
             return None
         bx0, by0, bx1, by1 = max(box[0], -aspect), max(box[1], -1.0), min(box[2], aspect), min(box[3], 1.0)
@@ -2463,7 +2465,7 @@ class Session(TextOps, MergeOps, GroupOps):
             e = refit(layer.asset) if isinstance(layer, ImageLayer) and layer.frame is None else 1.0
             if isinstance(layer, TextLayer):
                 e = new[1] / old[1]  # type is measured in canvas pixels, not in units of the canvas
-            t = layer.transform  # (a group's is a stand-in: what it holds is re-placed)
+            t = layer.transform
             t.tx, t.ty, t.scale = t.tx * k, t.ty * k, t.scale * k * e
             if layer.mask is not None and not layer.mask.layer:  # a mask made from a layer follows that layer
                 m, em = layer.mask.transform, refit(layer.mask.asset)

@@ -131,8 +131,9 @@ class GroupOps:
         return "Reorder layers", None, {}
 
     def _op_place_layers(self, doc, cmd):
-        """Set the placements of several layers, and of groups' masks, as one edit: the numbers the canvas
-        worked out and has drawn already, so what is kept is what was shown."""
+        """Set the placements of several layers and groups, and of groups' masks, as one edit: the numbers the
+        canvas worked out and has drawn already, so what is kept is what was shown. A group's places its effects
+        only: what it holds is placed by its own."""
         from .session import CommandError, _find, _merge
 
         layers, masks = cmd.get("layers") or {}, cmd.get("masks") or {}
@@ -140,8 +141,6 @@ class GroupOps:
             raise CommandError("no layers to place")
         for i, transform in layers.items():
             layer = _find(doc, i)
-            if g.is_group(layer):
-                raise CommandError(f"group {layer.name!r} has no placement of its own: place what it holds")
             _merge(layer.transform, transform)
         for i, transform in masks.items():
             layer = _find(doc, i)
@@ -162,7 +161,7 @@ class GroupOps:
 
         roots = self._roots(doc, cmd)
         layers, masked = g.moved_with(doc.layers, [l.id for l in roots])
-        if not layers and not masked:
+        if not layers:
             raise CommandError("no layers to transform")
         if not any(key in cmd for key in ("move", "rotate", "scale")):
             raise CommandError("give a move, a turn (rotate) or a scale")
@@ -182,7 +181,7 @@ class GroupOps:
         """The centre of the box around what these layers cover, in document coordinates."""
         xs, ys = [], []
         for l in layers:
-            box = self._extent(doc, l)
+            box = None if g.is_group(l) else self._extent(doc, l)
             if box is None:
                 continue
             a, b, c, d, e, f = place_affine(l.transform)

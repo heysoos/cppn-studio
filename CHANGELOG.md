@@ -47,6 +47,7 @@
 
 - **Layers go in groups**, up to 10 deep. On Pass through a group changes nothing in the picture until it is given an
   opacity or a mask; on any other blend mode, with effects or in a clip, what it holds is drawn as one picture.
+- Effects on a group follow it when it is moved, turned or scaled, as on a layer.
 - A group moves, turns, scales, copies, deletes and merges with all it holds, can be a target, and can be read by masks, image inputs and goals.
 - Layer export lists the groups each layer is in, and the MCP tools have commands for groups.
 - Projects with groups need 0.3.2; those without still open in 0.3.1.

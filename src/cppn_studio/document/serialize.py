@@ -265,10 +265,14 @@ def _layer(d: dict, schema: int = SCHEMA_VERSION) -> Layer:
         raise DocumentError(f"colour settings: {e}") from e
     if schema < 6:
         d = _legacy_effect_defaults(d)
-    common = {**d, "mask": _mask(d["mask"]), "effects": _effects(d.get("effects", []))}
-    if d["kind"] == "group":  # it has no placement of its own
+    common = {
+        **d,
+        "transform": Transform(**d["transform"]),
+        "mask": _mask(d["mask"]),
+        "effects": _effects(d.get("effects", [])),
+    }
+    if d["kind"] == "group":
         return GroupLayer(**common)
-    common["transform"] = Transform(**d["transform"])
     if d["kind"] == "cppn":
         net = _net(d["net"])
         train = train_spec(d.get("train"))
