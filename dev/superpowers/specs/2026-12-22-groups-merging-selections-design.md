@@ -1,7 +1,7 @@
 # Pixel selections, groups and merging: design for 0.3.2
 
-Status: requested by the owner on 2026-12-22 ("When in doubt, look to Photoshop as the North Star").
-Part 1 is approved as asked for. Parts 2 and 3 are proposed: the owner sees a mockup first.
+Status: approved by the owner on 2026-12-22 ("Build as shown", of the mockup). When in doubt, Photoshop is the
+North Star, in their words.
 
 Order: part 1, then merging (part 3), then groups (part 2). Merging works on any selected layers, so it
 is useful, and testable, before groups exist.
@@ -146,8 +146,7 @@ layer was. Effects, masks, opacity and blending among the merged layers are bake
 - Merging a network that is training stops the run first, as Rasterize does.
 - One undo step brings back every layer, weights included.
 
-**Shortcut conflict:** Ctrl+E is Export today. The proposal is to give Ctrl+E to Merge, as in Photoshop, and
-move Export to Ctrl+Alt+Shift+S, near Photoshop's Save for Web. The owner decides.
+**Shortcuts:** Ctrl+E was Export. It is Merge now, as in the approved mockup, and Export is Ctrl+Alt+Shift+S.
 
 ## Details settled by the mockup
 
@@ -161,7 +160,7 @@ move Export to Ctrl+Alt+Shift+S, near Photoshop's Save for Web. The owner decide
   alone, with the group's look.
 - The folder button does what Ctrl+G does. Several selected layers drag together.
 - Ctrl-click does not select the layer, as in Photoshop.
-- Open: a folder (recommended) or a small picture of the result on a group's row.
+- A group's row has a folder, not a small picture of the result.
 
 ## Tests
 
