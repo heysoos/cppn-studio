@@ -15,8 +15,8 @@ from cppn_studio.app.groups import UNGROUPED
 from cppn_studio.app.merge import BLENDED
 from cppn_studio.app.session import CommandError, Session
 from cppn_studio.composite.compositor import composite_region, layer_rgba
-from cppn_studio.document.groups import MAX_NESTING, Order, check, clip_units, in_target, is_group, moved_with, placed
-from cppn_studio.document.model import PASS_THROUGH, CPPNLayer, GroupLayer, ImageLayer, Transform
+from cppn_studio.document.groups import MAX_NESTING, Order, check, clip_units, in_target, is_group, mask_extent, moved_with, placed
+from cppn_studio.document.model import PASS_THROUGH, CPPNLayer, GroupLayer, ImageLayer, Mask, Transform
 from cppn_studio.document.serialize import DocumentError, ProjectVersionError, doc_from_json, doc_to_json, validate
 from cppn_studio.effects.registry import effects
 from cppn_studio.net.coords import canvas_region
@@ -1337,3 +1337,30 @@ def test_selecting_the_pixels_of_a_group_selects_what_it_shows(s):
     got = torch.zeros(H, W)
     got[y0 : y0 + grey.shape[0], x0 : x0 + grey.shape[1]] = torch.from_numpy(grey.copy()).float() / 255
     assert want.max() > 0.5 and (got - want.cpu()).abs().max() < 1 / 255 + 1e-6
+
+
+MASKED = json.loads((Path(__file__).parent / "fixtures" / "mask_extent.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("case", MASKED, ids=[c["name"] for c in MASKED])
+def test_what_a_mask_shows_is_where_the_canvas_has_it(case):
+    """The same file is read by frontend/src/transformBox.test.ts."""
+    mask = Mask(fill=case["mask"]["fill"], invert=case["mask"]["invert"], transform=Transform(**case["mask"]["transform"]))
+    got = mask_extent(case["frame"], case["content"], mask)
+    assert got == (None if case["to"] is None else pytest.approx(case["to"], abs=1e-9))
+
+
+def test_a_masked_layer_reaches_as_far_as_its_mask_shows(s):
+    canvas = s._extent(s.doc, layer(s, "a"))
+    assert canvas == (-1.5, -1.0, 1.5, 1.0)
+    s.apply({"op": "fill", "id": "a", "on": "mask", "colour": "#000000"})
+    assert s._extent(s.doc, layer(s, "a")) == canvas  # nothing shows: there is no box to go by
+    s.apply({"op": "paint", "id": "a", "on": "mask", "points": [[0.5, 0.2]], "size": 0.6, "opacity": 1.0, "erase": False})
+    small = s._extent(s.doc, layer(s, "a"))
+    assert small == pytest.approx((0.2, -0.1, 0.8, 0.5), abs=0.06)
+    s.apply({"op": "set_layer", "id": "a", "props": {"transform": {"tx": 0.3, "rotation": 0.4}}})
+    assert s._extent(s.doc, layer(s, "a")) == small  # in the layer's own space
+    s.apply({"op": "set_mask_props", "id": "a", "props": {"invert": True}})
+    assert s._extent(s.doc, layer(s, "a")) == canvas
+    s.apply({"op": "set_mask_props", "id": "a", "props": {"invert": False, "linked": False}})
+    assert s._extent(s.doc, layer(s, "a")) == canvas  # a mask that stays put is no part of the layer

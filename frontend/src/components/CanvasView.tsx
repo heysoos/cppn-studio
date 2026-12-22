@@ -19,7 +19,7 @@ import { lockMove, type Copy, type GroupMove } from "../multi";
 import { clickPick, layerUnder } from "../pick";
 import { rememberColours } from "../state/recent";
 import { toolCursor } from "../cursors";
-import { boxAround, contentExtent, cursorFor, grabAt, handles, inside as insideBox, layerBox, ShownExtents, stretchAt, strokeExtent, turnTo, type Box } from "../transformBox";
+import { boxAround, contentExtent, cursorFor, grabAt, handles, inside as insideBox, layerBox, ShownExtents, stretchAt, strokeExtent, turnTo, cutBox, maskExtent, type Box, type Extent } from "../transformBox";
 import { LoupeChip } from "../palette/ColourPicker";
 import { overBackground, paintDropper, setCanvasReader, showLoupe, withinView, type CanvasReader } from "../palette/eyedropper";
 import { copySource, heldByMerge, marks, mergeGroups, newGestureId, paints, selectedLayer, useApp, type AppState, type Brush, type Eyedropper } from "../state/store";
@@ -87,10 +87,41 @@ function framed(group: Layer): Layer[] {
   return shown.length ? shown : order.flat(group.id).filter((l) => !isGroup(l));
 }
 
+// The box around what each mask's image shows, by the image and how it is read; and, for while that of a new image
+// is on its way, the last one known of each layer's mask.
+const maskInfo = new Map<string, { width: number; height: number; content: Extent | null } | "asking">();
+const lastMask = new Map<string, { width: number; height: number; content: Extent | null }>();
+
+/** What a layer's mask lets show, in the layer's frame; null when that is all of it, or not known. */
+function maskedTo({ id, mask }: Layer, aspect: number, ready: () => void): Extent | null {
+  if (!mask || mask.layer || !mask.linked || !mask.asset) return null;
+  const read = `${mask.asset}/info?mask=${mask.channel}&invert=${mask.invert}`;
+  if (!maskInfo.has(read)) {
+    maskInfo.set(read, "asking");
+    fetch(`/api/assets/${read}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("no such image"))))
+      .then((i) => maskInfo.set(read, { width: i.width, height: i.height, content: i.content ?? null }))
+      .catch(() => maskInfo.delete(read))
+      .finally(ready);
+  }
+  const known = maskInfo.get(read);
+  const info = known && known !== "asking" ? known : lastMask.get(id);
+  if (!info) return null;
+  lastMask.set(id, info);
+  return info.content && maskExtent(contentExtent(info.width, info.height, aspect, null), info.content, mask);
+}
+
 /** The transform box of a layer: around what it shows; a group's around all that is in it, square to how the group
  *  has been turned. `ready` is called when a missing size arrives. */
 function boxFor(layer: Layer, aspect: number, ready: () => void): Box {
   if (isGroup(layer)) return boxAround(layer.transform, framed(layer).map((l) => boxFor(l, aspect, ready))) ?? layerBox(layer.transform, aspect, [0, 0, 0, 0]);
+  const on = maskedTo(layer, aspect, ready);
+  const held = heldBox(layer, aspect, ready);
+  return on ? cutBox(layer.transform, held, on) : held;
+}
+
+/** The box around what a layer holds, whatever its mask hides. */
+function heldBox(layer: Layer, aspect: number, ready: () => void): Box {
   if (layer.kind === "text") return textBox(layer, ready) ?? layerBox(layer.transform, aspect);
   if (!isRaster(layer)) return layerBox(layer.transform, aspect);
   askInfo(layer, ready);

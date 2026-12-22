@@ -35,7 +35,7 @@ from .. import __version__
 from ..composite.compositor import composite_region
 from ..document.groups import mask_frame
 from ..document.model import BLEND_MODE_NAMES, CPPNLayer, GroupLayer, ImageLayer, Transform
-from ..document.serialize import DocumentError, validate_net
+from ..document.serialize import MASK_CHANNELS, DocumentError, validate_net
 from ..effects import registry
 from ..export.export import export_document, export_layers
 from ..export.options import ExportCancelled, ExportOptions
@@ -999,11 +999,15 @@ def create_app(session: Session, static_dir: Path | None, picker=None, mads_per_
             return JSONResponse({"message": "no picture"}, status_code=404)
 
     @app.get("/api/assets/{asset_id}/info")
-    async def asset_info(asset_id: str):
+    async def asset_info(asset_id: str, mask: str | None = None, invert: bool = False):
+        """`mask`: the channel it is read through as a mask; `content` is then the box around what that shows."""
         try:
             assets = session.ctx.assets
+            if mask not in (None, *MASK_CHANNELS):
+                raise ValueError(mask)
+            content_of = (lambda: assets.content_box(asset_id)) if mask is None else lambda: assets.mask_box(asset_id, mask, invert)
             width, height, content = await asyncio.wrap_future(
-                worker.submit(lambda: (*assets.size(asset_id), assets.content_box(asset_id)), priority=FAST)
+                worker.submit(lambda: (*assets.size(asset_id), content_of()), priority=FAST)
             )
         except Exception:
             return JSONResponse({"message": "no such image"}, status_code=404)

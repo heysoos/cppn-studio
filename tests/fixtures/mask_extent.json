@@ -1,0 +1,8 @@
+[
+{"name": "a disc", "frame": [-1.5, -1, 1.5, 1], "content": [0.25, 0.5, 0.5, 0.75], "mask": {"fill": 1, "invert": false, "transform": {"tx": 0, "ty": 0, "rotation": 0, "scale_x": 1, "scale_y": 1}}, "to": [-0.75, 0, 0, 0.5]},
+{"name": "moved, half as large and flipped", "frame": [-1.5, -1, 1.5, 1], "content": [0.25, 0.5, 0.5, 0.75], "mask": {"fill": 1, "invert": false, "transform": {"tx": 0.1, "ty": -0.2, "rotation": 0, "scale_x": -0.5, "scale_y": 0.5}}, "to": [0.1, -0.2, 0.475, 0.05]},
+{"name": "a quarter turn", "frame": [-1.5, -1, 1.5, 1], "content": [0.25, 0.5, 0.5, 0.75], "mask": {"fill": 1, "invert": false, "transform": {"tx": 0, "ty": 0, "rotation": 1.5707963267948966, "scale_x": 1, "scale_y": 1}}, "to": [-0.5, -0.75, 0, 0]},
+{"name": "up to one edge: on past it", "frame": [-1.5, -1, 1.5, 1], "content": [0, 0.5, 0.5, 0.75], "mask": {"fill": 1, "invert": false, "transform": {"tx": 0, "ty": 0, "rotation": 0, "scale_x": 1, "scale_y": 1}}, "to": [-1000, 0, 0, 0.5]},
+{"name": "imported: hidden past its edge", "frame": [-1, -1, 1, 1], "content": [0, 0, 1, 1], "mask": {"fill": 0, "invert": false, "transform": {"tx": 0, "ty": 0, "rotation": 0, "scale_x": 1, "scale_y": 1}}, "to": [-1, -1, 1, 1]},
+{"name": "imported and inverted: shows all past it", "frame": [-1, -1, 1, 1], "content": [0.25, 0.25, 0.5, 0.5], "mask": {"fill": 0, "invert": true, "transform": {"tx": 0, "ty": 0, "rotation": 0, "scale_x": 1, "scale_y": 1}}, "to": null}
+]

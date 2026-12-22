@@ -2,7 +2,7 @@
 // The box frames what the layer shows: the canvas as the layer sees it, or, for an image, its
 // pixels that are not transparent.
 import { apply, localAffine } from "./gl/affine";
-import type { Transform } from "./protocol";
+import type { Mask, Transform } from "./protocol";
 
 /** Corners in document coordinates, clockwise from the top left as the layer sees it. */
 export type Box = { corners: [number, number][]; centre: [number, number] };
@@ -33,6 +33,32 @@ export function layerBox(t: Transform, aspect: number, extent?: Extent): Box {
   const [c, s] = [Math.cos(t.rotation), Math.sin(t.rotation)];
   const place = (x: number, y: number): [number, number] => [t.tx + c * t.scale_x * x - s * t.scale_y * y, t.ty + s * t.scale_x * x + c * t.scale_y * y];
   return { corners: [place(x0, y0), place(x1, y0), place(x1, y1), place(x0, y1)], centre: place((x0 + x1) / 2, (y0 + y1) / 2) };
+}
+
+const ENDLESS = 1e3; // further than any canvas reaches
+
+/** The box, in its layer's frame, around what a linked image mask shows. `frame`: what its image covers in the mask's
+ *  space; `content`: the part of that which shows, 0 to 1. Null when it shows without end. The twin of mask_extent in
+ *  the engine's document/groups.py. */
+export function maskExtent(frame: Extent, content: Extent, mask: Pick<Mask, "transform" | "invert" | "fill">): Extent | null {
+  const on = (mask.fill ?? 0) > 0; // what reaches the image's edge goes on past it
+  if (!on && mask.invert) return null;
+  const [x0, y0, x1, y1] = frame;
+  const [u0, v0, u1, v1] = content;
+  const [left, right] = [on && u0 <= 0 ? -ENDLESS : x0 + u0 * (x1 - x0), on && u1 >= 1 ? ENDLESS : x0 + u1 * (x1 - x0)];
+  const [top, bottom] = [on && v0 <= 0 ? -ENDLESS : y0 + v0 * (y1 - y0), on && v1 >= 1 ? ENDLESS : y0 + v1 * (y1 - y0)];
+  const at = layerBox(mask.transform, 1, [left, top, right, bottom]).corners;
+  const [xs, ys] = [at.map(([x]) => x), at.map(([, y]) => y)];
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
+/** A layer's box cut down to what its mask shows (`on`, in the layer's frame); as it was when they do not meet. */
+export function cutBox(t: Transform, box: Box, on: Extent): Box {
+  const local = localAffine(t);
+  const at = box.corners.map(([x, y]) => apply(local, x, y));
+  const [xs, ys] = [at.map(([x]) => x), at.map(([, y]) => y)];
+  const cut: Extent = [Math.max(Math.min(...xs), on[0]), Math.max(Math.min(...ys), on[1]), Math.min(Math.max(...xs), on[2]), Math.min(Math.max(...ys), on[3])];
+  return cut[2] > cut[0] && cut[3] > cut[1] ? layerBox(t, 1, cut) : box;
 }
 
 /** The box around several, square to the placement `t`: a group's, which turns with it. Null around nothing. */

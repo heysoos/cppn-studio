@@ -198,6 +198,7 @@ class AssetStore:
         self._alpha: dict[str, bool] = {}
         self._mean_grey: dict[str, float] = {}
         self._content: dict[str, tuple | None] = {}
+        self._mask_box: dict[tuple, tuple | None] = {}
         self._parents: dict[str, str] = {}  # made rasters: the one each was edited from
 
     def add_bytes(self, data: bytes, ext: str, asset_id: str | None = None) -> str:
@@ -260,6 +261,8 @@ class AssetStore:
         self._alpha.pop(asset_id, None)
         self._mean_grey.pop(asset_id, None)
         self._content.pop(asset_id, None)
+        for key in [k for k in self._mask_box if k[0] == asset_id]:
+            del self._mask_box[key]
         self._parents.pop(asset_id, None)
         for key in [k for k in self._images if k[0] == asset_id]:
             del self._images[key]
@@ -322,6 +325,25 @@ class AssetStore:
             )
         box = self._content[asset_id]
         return None if box is None else tuple(float(v) for v in box)
+
+    def mask_box(self, asset_id: str, channel: str, invert: bool = False) -> tuple[float, float, float, float] | None:
+        """As content_box, of what the image shows when it is a mask read through `channel` (see render_mask)."""
+        key = (asset_id, channel, bool(invert))
+        if key not in self._mask_box:
+            image, alpha = self.image(asset_id), self.has_alpha(asset_id)
+            full = float(np.iinfo(image.dtype).max)
+            if channel == "alpha" and alpha:
+                shown = image[..., 3]
+            else:
+                shown = image[..., "rgb".index(channel)] if channel in ("r", "g", "b") else image[..., :3].mean(axis=-1)
+                if alpha:
+                    shown = shown * (image[..., 3] / full)
+            some = full / 255  # less than one level of 255 is nothing
+            on = shown < full - some if invert else shown > some
+            rows, cols = np.flatnonzero(on.any(axis=1)), np.flatnonzero(on.any(axis=0))
+            h, w = on.shape
+            self._mask_box[key] = None if not len(rows) else (float(cols[0] / w), float(rows[0] / h), float((cols[-1] + 1) / w), float((rows[-1] + 1) / h))
+        return self._mask_box[key]
 
     def mean_grey(self, asset_id: str) -> float:
         if asset_id not in self._mean_grey:

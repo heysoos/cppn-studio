@@ -191,8 +191,22 @@ class GroupOps:
         return ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2) if xs else (0.0, 0.0)
 
     def _extent(self, doc, layer: Layer) -> tuple[float, float, float, float] | None:
-        """The box a layer covers in its own space, as the canvas frames it: the canvas, an image's pixels
-        that are not clear, or type. None when there is nothing."""
+        """The box a layer covers in its own space, as the canvas frames it: what it holds (_held), as far as a
+        mask that moves with it shows any. The twin of boxFor in frontend/src/components/CanvasView.tsx."""
+        box, mask = self._held(doc, layer), layer.mask
+        if box is None or mask is None or mask.layer or not mask.linked:
+            return box
+        assets = self.ctx.assets
+        content = assets.mask_box(mask.asset, mask.channel, mask.invert)
+        on = content and g.mask_extent(raster_frame(*assets.size(mask.asset), doc.canvas.width_px / doc.canvas.height_px), content, mask)
+        if not on:
+            return box
+        x0, y0, x1, y1 = max(box[0], on[0]), max(box[1], on[1]), min(box[2], on[2]), min(box[3], on[3])
+        return (x0, y0, x1, y1) if x1 > x0 and y1 > y0 else box
+
+    def _held(self, doc, layer: Layer) -> tuple[float, float, float, float] | None:
+        """The box of what a layer holds, in its own space: the canvas, an image's pixels that are not clear, or
+        type. None when there is nothing."""
         canvas = doc.canvas
         aspect = canvas.width_px / canvas.height_px
         if isinstance(layer, ImageLayer):

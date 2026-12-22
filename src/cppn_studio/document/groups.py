@@ -11,7 +11,7 @@ import dataclasses
 import math
 from collections.abc import Iterable, Iterator
 
-from .model import PASS_THROUGH, GroupLayer, Layer, Transform
+from .model import PASS_THROUGH, GroupLayer, Layer, Mask, Transform
 
 MAX_NESTING = 10  # groups in groups
 
@@ -334,3 +334,23 @@ def placed(t: Transform, about: tuple[float, float], scale: tuple[float, float] 
             sx, sy = sx * fx, sy * fy
     c, s = math.cos(rotate), math.sin(rotate)
     return Transform(tx=px + c * x - s * y + move[0], ty=py + s * x + c * y + move[1], rotation=rotation + rotate, scale_x=sx, scale_y=sy)
+
+
+ENDLESS = 1e3  # further than any canvas reaches
+
+
+def mask_extent(frame: tuple[float, float, float, float], content: tuple[float, float, float, float], mask: Mask) -> tuple[float, float, float, float] | None:
+    """The box, in its layer's space, around what a linked image mask shows. `frame`: what its image covers in the
+    mask's space; `content`: the part of that which shows, 0 to 1. None when it shows without end. The twin of
+    maskExtent in frontend/src/transformBox.ts."""
+    if mask.fill <= 0 and mask.invert:
+        return None
+    x0, y0, x1, y1 = frame
+    u0, v0, u1, v1 = content
+    on = mask.fill > 0  # what reaches the image's edge goes on past it
+    left, right = -ENDLESS if on and u0 <= 0 else x0 + u0 * (x1 - x0), ENDLESS if on and u1 >= 1 else x0 + u1 * (x1 - x0)
+    top, bottom = -ENDLESS if on and v0 <= 0 else y0 + v0 * (y1 - y0), ENDLESS if on and v1 >= 1 else y0 + v1 * (y1 - y0)
+    t = mask.transform
+    c, s = math.cos(t.rotation), math.sin(t.rotation)
+    at = [(t.tx + c * t.scale_x * x - s * t.scale_y * y, t.ty + s * t.scale_x * x + c * t.scale_y * y) for x in (left, right) for y in (top, bottom)]
+    return min(x for x, _ in at), min(y for _, y in at), max(x for x, _ in at), max(y for _, y in at)

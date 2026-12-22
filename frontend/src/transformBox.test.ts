@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { contentExtent, cursorFor, grabAt, layerBox, scalePivot, ShownExtents, strokeExtent, stretchAt, type Extent } from "./transformBox";
+import { ShownExtents, contentExtent, cursorFor, cutBox, grabAt, layerBox, maskExtent, scalePivot, stretchAt, strokeExtent, type Extent } from "./transformBox";
 import { useApp } from "./state/store";
 import { T0 } from "./testDocs";
 
@@ -229,5 +229,25 @@ describe("the box of a layer just painted on", () => {
     near(strokeExtent({ ...T0, tx: 0.2, scale_x: -0.5 }, [[0.2, 0], [0.7, 0.1]], 0.1, 1.5), [-1.2, -0.1, 0.2, 0.2]);
     near(strokeExtent({ ...T0, rotation: Math.PI / 2 }, [[0, 0], [0, 0.5]], 0.1, 1.5), [-0.1, -0.1, 0.6, 0.1]);
     near(strokeExtent(T0, [[1.4, 0]], 0.3, 1.5), [1.1, -0.3, 1.5, 0.3]);
+  });
+});
+
+const fs: { readFileSync(p: URL, enc: string): string } = await import(/* @vite-ignore */ "node:" + "fs");
+describe("the box of a masked layer", () => {
+  const cases = JSON.parse(fs.readFileSync(new URL("../../tests/fixtures/mask_extent.json", import.meta.url), "utf-8")) as { name: string; frame: any; content: any; mask: any; to: number[] | null }[];
+  it.each(cases)("$name, as the engine has it", ({ frame, content, mask, to }) => {
+    const got = maskExtent(frame, content, mask);
+    if (!to) expect(got).toBeNull();
+    else got!.forEach((v, i) => expect(v).toBeCloseTo(to[i], 9));
+  });
+  it("is cut to what the mask shows, turned with the layer; and whole when they do not meet", () => {
+    const t = { tx: 0.3, ty: 0, rotation: 0.5, scale_x: 2, scale_y: 1 };
+    const whole = layerBox(t, 1.5);
+    const cut = cutBox(t, whole, [-1000, -0.5, 0.5, 0.5]);
+    layerBox(t, 1.5, [-1.5, -0.5, 0.5, 0.5]).corners.forEach(([x, y], i) => {
+      expect(cut.corners[i][0]).toBeCloseTo(x, 9);
+      expect(cut.corners[i][1]).toBeCloseTo(y, 9);
+    });
+    expect(cutBox(t, whole, [5, 5, 6, 6])).toBe(whole);
   });
 });
