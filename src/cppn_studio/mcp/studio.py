@@ -148,7 +148,7 @@ class Studio:
         return [_text(f"applied {name}")]
 
     def _tool_apply(self, commands: list):
-        created = [c for c in self.session.apply_all(commands) if c]
+        created = self.session.apply_all(commands)
         return [_text(f"applied {len(commands)} command(s)" + (f"; new layer ids: {', '.join(created)}" if created else ""))]
 
     def _tool_render(self, width: int = 512, layer: str | None = None, target: bool = False, save_to: str | None = None):

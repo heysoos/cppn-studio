@@ -422,6 +422,7 @@ class Session(TextOps):
         self.watch_grads = False  # whether runs record their gradients for the weights view (see Trainer.watch_grads)
         self._applying_gesture: str | None = None  # the gesture of the command being applied
         self._applying_layer: str | None = None  # and the layer it names, if one
+        self._copies: list[str] = []  # and every layer it made by duplicating, in the order asked for
         self._segment: dict | None = None  # weights and step count when the current run segment began
         # layer id -> what was changed while it trained: [{step, kind, key, label, from?, to?, text, gesture}]
         self.train_events: dict[str, list[dict]] = {}
@@ -517,7 +518,7 @@ class Session(TextOps):
         outs = _out_columns(self.doc)
         new_doc = doc_from_json(before)
         self._originals, self._trainings, self._edits = {}, {}, {}
-        self._copied_marks, self._preset_ids = {}, set()
+        self._copied_marks, self._preset_ids, self._copies = {}, set(), []
         self._applying_gesture = gesture
         self._applying_layer = cmd.get("id") if isinstance(cmd.get("id"), str) else None
         try:
@@ -560,15 +561,16 @@ class Session(TextOps):
             return True
         return shape_signature(probe.net) != shape_signature(layer.net)
 
-    def apply_all(self, commands: list[dict]) -> list[str | None]:
-        """Apply several commands as one undo step and return what each created. If one fails, the
-        ones before it are taken back and the error says which it was."""
+    def apply_all(self, commands: list[dict]) -> list[str]:
+        """Apply several commands as one undo step and return the ids of all they created, in order. If
+        one fails, the ones before it are taken back and the error says which it was."""
         undo, redo, dirty = list(self._undo), list(self._redo), self.dirty
         gesture = f"batch-{secrets.token_hex(6)}"
         created = []
         for n, cmd in enumerate(commands, 1):
             try:
-                created.append(self.apply(cmd, gesture))
+                made = self.apply(cmd, gesture)
+                created += self._copies or ([made] if made else [])
             except CommandError as e:
                 self._take_back(gesture, undo, redo, dirty)
                 raise CommandError(f"command {n} of {len(commands)} failed: {e}") from e
@@ -2106,6 +2108,7 @@ class Session(TextOps):
             source = _find(doc, each["id"])
             dup = self._copy_of(doc, source, each)
             made[source.id] = dup.id
+            self._copies.append(dup.id)
             if isinstance(source, CPPNLayer):
                 copy_from[dup.id] = source.id
         _read_copies([_find(doc, i) for i in made.values()], made)

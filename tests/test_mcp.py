@@ -1,6 +1,7 @@
 import base64
 import io
 import json
+import os
 import subprocess
 import sys
 
@@ -173,7 +174,7 @@ def test_the_command_starts_a_server_on_stdio(tmp_path):
         input="".join(json.dumps(m) + "\n" for m in lines).encode(),
         capture_output=True,
         timeout=120,
-        env={**__import__("os").environ, "CPPN_STUDIO_HOME": str(tmp_path / "home")},
+        env={**os.environ, "CPPN_STUDIO_HOME": str(tmp_path / "home")},
     )
     replies = [json.loads(line) for line in done.stdout.decode().splitlines() if line.strip()]
     assert [r["id"] for r in replies] == [1, 2]
@@ -260,7 +261,7 @@ def test_closing_the_server_stops_its_engine(tmp_path):
         {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}}},
         {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "new_project", "arguments": {"width": 200, "height": 100}}},
     ]
-    env = {**__import__("os").environ, "CPPN_STUDIO_HOME": str(tmp_path / "home"), "CUDA_VISIBLE_DEVICES": "-1"}
+    env = {**os.environ, "CPPN_STUDIO_HOME": str(tmp_path / "home"), "CUDA_VISIBLE_DEVICES": "-1"}
     # the engine inherits stderr: if it outlived the server, this would wait for it and time out
     done = subprocess.run(
         [sys.executable, "-m", "cppn_studio.cli", "mcp"],
@@ -301,3 +302,26 @@ def test_a_saved_file_holds_only_the_images_in_use(studio, tmp_path):
     studio.call("save_project", {"path": str(tmp_path / "p.cppn")})
     names = zipfile.ZipFile(tmp_path / "p.cppn").namelist()
     assert [n for n in names if n.startswith("assets/")] == [f"assets/{used}.png"]
+
+
+def test_duplicating_layers_reports_every_copy(studio):
+    s = studio.session
+    a = _layer(studio)
+    b = s.apply({"op": "add_cppn"})
+
+    def apply(*commands):
+        said = _text(studio.call("apply", {"commands": list(commands)}))
+        return said.split("new layer ids: ")[1].split(", ")
+
+    def copied(layer_id):  # the copy stands right above its layer
+        ids = [l.id for l in s.doc.layers]
+        return ids[ids.index(layer_id) + 1]
+
+    made = apply({"op": "duplicate_layers", "copies": [{"id": b}, {"id": a}]})
+    assert made == [copied(b), copied(a)]  # in the order asked for
+    twice = apply({"op": "duplicate_layers", "copies": [{"id": a}, {"id": a, "copy": "mine"}]})
+    assert len(set(twice)) == 2 and twice[1] == "mine" == copied(a) and all(s.find_layer(i) for i in twice)
+    mixed = apply({"op": "add_cppn"}, {"op": "duplicate_layers", "copies": [{"id": a}, {"id": b}]}, {"op": "set_layer", "id": a, "props": {"opacity": 0.5}}, {"op": "duplicate_layer", "id": b})
+    assert len(mixed) == 4 and mixed[3] == copied(b) and len(set(mixed)) == 4
+    # what the UI is told of a command is as before: one id
+    assert s.apply({"op": "duplicate_layers", "copies": [{"id": a}, {"id": b}]}) == copied(b)

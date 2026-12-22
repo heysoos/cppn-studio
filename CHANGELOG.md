@@ -94,6 +94,7 @@
   starts the engine on the first tool call and stops it after 10 minutes without one
   (`--idle-stop`); the next call reopens the document as it was, without its undo history.
 - Images brought in but not used by a layer are still there after the engine has stopped for idleness.
+- `duplicate_layers` reports the id of every copy, not only the last.
 
 ## 0.3.1 (not released yet)
 
