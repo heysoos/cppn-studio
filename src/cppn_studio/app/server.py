@@ -784,13 +784,13 @@ def create_app(session: Session, static_dir: Path | None, picker=None, mads_per_
         return Response(data, media_type="image/png", headers={"Cache-Control": "no-store"})
 
     @app.get("/api/layers/{layer_id}/aim/{objective_id}")
-    async def objective_aim(layer_id: str, objective_id: str, size: int = 160, outside: str | None = None):
+    async def objective_aim(layer_id: str, objective_id: str, size: int = 160, outside: str | None = None, plain: bool = False):
         """What a picture objective trains the layer toward, its fade in the alpha; `outside`
-        shows it as another Outside choice would."""
+        shows it as another Outside choice would, `plain` the target itself."""
 
         def make():
             buf = io.BytesIO()
-            Image.fromarray(session.objective_aim(layer_id, objective_id, size, outside), "RGBA").save(buf, format="PNG")
+            Image.fromarray(session.objective_aim(layer_id, objective_id, size, outside, plain), "RGBA").save(buf, format="PNG")
             return buf.getvalue()
 
         try:

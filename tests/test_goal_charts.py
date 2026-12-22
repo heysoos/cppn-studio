@@ -130,6 +130,38 @@ def test_a_style_goal_charts_both_palettes(session, monkeypatch):
     assert chart["target"][0] == "#000000" and chart["target"][-1] == "#ffffff"  # darkest to lightest
 
 
+@pytest.fixture
+def clear_square(session, monkeypatch):
+    """A Style goal on a layer that is a grey square in the middle of nothing."""
+    monkeypatch.setattr(L, "vgg_weights_present", lambda: False)
+    other = session.apply({"op": "add_image", "asset": session.import_asset(_square(255), "square.png")["id"]})
+    return {"id": "g", "kind": "style", "source": "layer", "layer": other}
+
+
+def test_the_main_colours_count_empty_parts_as_the_run_does(session, clear_square):
+    layer = session.doc.layers[0].id
+    session.apply({"op": "set_train", "id": layer, "props": {"objectives": [clear_square]}})
+    chart = session.objective_chart(layer, "g")
+    assert chart["target"][:4] == ["#000000"] * 4 and chart["target"][-1] != "#000000"  # five sixths are empty: black, as compared
+    assert chart["tones"][0]["target"][0] > 0.7  # and the histogram above it says so too
+
+
+def test_the_main_colours_are_the_ones_colour_lets_through(session, monkeypatch):
+    monkeypatch.setattr(L, "vgg_weights_present", lambda: False)
+    chart = _goal(session, kind="style", asset=session.halves, fit="stretch", style_colour=0.0)
+    assert all(c[1:3] == c[3:5] == c[5:7] for c in chart["target"] + chart["layer"])  # none: greys
+
+
+def test_a_chart_follows_a_target_network_whose_weights_change(session):
+    layer = session.doc.layers[0].id
+    other = session.apply({"op": "add_cppn", "seed": 21, "preset": "tiny"})
+    session.apply({"op": "set_layer", "id": other, "props": {"target": True}})
+    session.apply({"op": "set_train", "id": layer, "props": {"objectives": [{"id": "g", "kind": "spectral", "source": "layers"}]}})
+    before = session.objective_chart(layer, "g")["target"]
+    session.apply({"op": "scale_weights", "id": other, "column": 1, "factor": 4.0})
+    assert session.objective_chart(layer, "g")["target"] != before
+
+
 def test_style_gaps_are_shares_from_same_to_far(session):
     from cppn_studio.train.trainer import style_gaps
 
@@ -139,23 +171,101 @@ def test_style_gaps_are_shares_from_same_to_far(session):
 
 def test_a_weight_anchor_charts_how_far_each_layer_has_moved(session):
     layer = session.doc.layers[0]
-    session.apply({"op": "set_train", "id": layer.id, "props": {"objectives": [{"id": "g", "kind": "anchor"}]}})
-    with pytest.raises(CommandError):
-        session.objective_chart(layer.id, "g")  # the anchor is taken when training starts
+    session.apply({"op": "set_net", "id": layer.id, "props": {"widths": [8, 8]}})
+    layer = session.doc.layers[0]
+    chart = _goal(session, kind="anchor")  # before a run the anchor is the weights as they are
+    assert chart["type"] == "layers" and chart["names"] == ["Layer 1", "Layer 2", "Out"] and chart["values"] == [0, 0, 0]
     session.ctx.nets.ensure_anchor(layer)
-    chart = session.objective_chart(layer.id, "g")
-    assert chart["type"] == "layers" and len(chart["values"]) >= 2 and max(chart["values"]) == 0
     net = session.ctx.nets.get(layer)
     with torch.no_grad():
-        first = next(net.parameters())
-        first.add_(first.abs().mean())
-    moved = session.objective_chart(layer.id, "g")["values"]
-    assert moved[0] > 0 and moved[-1] == 0 and all(0 <= v < 1 for v in moved)
+        net.readout.weight.mul_(1.5)
+    moved = session.objective_chart(layer.id, "g")
+    assert moved["values"][:2] == [0, 0] and moved["values"][2] == pytest.approx(0.5, abs=1e-3)  # a share of the layer's own size
+
+
+def test_a_weight_anchor_charts_the_spread_of_its_weights(session):
+    layer = session.doc.layers[0]
+    spread = _goal(session, kind="anchor")["weights"]
+    assert len(spread["target"]) == len(spread["layer"]) == 32 and spread["target"] == spread["layer"]
+    assert math.isclose(sum(spread["target"]), 1, abs_tol=2e-3)
+    session.ctx.nets.ensure_anchor(layer)
+    net = session.ctx.nets.get(layer)
+    with torch.no_grad():
+        for p in net.parameters():
+            p.mul_(2)
+    wider = session.objective_chart(layer.id, "g")["weights"]
+    assert wider["reach"] == pytest.approx(2 * spread["reach"], rel=1e-3)  # the axis holds the largest of either
+    assert wider["target"] != wider["layer"]
+
+
+@pytest.mark.parametrize("goal", [{"kind": k, "source": "original"} for k in ("image", "style", "spectral")] + [{"kind": "anchor"}])
+def test_looking_at_a_goal_does_not_take_the_original(session, monkeypatch, goal):
+    monkeypatch.setattr(L, "vgg_weights_present", lambda: False)
+    layer = session.doc.layers[0]
+    _goal(session, **goal)
+    assert session.ctx.nets.anchor(layer) is None  # taken when training starts, and not before
+    first = session.objective_aim(layer.id, "g", 60)
+    assert session.ctx.nets.anchor(layer) is None and first[..., :3].std() > 0  # the picture it would keep now
+    session.apply({"op": "reseed", "id": layer.id, "seed": 99})
+    assert not np.array_equal(session.objective_aim(layer.id, "g", 60), first)  # and it follows the layer until then
+
+
+@pytest.mark.parametrize("kind", ["style", "spectral"])
+def test_style_and_detail_goals_chart_their_tones(session, monkeypatch, kind):
+    monkeypatch.setattr(L, "vgg_weights_present", lambda: False)
+    tones = _goal(session, kind=kind, asset=session.halves, fit="stretch", spectrum_colour=True)["tones"]
+    assert [s["of"] for s in tones] == ["red", "green", "blue"]
+    assert tones[0]["target"][0] > 0.45 and tones[0]["target"][-1] > 0.45
+    # with colour out of it, only brightness is compared
+    grey = _goal(session, kind=kind, asset=session.halves, fit="stretch", style_colour=0.0)["tones"]
+    assert [s["of"] for s in grey] == ["brightness"]
+
+
+def test_a_falloff_has_no_tones_to_chart(session):
+    assert _goal(session, kind="spectral", spectrum="slope")["tones"] == []
+
+
+def test_a_detail_goal_in_colour_charts_one_quantity_on_both_sides(session):
+    # trained toward its own picture, a match must read as a match
+    chart = _goal(session, kind="spectral", source="original", spectrum_colour=True)
+    assert np.allclose(chart["target"], chart["layer"], atol=1e-3)
 
 
 def test_a_goal_that_is_not_there_is_refused(session):
     with pytest.raises(CommandError):
         session.objective_chart(session.doc.layers[0].id, "nope")
+
+
+def test_an_opaque_dark_target_is_shown_and_not_seen_through(session):
+    """With transparency trained, an opaque target's brightness is what opacity aims at; the target's
+    picture must not wear that as its own transparency: a dark one showed as bare checks."""
+    dark = np.zeros((40, 60, 3), np.uint8)
+    dark[10:20] = 40
+    asset = session.import_asset(_png(dark), "dark.png")["id"]
+    other = session.apply({"op": "add_image", "asset": asset})
+    layer = session.doc.layers[0].id
+    session.apply({"op": "set_train", "id": layer, "props": {"objectives": [{"id": "g", "kind": "image", "source": "layer", "layer": other}]}})
+    assert session.objective_aim(layer, "g", 60)[..., 3].max() < 60  # what is asked of the layer's opacity
+    assert session.objective_aim(layer, "g", 60, plain=True)[20, 30, 3] == 255  # the target itself
+
+
+@pytest.mark.parametrize("kind", ["style", "spectral"])
+def test_the_empty_parts_of_a_target_show_as_empty(session, kind):
+    other = session.apply({"op": "add_image", "asset": session.import_asset(_square(255), "square.png")["id"]})
+    layer = session.doc.layers[0].id
+    session.apply({"op": "set_train", "id": layer, "props": {"objectives": [{"id": "g", "kind": kind, "source": "layer", "layer": other}]}})
+    aim = session.objective_aim(layer, "g", 60)
+    assert aim[20, 30, 3] == 255 and aim[1, 1, 3] == 0
+
+
+def test_a_falloff_shows_noise_that_falls_off_as_asked(session):
+    layer = session.doc.layers[0].id
+    _goal(session, kind="spectral", spectrum="slope", beta=2.0)
+    smooth = session.objective_aim(layer, "g", 120)[..., 0].astype(float)
+    _goal(session, kind="spectral", spectrum="slope", beta=0.5)
+    busy = session.objective_aim(layer, "g", 120)[..., 0].astype(float)
+    grain = lambda a: np.abs(np.diff(a, axis=1)).mean() / a.std()
+    assert smooth.std() > 5 and grain(busy) > 1.5 * grain(smooth)
 
 
 def test_the_chart_is_served(session):

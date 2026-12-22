@@ -428,6 +428,24 @@ svg [data-lit] {
   background-position: center !important;
 }
 
+/* a target drawn by the engine, over the checks where it is empty */
+.kit-goal-thumb {
+  position: relative;
+  overflow: hidden;
+}
+
+.kit-goal-thumb-engine {
+  background: var(--checker);
+}
+
+.kit-goal-thumb img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .kit-goal-name {
   display: flex;
   align-items: flex-start;
@@ -577,6 +595,7 @@ svg [data-lit] {
 }
 
 .kit-goal-settings {
+  container-type: inline-size;
   margin: 0 0 4px;
   padding: 0 8px 8px;
   border: 1px solid var(--c-line-soft);
@@ -584,11 +603,23 @@ svg [data-lit] {
   background: var(--c-bench);
 }
 
+/* at the narrowest panel the choices under pictures are set narrower, so none is cut short */
+@container (max-width: 260px) {
+  .kit-tiles span {
+    font-stretch: 84%;
+  }
+}
+
 .kit-goal-head {
   display: flex;
   align-items: center;
   gap: 6px;
   min-height: 34px;
+}
+
+/* the anchor's mark takes its room from the gaps, so the bin stays on the card at the narrowest panel */
+.kit-goal-head[data-anchor] {
+  gap: 3px;
 }
 
 .kit-goal-settings[data-off] .kit-goal-head > :not(.toggle, button) {
@@ -994,10 +1025,6 @@ path.net-wire-band {
   height: 100%;
 }
 
-.kit-checked-next {
-  opacity: 0; /* loading; it takes over once it has arrived */
-}
-
 .kit-checked-empty {
   position: absolute;
   inset: 0;
@@ -1263,6 +1290,7 @@ path.net-wire-band {
 .goal-chart .kit-label span {
   display: inline-flex;
   align-items: center;
+  white-space: nowrap;
 }
 
 .goal-chart-plot {
@@ -1275,22 +1303,6 @@ path.net-wire-band {
   font-size: 10px;
   fill: var(--c-ink-faint);
   pointer-events: none;
-}
-
-.goal-chart-target,
-.goal-chart-layer {
-  fill: none;
-  stroke-width: 1.5;
-  stroke-linejoin: round;
-}
-
-.goal-chart-target {
-  stroke: var(--c-ink-dim);
-  stroke-dasharray: 3 2;
-}
-
-.goal-chart-layer {
-  stroke: var(--c-accent);
 }
 
 .goal-chart-mirror-target {
@@ -1372,10 +1384,6 @@ path.net-wire-band {
   margin: 0 3px 0 8px;
 }
 
-.goal-chart-swatch-target {
-  border-top: 2px dashed var(--c-ink-dim);
-}
-
 .goal-chart-swatch-fill {
   height: 6px;
   border-radius: 1px;
@@ -1394,17 +1402,42 @@ path.net-wire-band {
   background: linear-gradient(90deg, var(--c-chan-r) 33%, var(--c-chan-g) 33% 67%, var(--c-chan-b) 67%);
 }
 
-.goal-chart-swatch-layer {
-  border-top: 2px solid var(--c-accent);
+/* a card's charts, one under the other */
+.goal-chart-one + .goal-chart-one {
+  margin-top: 8px;
 }
 
-.goal-chart-palette {
-  margin-top: 6px;
+/* the values at the pointer, in the key */
+.goal-chart .kit-label b {
+  color: var(--c-ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.goal-chart-plot .goal-chart-at {
+  fill: var(--c-ink);
+}
+
+.goal-chart-read {
+  stroke: var(--c-ink-dim);
+  pointer-events: none;
+}
+
+.goal-chart-here {
+  fill: var(--c-field);
+}
+
+.goal-chart-column[data-off] {
+  opacity: 0.3;
+}
+
+.goal-chart-colours[data-off] .goal-chart-strip {
+  opacity: 0.3;
 }
 
 .goal-chart-strip {
   display: flex;
-  height: 6px;
+  height: 9px;
   margin-top: 2px;
 }
 

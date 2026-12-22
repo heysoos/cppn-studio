@@ -1,22 +1,16 @@
-import { useEffect, useState } from "react";
 import { fadeAt, fadeSpan } from "./fadeMath";
 import { helpAttrs } from "./help";
+import { usePicture } from "./keepAsking";
 import { useWidth } from "./useWidth";
 
 /** A picture from the engine over the transparency checks. While a new one is on its way the last
  * one stays, so dragging a slider never blanks it. */
 export function CheckedPicture({ src, aspect, width, help, link }: { src: string | null; aspect: number; width: number; help: string; link?: string }) {
-  const [shown, setShown] = useState<string | null>(null);
-  const [wanted, setWanted] = useState<string | null>(src);
-  useEffect(() => {
-    const t = setTimeout(() => setWanted(src), 150); // a drag asks once it pauses
-    return () => clearTimeout(t);
-  }, [src]);
+  const { url, failed } = usePicture(src);
   return (
     <div className="kit-checked" style={{ width, height: Math.round(width / aspect) }} {...helpAttrs("Preview", help)} data-link={link}>
-      {shown && <img src={shown} alt="" />}
-      {wanted && wanted !== shown && <img className="kit-checked-next" src={wanted} alt="" onLoad={() => setShown(wanted)} onError={() => setShown(null)} />}
-      {!shown && !wanted && <span className="kit-checked-empty">No picture yet</span>}
+      {url && <img src={url} alt="" />}
+      {(failed || !src) && <span className="kit-checked-empty">No picture yet</span>}
     </div>
   );
 }

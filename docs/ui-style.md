@@ -142,6 +142,11 @@ A goal's name is its source, then its method unless that is pixels: *Image*, *Ta
 and Weight anchor) carry the anchor icon. A new loss is one entry in `KINDS` and one in `METHODS`; a
 new kind of comparison is one entry in `CATEGORIES` plus a token in `themes/tokens.css`.
 
+Every goal's card has one layout: the picture of what is aimed at with its facts, what shapes that
+target, Weight, what is compared, Placement, then the charts (`GoalChart.tsx`): a histogram where there
+is a target picture, and one chart of what the method compares. The target is above the line and the
+layer below it, the axis's ends are named, and the values at the pointer take the key's place.
+
 ## Adding a setting: checklist
 
 - [ ] Spec in a registry, with label, help (≤120 characters, no gestures), default and range.

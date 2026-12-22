@@ -27,7 +27,7 @@ const KINDS: Record<Kind, { category: Category; help: string; anchorHelp?: strin
   style: {
     category: "texture",
     help: "Matches texture and colour, not layout: which features an image network (VGG19) sees occurring together.",
-    anchorHelp: "A style loss (Gram matrices of VGG features, Gatys et al. 2016) against this layer's own picture from before training. Keeps texture and colour, not positions, so the layout can change.",
+    anchorHelp: "Keeps the texture and colour this layer had before training, not positions, so the layout can change.",
   },
   spectral: {
     category: "texture",
@@ -133,8 +133,8 @@ export const OBJECTIVE = {
       { value: "stretch", label: "Stretch" },
     ],
   }),
-  style_scale: amount({ label: "Scale", help: "How big the image's texture comes out on this layer. 2 doubles its grain; 0.5 halves it.", min: 0.25, max: 4, log: true, digits: 2, suffix: "×", default: 1 }),
-  style_colour: amount({ label: "Colour", help: "How much the image's colours count beside its texture. 0 matches texture only, in any colour.", min: 0, max: 1, displayScale: 100, digits: 0, suffix: "%", default: 1 }),
+  style_scale: amount({ label: "Scale", help: "How big the target's texture comes out on this layer. 2 doubles its grain; 0.5 halves it.", min: 0.25, max: 4, log: true, digits: 2, suffix: "×", default: 1 }),
+  style_colour: amount({ label: "Colour", help: "How much the target's colours count beside its texture. 0% matches texture only, in any colour.", min: 0, max: 1, displayScale: 100, digits: 0, suffix: "%", default: 1 }),
   band_low: amount({ label: "Coarsest", help: "The coarsest detail compared, from the largest shapes (0%) up. Coarser detail is left free.", min: 0, max: 0.95, displayScale: 100, digits: 0, suffix: "%", default: 0 }),
   band_high: amount({ label: "Finest", help: "The finest detail compared, up to single pixels (100%). Finer detail is left free.", min: 0.05, max: 1, displayScale: 100, digits: 0, suffix: "%", default: 1 }),
   spectrum_colour: flag({ label: "In colour", help: "Compare the detail of red, green and blue each. Off: brightness only, colours are free.", default: false }),
@@ -165,14 +165,14 @@ export type GoalMethod = "pixels" | "style" | "detail";
 
 export const SOURCES: Record<GoalSource, { label: string; one: string; help: string }> = {
   image: { label: "Image", one: "Image", help: "An image file." },
-  layers: { label: "Targets", one: "Target", help: "The layers marked as target, as arranged on the canvas." },
+  layers: { label: "Targets", one: "Target", help: "The layers marked as target, as arranged." },
   layer: { label: "Layer", one: "Layer", help: "Another layer as it looks now, shown or not." },
-  original: { label: "Original", one: "Original", help: "This layer's own picture from before training: keeps what it had." },
+  original: { label: "Original", one: "Original", help: "This layer's own picture from before training." },
 };
 
 export const METHODS: Record<GoalMethod, { label: string; kind: "image" | "style" | "spectral"; help: string }> = {
   pixels: { label: "Pixels", kind: "image", help: "Pixel by pixel: where things are matters." },
-  style: { label: "Style", kind: "style", help: "Texture and colour, not layout: copies the look of brushwork, grain, palette." },
+  style: { label: "Style", kind: "style", help: "Texture and colour, not layout: the look of brushwork and grain." },
   detail: { label: "Detail", kind: "spectral", help: "How busy or smooth at each scale, not where: the power spectrum." },
 };
 
@@ -218,8 +218,7 @@ export const OTHER_GOALS: AddItem[] = [
   { label: "Weight anchor", help: "Hold the network near its starting weights: the further they move, the more it costs.", make: () => ({ ...newObjective("anchor", null), weight: 10 }) },
 ];
 
-/** Whether a goal trains toward other layers' picture, which the engine can draw (its aim). */
-export function aimsAtLayers(o: Pick<Objective, "kind" | "source" | "spectrum">): boolean {
-  const picture = o.kind === "image" || o.kind === "style" || (o.kind === "spectral" && o.spectrum !== "slope");
-  return picture && (o.source === "layers" || o.source === "layer");
+/** Whether a goal's target is an image file, placed on the canvas by its Placement. */
+export function aimsAtFile(o: Pick<Objective, "kind" | "source" | "spectrum" | "asset">): boolean {
+  return o.source === "image" && !!o.asset && o.kind !== "anchor" && (o.kind !== "spectral" || o.spectrum === "image");
 }

@@ -55,6 +55,7 @@ from ..document.serialize import DocumentError, doc_from_json, doc_to_json, fold
 from ..factory import new_cppn_layer, new_image_layer
 from ..net.cppn import CPPNNet, NetRegistry, build_network, load_matching, load_overlap, reroll_signature, seeded_z, shape_signature
 from ..net import weights as wview
+from ..train.losses import falloff_picture
 from ..train.sampling import to_document
 from ..train.trainer import Trainer, fitted_goals, pointwise, through, trained_effects
 from ..net.presets import PRESETS
@@ -790,32 +791,33 @@ class Session(TextOps):
             rgb = rgba[..., :3]
         return (rgb * 255).round().to(torch.uint8).reshape(region.height, region.width, 3).cpu().numpy()
 
-    def objective_aim(self, layer_id: str, objective_id: str, long_side: int = 160, outside: str | None = None) -> np.ndarray:
+    def objective_aim(self, layer_id: str, objective_id: str, long_side: int = 160, outside: str | None = None, plain: bool = False) -> np.ndarray:
         """(h, w, 4) uint8: what a picture objective trains the layer toward, its fade included.
-        `outside` shows it as another Outside choice would, without changing the document."""
+        `outside` shows it as another Outside choice would, without changing the document. `plain`
+        is the target itself, see-through only where it is empty; a Style, Detail or Weight anchor
+        goal always gives that. A falloff, which has no target, gives noise that falls off so."""
         layer = self._layer_by_id(layer_id)
         objectives = layer.train.objectives if isinstance(layer, CPPNLayer) else []
         o = next((o for o in objectives if o.id == objective_id), None)
-        if o is None or o.kind not in ("image", "style", "spectral") or (o.kind == "spectral" and o.spectrum == "slope"):
-            raise CommandError("this layer has no such picture objective")
-        reference = o.kind != "image"  # Style or Detail: the picture compared against, nothing asked of the transparency
-        if reference:
-            o, outside = dataclasses.replace(o, kind="image", channels="rgb", outside="clear"), None
+        if o is None:
+            raise CommandError("this layer has no such objective")
+        falloff = o.kind == "spectral" and o.spectrum == "slope"
+        if o.kind != "image":  # the picture compared against, nothing asked of the transparency
+            plain = True
+            o = dataclasses.replace(o, kind="image", channels="rgb", source="original" if o.kind == "anchor" else o.source)
         if outside is not None:
             if outside not in ("free", "clear", "fade"):
                 raise CommandError(f"unknown outside {outside!r}")
             o = dataclasses.replace(o, outside=outside)
-        if o.source == "original" and self.ctx.nets.anchor(layer) is None:
-            raise CommandError("the original is taken when training starts")
         canvas = self.doc.canvas
         scale = max(16, min(int(long_side), 512)) / max(canvas.width_px, canvas.height_px)
         width, height = max(1, round(canvas.width_px * scale)), max(1, round(canvas.height_px * scale))
+        if falloff:
+            return (falloff_picture(width, height, o.beta) * 255).round().to(torch.uint8).numpy()
         try:
-            rgba = Trainer(layer.id, self.ctx).aim(self.doc, layer, o, width, height)
+            rgba = Trainer(layer.id, self.ctx).aim(self.doc, layer, o, width, height, plain)
         except ValueError as e:  # nothing to aim at, a layer that is gone
             raise CommandError(str(e)) from e
-        if reference:
-            rgba = torch.cat([rgba[..., :3], torch.ones_like(rgba[..., 3:])], dim=-1)
         return (rgba.clamp(0, 1) * 255).round().to(torch.uint8).cpu().numpy()
 
     def objective_chart(self, layer_id: str, objective_id: str, long_side: int = 128) -> dict:
@@ -833,6 +835,12 @@ class Session(TextOps):
         charts = getattr(self, "_charts", None)
         if charts is None or charts.layer_id != layer_id:
             charts = self._charts = Trainer(layer_id, self.ctx)
+        # its targets are kept by their settings; what those leave out (another network's weights, what a mask or an
+        # image input reads from another layer) shows in the layers' picture keys
+        looks = [self.picture_key(l) for l in self.doc.layers if l.id != layer_id]
+        if getattr(charts, "looks", None) != looks:
+            charts._targets.clear()
+            charts.looks = looks
         if charts._vgg is None and self.trainer is not None and self.trainer._vgg is not None:
             charts._vgg = self.trainer._vgg
         try:

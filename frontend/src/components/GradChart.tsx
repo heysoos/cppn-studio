@@ -13,8 +13,7 @@ const H = 64;
 const FOOT = 11; // the axis labels' strip at the bottom
 const TOP = 3;
 
-const HELP =
-  "How big the gradient's values are, averaged over recent steps: before clipping above the line, after it below. Clipping scales the whole gradient down, so the lower shape sits further left.";
+const HELP = "How big the gradient's values are over recent steps, before clipping and after. Clipping scales them all down.";
 const HELP_UNCLIPPED = "How big the gradient's values are, averaged over recent steps. Clipping is off.";
 
 /** `trained`: whether the layer has a run to show; after undoing its only run it has none, and the histogram waits again (redo brings it back). */
