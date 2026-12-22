@@ -213,8 +213,6 @@ class Trainer:
         self._split = False  # whether the optimiser has a slower group for the first layer
         self._targets: dict = {}
         self._vgg = None
-        self.map_scores: dict[str, list[float]] = {}  # map goals: the score at every step, for the chart
-        self._map_signs: dict[str, tuple[int, float]] = {}  # "either": (steps looked at, the sign or the running score)
         self._slice: dict = {}  # what the current slice trains on: document, layer, grid
         self._grid: tuple | None = None  # (key, layer-space coords, network inputs, shared_reads), kept while the key holds
         self._focus: tuple | None = None  # (key, (region, crop)): the grid fitted to the targets' area
@@ -657,6 +655,7 @@ class Trainer:
         px = pixel_size(region) / layer.transform.scale
         self._slice = {"doc": doc, "layer": layer, "region": region, "crop": None, "flat": flat, "aspect": canvas.width_px / canvas.height_px, "px": px, "keys": {}}
         with torch.no_grad():
+            plain = plain or o.kind == "map"  # its target is read, not aimed at: shown as it is
             target = self._source_image(o, width, height) if plain else self._target(o, width, height)
         colours = torch.where(target[..., 3:4] > 0, target[..., :3], torch.full_like(target[..., :3], 0.5))
         return torch.cat([colours, target[..., 3:4] if plain else target[..., 4:5]], dim=-1)
@@ -781,7 +780,7 @@ class Trainer:
             key = (o.kind, o.beta)
         else:
             fade = (o.feather, o.edge) if o.kind == "image" and o.outside == "fade" else None
-            look = (o.style_scale, o.style_colour) if o.kind == "style" else (o.spectrum_colour,) if o.kind == "spectral" else M.target_key(o) if o.kind == "map" else ()
+            look = (o.style_scale, o.style_colour) if o.kind == "style" else (o.spectrum_colour,) if o.kind == "spectral" else (o.map_from,) if o.kind == "map" else ()
             key = (o.kind, o.source, self._slice["keys"].setdefault(o.id, self._source_key(o)), self._slice["region"], fade, look)
         if key not in self._targets:
             if len(self._targets) >= MAX_TARGETS:  # a long session of moving things about: start over
@@ -801,7 +800,7 @@ class Trainer:
                         aim = L.feathered_alpha(image[..., 3], o.feather, o.edge)
                     value = torch.cat([image, aim[..., None]], dim=-1)
                 elif o.kind == "map":
-                    value = M.target_maps(image, o)
+                    value = M.target_map(image, o.map_from)
                 elif o.kind == "spectral":
                     value = L.radial_spectrum(image[..., :3], colour=o.spectrum_colour)
                 else:
@@ -924,13 +923,6 @@ class Trainer:
         _, boxes, zoom, there, _, drawn = cut
         return {"step": None, "zoom": zoom, "size": spec.patch_size, "boxes": boxes, "drawn": drawn, "target": there[..., :5], "made": None}
 
-    def _map_sign(self, o: Objective) -> float | None:
-        """1 or -1: the way a map goal asks the layer to follow. None scores the size of the correlation."""
-        if o.map_sign != "either":
-            return 1.0 if o.map_sign == "positive" else -1.0
-        n, seen = self._map_signs.get(o.id, (0, 0.0))
-        return None if o.map_either != "lock" or n < 1 else (1.0 if seen >= 0 else -1.0)
-
     def _loss(self, o: Objective, rgba: torch.Tensor, weight, net, target=None) -> torch.Tensor:
         """`target` is given when the pixels are scattered points and not the slice's grid."""
         if o.kind == "anchor":
@@ -963,13 +955,9 @@ class Trainer:
                 loss = loss + L.image_loss(rgba[..., 3], target[..., 4], "mse", False, alpha_weight, o.detail, o.error, o.scales)
             return loss
         if o.kind == "map":
-            score, r = M.score(rgba, target, o, weight, self._map_sign(o))
-            self.map_scores.setdefault(o.id, []).append(score.detach())
-            if o.map_sign == "either" and o.map_either == "lock":
-                n, seen = self._map_signs.get(o.id, (0, 0.0))
-                if n < M.SIGN_STEPS:  # the sign is chosen from the first steps' correlation, then kept
-                    self._map_signs[o.id] = (n + 1, seen + float(r.detach()))
-            return torch.relu(o.map_goal - score) / o.map_goal
+            if o.map_to == "a" and not self._slice["layer"].net.alpha:
+                raise ValueError("this objective trains transparency, and the layer has none: set its output to RGBA in the Network tab")
+            return M.map_loss(rgba, target, o, weight)
         if o.kind == "spectral":
             return L.spectral_loss(rgb, target, o.band_low, o.band_high, o.spectrum_colour)
         if o.kind == "style":
@@ -1427,7 +1415,7 @@ def point_bytes(spec) -> int:
 # What one pixel of the even grid holds for the backward pass, per objective that compares whole
 # pictures there: the picture and its target; SSIM's local averages; the feature network's
 # activations for a style (measured: about 2.6 KB a pixel for VGG19 up to relu5_1).
-PICTURE_BYTES = {"image": 64, "spectral": 96, "style": 3200}
+PICTURE_BYTES = {"image": 64, "spectral": 96, "style": 3200, "map": 400}
 SSIM_BYTES = 320
 
 

@@ -204,19 +204,13 @@ class Objective:
     band_low: float = 0.0  # spectral: the coarsest and finest detail compared, as fractions of the
     band_high: float = 1.0  # frequencies a picture holds (0 coarsest, 1 the finest a pixel can show)
     spectrum_colour: bool = False  # spectral: compare red, green and blue each, not only brightness
-    # map (prototype, see train/maps.py): how strongly the layer's `map_to` follows the target's `map_from`
-    map_from: str = "brightness"
+    # map (prototype, train/maps.py): the layer's `map_to` is trained to follow the target's `map_from`:
+    # high where it is high, low where it is low, or the other way round with `map_invert`.
+    map_from: str = "brightness"  # one of maps.FEATURES
     map_to: str = "detail"
-    map_sign: str = "either"  # "positive" | "negative" | "either"
-    map_reach: str = "global"  # "global" | "local"
-    map_window: float = 0.1  # local: the neighbourhood, as a share of the short side
-    map_goal: float = 0.6  # Enough: the score at which the pull stops
-    map_scale: float = 0.01  # the size edges, detail and direction are read at, of the short side
-    map_from_colour: str = "#ff0000"
-    map_to_colour: str = "#ff0000"
-    # trial only: "smooth" scores |r|; "lock" keeps the sign of the first steps; "window" is |r| per neighbourhood
-    map_either: str = "lock"
-    map_floor: float = 1.0  # trial only: how much spread the layer's map must have before it scores (0 off)
+    map_invert: bool = False
+    map_local: bool = False  # compared in a neighbourhood of every pixel, not over the whole picture
+    map_size: float = 0.1  # local: how wide the neighbourhood is, as a share of the canvas's short side
 
 
 @dataclass(kw_only=True)
