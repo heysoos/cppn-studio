@@ -25,6 +25,7 @@ BLEND_MODE_NAMES = (
     "color",
     "luminosity",
 )
+PASS_THROUGH = "pass_through"  # a group's own mode: its members blend with what is below the group
 
 
 def new_id() -> str:
@@ -292,6 +293,7 @@ class CPPNLayer:
     clip: bool = False  # clipped to the layer below: it shows only where that layer does (a clipping mask)
     effects: list[Effect] = field(default_factory=list)  # applied in order, after the layer is drawn
     effects_on: bool = True  # the whole stack on or off, keeping each effect's own eye
+    group: str = ""  # the id of the group it is in; empty: none
     train: TrainSpec | None = None
     trained_steps: int = 0  # training steps behind the current weights; 0 = straight from the seed
 
@@ -318,6 +320,7 @@ class ImageLayer:
     clip: bool = False  # clipped to the layer below: it shows only where that layer does (a clipping mask)
     effects: list[Effect] = field(default_factory=list)  # applied in order, after the layer is drawn
     effects_on: bool = True  # the whole stack on or off, keeping each effect's own eye
+    group: str = ""  # the id of the group it is in; empty: none
 
 
 IMAGE_KINDS = ("image", "pixels")
@@ -354,6 +357,7 @@ class FillLayer:
     clip: bool = False  # clipped to the layer below: it shows only where that layer does (a clipping mask)
     effects: list[Effect] = field(default_factory=list)  # applied in order, after the layer is drawn
     effects_on: bool = True  # the whole stack on or off, keeping each effect's own eye
+    group: str = ""  # the id of the group it is in; empty: none
 
 
 TEXT_ALIGNS = ("left", "center", "right", "justify")
@@ -404,9 +408,37 @@ class TextLayer:
     clip: bool = False  # clipped to the layer below: it shows only where that layer does (a clipping mask)
     effects: list[Effect] = field(default_factory=list)  # applied in order, after the layer is drawn
     effects_on: bool = True  # the whole stack on or off, keeping each effect's own eye
+    group: str = ""  # the id of the group it is in; empty: none
 
 
-Layer = CPPNLayer | ImageLayer | FillLayer | TextLayer
+@dataclass(kw_only=True)
+class GroupLayer:
+    """A group of layers. Its members lie directly below it in the document's list, in one unbroken
+    run, each naming the group in `group`; groups may lie in groups (document/groups.py).
+
+    It has no placement: moving, turning or scaling a group changes its members, and its image mask
+    when that is linked. `transform` is there for what reads any layer's, and never changes."""
+
+    id: str
+    name: str
+    folded: bool = False  # in the Layers panel; saved, but not part of any undo step
+    kind: str = "group"
+    visible: bool = True
+    opacity: float = 1.0
+    blend: str = PASS_THROUGH
+    mask: Mask | None = None
+    target: bool = False  # part of the training target, with every layer in it
+    clip: bool = False  # clipped to the layer below: it shows only where that layer does (a clipping mask)
+    effects: list[Effect] = field(default_factory=list)  # applied in order, to the group's finished picture
+    effects_on: bool = True  # the whole stack on or off, keeping each effect's own eye
+    group: str = ""  # the id of the group it is in; empty: none
+
+    @property
+    def transform(self) -> Transform:
+        return Transform()
+
+
+Layer = CPPNLayer | ImageLayer | FillLayer | TextLayer | GroupLayer
 
 
 @dataclass

@@ -243,11 +243,11 @@ def test_only_a_file_with_changed_groups_needs_the_newer_schema(session):
     assert data["schema"] == SCHEMA_VERSION == 9 and "init_groups" not in data["layers"][0]["net"]
     _set(session, init_groups={"hidden": {"dist": "sparse"}})
     text = doc_to_json(session.doc)
-    assert json.loads(text)["schema"] == 10 == NEWEST_SCHEMA and doc_from_json(text) == session.doc
+    assert json.loads(text)["schema"] == 10 <= NEWEST_SCHEMA and doc_from_json(text) == session.doc
     _set(session, init_groups=None)
     assert json.loads(doc_to_json(session.doc))["schema"] == 9
     with pytest.raises(ProjectVersionError, match="newer"):
-        doc_from_json(text.replace('"schema": 10', '"schema": 11'))
+        doc_from_json(text.replace('"schema": 10', f'"schema": {NEWEST_SCHEMA + 1}'))
 
 
 def test_picking_a_draw_sets_every_group_again(session):
