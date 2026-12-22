@@ -11,6 +11,7 @@ import base64
 import copy
 import io
 import json
+import math
 import secrets
 import struct
 import threading
@@ -61,6 +62,7 @@ IN_FLIGHT = 2  # messages on their way to a window while the engine works on
 USER_ERRORS = (CommandError, ProjectError, DocumentError, ValueError, OSError)
 Z_JITTER = 0.35
 MAX_PRESET_TILES = 120
+COVER_SIDE = 4096  # the longest side of a selection's picture as the canvas is sent it
 
 
 def encode_frame(header: dict, pixels: bytes) -> bytes:
@@ -322,7 +324,12 @@ class Engine:
             def run_cmd():
                 if isinstance(msg.get("seq"), int):
                     conn.last_seq = max(conn.last_seq, msg["seq"])
-                created = s.apply(msg["cmd"], msg.get("gesture"))
+                s.notes.clear()
+                try:
+                    created = s.apply(msg["cmd"], msg.get("gesture"))
+                finally:
+                    for note in s.notes:
+                        conn.send({"type": "notice", "message": note, "kind": "info"})
                 if s.events_version != self._events_sent:  # the run's event log gained a change
                     self._train_status()
                 return {"created": created} if created else None
@@ -819,6 +826,34 @@ def create_app(session: Session, static_dir: Path | None, picker=None, mads_per_
             return Response(await asyncio.wrap_future(worker.submit(make, priority=FAST)), media_type="image/png")
         except Exception:
             return JSONResponse({"message": "no such image"}, status_code=404)
+
+    @app.get("/api/assets/{asset_id}/cover")
+    async def asset_cover(asset_id: str):
+        """A selection's picture for the canvas: how much is selected, in the alpha of a white PNG. One
+        longer than COVER_SIDE is made smaller. `X-Strongest`: the most that is selected anywhere, 0 to 255."""
+        try:
+            assets = session.ctx.assets
+            arr, has_alpha = await asyncio.wrap_future(worker.submit(lambda: (assets.image(asset_id), assets.has_alpha(asset_id)), priority=FAST))
+        except Exception:
+            return JSONResponse({"message": "no such image"}, status_code=404)
+
+        def make() -> tuple[bytes, int]:
+            grey = arr[..., 3] if has_alpha else arr[..., 0]
+            if not has_alpha and not (np.array_equal(grey, arr[..., 1]) and np.array_equal(grey, arr[..., 2])):  # a colour image
+                grey = arr[..., :3].mean(axis=-1)
+            if grey.dtype != np.uint8:
+                grey = np.rint(grey * (255.0 / np.iinfo(arr.dtype).max)).astype(np.uint8)
+            strongest = int(grey.max())
+            alpha = Image.fromarray(np.ascontiguousarray(grey), "L")
+            by = math.ceil(max(alpha.size) / COVER_SIDE)
+            if by > 1:
+                alpha = alpha.reduce(by)
+            buf = io.BytesIO()
+            Image.merge("LA", (Image.new("L", alpha.size, 255), alpha)).save(buf, format="PNG", compress_level=1)
+            return buf.getvalue(), strongest
+
+        data, strongest = await asyncio.to_thread(make)  # off the engine's thread: a big one takes a while
+        return Response(data, media_type="image/png", headers={"X-Strongest": str(strongest), "Cache-Control": "no-store"})
 
     @app.get("/api/layers/{layer_id}/original")
     async def layer_original(layer_id: str, size: int = 160):

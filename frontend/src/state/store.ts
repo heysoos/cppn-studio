@@ -10,6 +10,7 @@ import { applyLocal } from "./applyCmd";
 import { viewAfterResize } from "../render/scheduler";
 import { brushOnPick } from "../layers/kinds";
 import { DEFAULT_BRUSH, type Brush } from "./brush";
+import { quickOff, staysQuick, type Quick } from "./quickMode";
 import { DEFAULT_FILL, sameSelection, selectionAfterDoc, type FillSettings, type Selection, type SelectionOp, type SelectionShape } from "./selection";
 
 /** The properties panel's tabs: all four for a CPPN layer, Layer and Effects for the others. */
@@ -116,6 +117,10 @@ export type AppState = {
   /** What a marquee drag does to the selection there is; Shift and Alt pick add or subtract for one drag. */
   marqueeOp: SelectionOp;
   setMarqueeOp: (op: SelectionOp) => void;
+  /** While on, the brush, the eraser and fill change the selection, shown as a mask (see quick.ts). */
+  quick: Quick | null;
+  /** The last edit sent whose selection only the engine can work out: until it is answered, `selection` is the one before. */
+  selecting: number;
   /** The selection last dropped, for Reselect. */
   lastSelection: Selection | null;
   /** While set, a press on the canvas picks the colour under it, live as the pointer moves. */
@@ -329,12 +334,14 @@ export const useApp = create<AppState>()((set, get) => ({
   transforming: false,
   transformEdit: null,
   setTransforming: (on) =>
-    set((state) => {
+    set((now) => {
+      const over = on ? quickOff(now) : {}; // Quick mask ends, and gives its tool back
+      const state = { ...now, ...over };
       if (!on) return { transforming: false, transformEdit: null, tool: state.transformEdit?.tool ?? state.tool };
       // with a tool that marks the canvas, a press would paint, fill or select instead of grabbing the box
       const aside = BOX_TOOLS.has(state.tool) ? undefined : (state.transformEdit?.tool ?? state.tool);
       const starts = selectedLayers(state).map((l) => ({ id: l.id, transform: { ...l.transform } }));
-      return { transforming: true, tool: aside ? "move" : state.tool, transformEdit: { gesture: newGestureId(), starts, tool: aside } };
+      return { ...over, transforming: true, tool: aside ? "move" : state.tool, transformEdit: { gesture: newGestureId(), starts, tool: aside } };
     }),
   cancelTransform: () => {
     const edit = get().transformEdit;
@@ -419,13 +426,14 @@ export const useApp = create<AppState>()((set, get) => ({
     const cmds = fanOut(cmd, first.selectedIds, first.doc.layers);
     // a selection goes with its layer's pixels when the layer is moved, scaled or turned, in the same undo step
     const after = cmds.reduce(applyLocal, first.doc);
-    const followed = cmd.op === "set_selection" ? first.selection : selectionAfterDoc(first.selection, first.doc, after, first.selectedId);
+    // (one the engine is still working out stays where it will be)
+    const followed = cmd.op === "set_selection" || first.lastAck < first.selecting ? first.selection : selectionAfterDoc(first.selection, first.doc, after, first.selectedId);
     if (followed !== first.selection) cmds.push({ op: "set_selection", selection: followed, label: "Move selection" });
     const shared = gesture ?? (cmds.length > 1 ? newGestureId() : undefined);
     for (const each of cmds) {
       const state = get();
       const seq = state.lastSeq + 1;
-      set({ doc: applyLocal(state.doc!, each), lastSeq: seq, ...(each.op === "remove_layer" ? selectionAfterDelete(state, each.id) : {}), ...(each.op === "set_selection" && { selection: each.selection }), ...(each.op === "duplicate_layers" ? withCopies(state, each.copies) : {}) });
+      set({ doc: applyLocal(state.doc!, each), lastSeq: seq, ...(each.op === "remove_layer" ? selectionAfterDelete(state, each.id) : {}), ...(each.op === "set_selection" && { selection: each.selection }), ...((each.op === "select_pixels" || (each.op === "paint" && each.on === "selection")) && { selecting: seq }), ...(each.op === "duplicate_layers" ? withCopies(state, each.copies) : {}) });
       sentAt.set(seq, state.picks);
       sender(shared ? { type: "cmd", seq, cmd: each, gesture: shared } : { type: "cmd", seq, cmd: each });
     }
@@ -449,6 +457,7 @@ export const useApp = create<AppState>()((set, get) => ({
   requestFit: () => set({ needsFit: true }),
   setTool: (tool) =>
     set((s) => {
+      if (s.quick) return staysQuick(tool) ? { tool } : { ...quickOff(s), tool }; // another tool ends Quick mask
       // choosing a tool leaves transform mode and puts an armed eyedropper away; the brush picked
       // on a live layer paints its mask
       const on = marks(tool) ? brushOnPick(selectedLayer(s), s.brush.on) : s.brush.on;
@@ -466,6 +475,8 @@ export const useApp = create<AppState>()((set, get) => ({
   setMarqueeShape: (marqueeShape) => set({ marqueeShape }),
   marqueeOp: "new",
   setMarqueeOp: (marqueeOp) => set({ marqueeOp }),
+  quick: null,
+  selecting: 0,
   lastSelection: null,
   eyedropper: null,
   setEyedropper: (eyedropper) => set({ eyedropper }),

@@ -16,8 +16,8 @@ function items(html: string): string[] {
 
 describe("the layer row menu", () => {
   it("groups the mask items, then clip and rasterize, then Delete layer alone", () => {
-    expect(items(menu(masked))).toEqual(["Paint mask", "Show mask", "Apply mask", "Delete mask", "—", "Clip", "Rasterize", "—", "Delete layer"]);
-    expect(items(menu(cppn("a")))).toEqual(["Add mask", "—", "Clip", "Rasterize", "—", "Delete layer"]);
+    expect(items(menu(masked))).toEqual(["Paint mask", "Show mask", "Apply mask", "Delete mask", "—", "Clip", "Select pixels", "Rasterize", "—", "Delete layer"]);
+    expect(items(menu(cppn("a")))).toEqual(["Add mask", "—", "Clip", "Select pixels", "Rasterize", "—", "Delete layer"]);
   });
 
   it("names the clip it releases", () => {

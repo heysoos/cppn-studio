@@ -387,6 +387,8 @@ export type Command =
   | { op: "set_text"; id: string; props: Partial<TextProps> }
   // with `tip`, dabs of that tip (`flow` per dab, `seed` for its random parts); without, the original line brush (`feather`)
   | { op: "paint"; id: string; on: "mask" | "layer"; points: [number, number][]; size: number; feather?: number; opacity: number; erase: boolean; colour?: string; tip?: Tip; flow?: number; seed?: number; selection?: Selection }
+  // Quick mask: the same stroke, on the selection
+  | { op: "paint"; on: "selection"; points: [number, number][]; size: number; opacity: number; erase: boolean; tip?: Tip; flow?: number; seed?: number }
   // fill all of a layer, or a selection, with a colour or a gradient; clear empties a selection
   | { op: "fill"; id: string; on: "mask" | "layer"; colour?: string; gradient?: Gradient; opacity?: number; selection?: Selection }
   | { op: "clear"; id: string; on: "mask" | "layer"; selection: Selection }
@@ -410,7 +412,9 @@ export type Command =
   | { op: "move_effect"; id: string; effect: string; to: number }
   | { op: "remove_effect"; id: string; effect: string }
   | { op: "set_canvas"; props: Partial<Canvas>; layers?: "fit" | "keep" }
-  | { op: "set_selection"; selection: Selection | null; label?: string };
+  | { op: "set_selection"; selection: Selection | null; label?: string }
+  /** Ctrl-click on a layer's picture: selects what it shows, or its mask. */
+  | { op: "select_pixels"; id: string; on: "layer" | "mask"; mode: "new" | "add" | "subtract" | "intersect" };
 
 /** Asks the engine to add an effect's example scene above a layer (or on top). */
 export type PlaceExampleMessage = { type: "place_example"; kind: string; above?: string | null };

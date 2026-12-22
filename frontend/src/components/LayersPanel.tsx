@@ -16,10 +16,11 @@ import { Icon } from "../effects/icons";
 import { hasPixels, layerKind } from "../layers/kinds";
 import { dropIndex, dropSide, type Side } from "../layers/reorder";
 import { TextThumb } from "../text/CharacterBar";
-import { afterTransform, applyMask, chooseTool, duplicateSelected, rasterize } from "../actions";
+import { afterTransform, applyMask, chooseTool, duplicateSelected, rasterize, selectPixels } from "../actions";
+import { ctrlOver, pickPixels } from "../layers/pickPixels";
 import { liveRun, trainingMark } from "../training";
 import { IconButton, pretty, Segmented, Select } from "./controls";
-import { ApplyMaskIcon, BrushIcon, ClipIcon, CopyIcon, DeleteMaskIcon, EyeIcon, GoToIcon, ImageIcon, MaskIcon, PixelsIcon, StopIcon, PlusIcon, TargetIcon, TrashIcon, TypeIcon } from "./icons";
+import { ApplyMaskIcon, BrushIcon, ClipIcon, CopyIcon, DeleteMaskIcon, EyeIcon, GoToIcon, ImageIcon, MarqueeIcon, MaskIcon, PixelsIcon, StopIcon, PlusIcon, TargetIcon, TrashIcon, TypeIcon } from "./icons";
 
 const THUMB = 40;
 
@@ -67,7 +68,7 @@ export function opacityProps(layer: Pick<Layer, "id" | "opacity">, sendCmd: (cmd
 /** The last small picture of each layer. */
 const lastThumbs = new Map<string, RawPicture>();
 
-export function Thumb({ layer, view = "list", painting, onPick }: { layer: Layer; view?: string; painting?: boolean; onPick?: () => void }) {
+export function Thumb({ layer, view = "list", painting, onPick, attrs }: { layer: Layer; view?: string; painting?: boolean; onPick?: () => void; attrs?: HTMLAttributes<HTMLElement> }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const raw = useRef<RawPicture | null>(lastThumbs.get(layer.id) ?? lastThumbs.get(copySource(layer.id) ?? "") ?? null); // a new copy shows its source's until its own is here
   const [got, setGot] = useState(0);
@@ -100,7 +101,7 @@ export function Thumb({ layer, view = "list", painting, onPick }: { layer: Layer
   // the layer's effects are added here, as the canvas adds them: an edit shows at once
   useEffect(() => drawOwnLook(ref.current, raw.current, layer), [got, look, catalogue]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return <canvas ref={ref} className="layer-thumb" width={width} height={height} data-painting={painting || undefined} onClick={onPick} />;
+  return <canvas ref={ref} className="layer-thumb" width={width} height={height} data-painting={painting || undefined} onClick={onPick} {...attrs} />;
 }
 
 // Press on an eye, solo dot or target and drag over the others: every row passed takes the first one's new state.
@@ -141,6 +142,8 @@ function SweepButton({ kind, on, apply, title, help, keys = SWEEP_KEYS, classNam
     </button>
   );
 }
+
+const SELECT_KEYS = "`Ctrl`-click selects its pixels: `Shift` adds, `Alt` subtracts, both intersect";
 
 const KIND_LABEL = { cppn: "CPPN", pixels: "Pixel", image: "Image", text: "Text" } as const;
 
@@ -218,6 +221,7 @@ export function RowMenu({ layer, index, at, onClose }: { layer: Layer; index: nu
       )}
       <li role="separator" className="menu-sep" />
       {item(<ClipIcon />, layer.clip ? "Release" : "Clip", () => sendCmd({ op: "set_layer", id: layer.id, props: { clip: !layer.clip } }), { disabled: index === 0 && !layer.clip, keys: "Alt+click" })}
+      {item(<MarqueeIcon />, "Select pixels", () => selectPixels(layer.id, "layer"), { keys: "Ctrl+click" })}
       {!hasPixels(layer) && item(<PixelsIcon />, "Rasterize", () => rasterize(layer.id))}
       {isText(layer) && item(<TypeIcon />, convertLabel(layer), () => convertText(layer))}
       <li role="separator" className="menu-sep" />
@@ -240,7 +244,7 @@ function Row({ layer, index }: { layer: Layer; index: number }) {
   const maskShown = useApp((s) => s.maskView === layer.id);
   const brushOn = useApp((s) => s.brush.on);
   // which of this layer's pictures the brush paints: outlined while the brush is the tool
-  const paintingOn = useApp((s) => (paints(s.tool) && s.selectedId === layer.id && layer.mask ? s.brush.on : null));
+  const paintingOn = useApp((s) => (paints(s.tool) && !s.quick && s.selectedId === layer.id && layer.mask ? s.brush.on : null));
   const training = useApp((s) => trainingMark(s.training, layer.id));
   const soloing = useApp((s) => !!s.doc && isSoloing(s.doc, s.solo));
   const soloed = useApp((s) => s.solo.includes(layer.id));
@@ -286,7 +290,7 @@ function Row({ layer, index }: { layer: Layer; index: number }) {
         }
       }}
       onDragStart={(e) => {
-        if (sweep) return e.preventDefault(); // sweeping the eye or target column, not moving the layer
+        if (sweep || e.ctrlKey || e.metaKey) return e.preventDefault(); // sweeping the eye or target column, or picking pixels, not moving the layer
         e.dataTransfer.setData("text/layer", layer.id);
         e.dataTransfer.effectAllowed = "move";
         dragging = layer.id;
@@ -340,8 +344,9 @@ function Row({ layer, index }: { layer: Layer; index: number }) {
       >
         <TargetIcon />
       </SweepButton>
-      {layer.kind === "text" ? <TextThumb layer={layer} /> : <Thumb
+      {layer.kind === "text" ? <TextThumb layer={layer} attrs={pickPixels(layer.id, "layer")} /> : <Thumb
         layer={layer}
+        attrs={{ ...pickPixels(layer.id, "layer"), ...helpAttrs(layer.name, `${KIND_LABEL[kind]} layer${layer.target ? ", training target" : ""}.`, SELECT_KEYS) }}
         painting={paintingOn === "layer"}
         onPick={() => {
           if (brushOn !== "layer") setBrush({ on: "layer", erase: false });
@@ -403,8 +408,9 @@ function Row({ layer, index }: { layer: Layer; index: number }) {
           data-active={maskShown || undefined}
           data-painting={paintingOn === "mask" || undefined}
           title="Mask"
-          {...helpAttrs("Mask", "The layer's mask.", "Click paints on it · `Alt`-click shows the mask itself")}
+          {...helpAttrs("Mask", "The layer's mask.", "Click paints on it · `Alt`-click shows the mask itself · `Ctrl`-click selects it")}
           aria-label="Layer mask"
+          {...pickPixels(layer.id, "mask")}
           onClick={(e) => {
             e.stopPropagation();
             if (e.altKey) return setMaskView(maskShown ? null : layer.id);
@@ -531,7 +537,7 @@ export function LayersPanel() {
       {doc.layers.length === 0 ? (
         <p className="empty">No layers yet. Add a CPPN layer to start.</p>
       ) : (
-        <ul className="layer-list">
+        <ul className="layer-list" ref={ctrlOver}>
           {doc.layers
             .map((layer, index) => ({ layer, index }))
             .reverse()

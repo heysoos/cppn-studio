@@ -6,7 +6,10 @@ import { pick, send, uploadAsset } from "./net/socket";
 import { showClearing } from "./render/clearing";
 import { canvasRect } from "./render/scheduler";
 import { chosen, newGestureId, noteRedo, selectedLayer, selectedLayers, useApp, type AppState, type Tool } from "./state/store";
-import type { Selection } from "./state/selection";
+import { invertSelection, type Selection } from "./state/selection";
+import { leaveQuick } from "./state/quick";
+import { quickOn } from "./state/quickMode";
+import { whenSelected } from "./state/selecting";
 
 /** A question: Cancel, the action named on its button (`ok`, the default: Enter), and optionally a
  * third answer (`other`, before Cancel). `enter: false` for an action Enter must never take. */
@@ -85,7 +88,16 @@ async function mayDiscard(): Promise<boolean> {
 /** Replaces the document once a file or a size is chosen. A run going on may have made it unsaved since
  * it was checked: then it asks now. */
 export async function replaceDocument(message: { type: "open"; path: string } | { type: "new"; width: number; height: number; dpi: number; background: string | null }): Promise<void> {
-  if (!passedClean || (await mayDiscard())) send(message);
+  if (!passedClean || (await mayDiscard())) sendReplacing(message);
+}
+
+/** Another document comes: Quick mask ends, and selections kept from this one go if their pictures do. */
+function sendReplacing(message: object): void {
+  leaveQuick();
+  if (copiedFrom?.asset || copiedFrom?.more?.some((p) => p.asset)) copiedFrom = null;
+  const { lastSelection: last } = useApp.getState();
+  if (last?.asset || last?.more?.some((p) => p.asset)) useApp.setState({ lastSelection: null });
+  send(message);
 }
 
 export async function newProject(): Promise<void> {
@@ -99,7 +111,7 @@ export async function openProject(): Promise<void> {
 }
 
 export async function openRecent(path: string): Promise<void> {
-  if (await mayDiscard()) send({ type: "open", path });
+  if (await mayDiscard()) sendReplacing({ type: "open", path });
 }
 
 export async function saveProjectAs(): Promise<void> {
@@ -211,6 +223,10 @@ export function cutSelected(): void {
 
 /** Add the copied layers, or copied pixels, above the selected one. The engine says so when nothing was copied. */
 export function pasteLayers(): void {
+  whenSelected(pasteNow); // (a copy just before it may have waited)
+}
+
+function pasteNow(): void {
   const state = useApp.getState();
   const step = newGestureId();
   state.sendCmd({ op: "paste_layers", above: state.selectedId }, step);
@@ -230,6 +246,35 @@ export async function pasteImages(files: File[]): Promise<void> {
       useApp.getState().notify((error as Error).message, "error");
     }
   }
+}
+
+/** Q, and the button: into Quick mask, or out of it with the mask as the selection. */
+export function toggleQuick(): void {
+  if (useApp.getState().quick) return leaveQuick();
+  afterTransform(() => useApp.setState(quickOn));
+}
+
+/** The whole canvas as a selection. */
+export function selectAll(label = "Select all"): void {
+  const { doc, setSelection } = useApp.getState();
+  if (!doc) return;
+  const r = canvasRect(doc);
+  setSelection({ shape: "rect", box: [r.x0, r.y0, r.x1, r.y1] }, label);
+}
+
+/** Invert the selection. In Quick mask nothing selected is an empty mask, which inverts to all of it. */
+export function invertSelected(): void {
+  whenSelected(() => {
+    const { quick, selection, setSelection } = useApp.getState();
+    if (selection) setSelection(invertSelection(selection), "Invert selection");
+    else if (quick) selectAll("Invert selection");
+  });
+}
+
+/** Ctrl-click on a layer's picture: select what it shows, or its mask. Shift adds, Alt subtracts, both intersect. */
+export function selectPixels(id: string, on: "layer" | "mask", keys: { shiftKey?: boolean; altKey?: boolean } = {}): void {
+  const mode = keys.shiftKey ? (keys.altKey ? "intersect" : "add") : keys.altKey ? "subtract" : "new";
+  afterTransform(() => useApp.getState().sendCmd({ op: "select_pixels", id, on, mode }));
 }
 
 /** Turn a live layer into pixels at the canvas's full resolution. A big canvas takes a while. */

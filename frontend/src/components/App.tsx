@@ -14,6 +14,7 @@ import { BrushBar } from "./BrushBar";
 import { ColourSwatches } from "./ColourSwatches";
 import { ColourWindow, GradientWindow } from "../palette/PaintPalette";
 import { FillBar, MarqueeBar } from "./SelectBars";
+import { QuickMaskBar, QuickMaskButton } from "./QuickMaskBar";
 import { FitIcon } from "./icons";
 import { TOOLS } from "./tools";
 import { CharacterBar } from "../text/CharacterBar";
@@ -43,6 +44,7 @@ function Toolbar() {
       ))}
       <span className="toolbar-gap" />
       <ColourSwatches />
+      <QuickMaskButton />
       <IconButton title="Fit to window" help="Fits the whole canvas in the window." keys="`Ctrl+0`" onClick={requestFit}>
         <FitIcon />
       </IconButton>
@@ -292,6 +294,7 @@ export function App() {
           <BrushBar />
           <MarqueeBar />
           <FillBar />
+          <QuickMaskBar />
           <CharacterBar />
         </CompactMeters.Provider>
         <Toast />

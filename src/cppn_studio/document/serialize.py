@@ -45,6 +45,21 @@ from .model import (
 # 8: a transform's scale_x and scale_y (stretch and flip) in place of one scale.
 SCHEMA_VERSION = 9  # 9: pixel layers are kind "pixels" (were kind "image" marked `"paint": true`)
 
+# Features with a schema of their own: a document is written with a number above SCHEMA_VERSION only
+# when it uses one, so an older version still opens every file it can read and refuses the others.
+
+
+def _has_pixel_selection(data: dict) -> bool:
+    chosen = data.get("selection")
+    return bool(chosen) and any(part["shape"] == "pixels" for part in [chosen, *chosen.get("more", ())])
+
+
+NEEDS_SCHEMA = (
+    (11, _has_pixel_selection),  # 11: a selection made of pixels
+)
+NEWEST_SCHEMA = max(SCHEMA_VERSION, *(schema for schema, _ in NEEDS_SCHEMA))
+
+
 ACTIVATIONS = ("tanh", "sine", "mfn")
 FOURIER_MODES = ("classic", "gaussian", "uniform", "grid", "octaves")  # as in net/cppn.py
 INITS = ("classic", "normal", "orthogonal", "student_t", "sparse", "xavier", "kaiming")  # as in net/cppn.py
@@ -83,6 +98,7 @@ class ProjectVersionError(DocumentError):
 def doc_to_json(doc: Document, indent: int | None = None) -> str:
     """The document as JSON. `indent` lays it out for people, which is many times slower to write."""
     data = {"schema": SCHEMA_VERSION, **dataclasses.asdict(doc)}
+    data["schema"] = max([SCHEMA_VERSION, *(schema for schema, needed in NEEDS_SCHEMA if needed(data))])
     return json.dumps(data, indent=indent)
 
 
@@ -255,9 +271,9 @@ def doc_from_json(text: str) -> Document:
     schema = data.get("schema")
     if not isinstance(schema, int):
         raise DocumentError("document has no schema version")
-    if schema > SCHEMA_VERSION:
+    if schema > NEWEST_SCHEMA:
         raise ProjectVersionError(
-            f"document schema {schema} is newer than this version of CPPN Studio supports ({SCHEMA_VERSION})"
+            f"document schema {schema} is newer than this version of CPPN Studio supports ({NEWEST_SCHEMA})"
         )
     try:
         return Document(canvas=Canvas(**data["canvas"]), layers=[_layer(d, schema) for d in data["layers"]], selection=_selection(data.get("selection")))
@@ -334,7 +350,9 @@ def _validate_fill(layer: FillLayer, fail) -> None:
 
 
 def referenced_assets(doc: Document) -> set[str]:
-    ids: set[str] = set()
+    from ..paint.selection import pictures  # paint reads the document model
+
+    ids: set[str] = set(pictures(doc.selection))
     for layer in doc.layers:
         if layer.mask is not None and not layer.mask.layer:
             ids.add(layer.mask.asset)

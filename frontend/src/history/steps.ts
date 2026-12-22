@@ -92,6 +92,7 @@ const KINDS: Record<string, StepKind> = {
   fill: "fill",
   clear: "eraser",
   set_selection: "marquee",
+  select_pixels: "marquee",
   set_mask: "mask",
   set_mask_props: "mask",
   apply_mask: "mask",

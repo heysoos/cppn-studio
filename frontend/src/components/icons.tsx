@@ -156,6 +156,23 @@ export const DeleteMaskIcon = () => (
   </Icon>
 );
 /** Clip: the arrow a clipped row shows. */
+/** Quick mask: a dashed frame with a filled dot, as Photoshop's. */
+export const QuickMaskIcon = () => (
+  <Icon>
+    <rect x="2" y="3" width="12" height="10" rx="1.5" strokeDasharray="2.2 1.8" />
+    <circle cx="8" cy="8" r="2.8" fill="currentColor" stroke="none" />
+  </Icon>
+);
+export const MinusIcon = () => (
+  <Icon>
+    <path d="M3 8h10" />
+  </Icon>
+);
+export const CheckIcon = () => (
+  <Icon size={13}>
+    <path d="M3 8.5l3.5 3.5L13 4.5" />
+  </Icon>
+);
 export const ClipIcon = () => (
   <Icon>
     <path d="M4.500 2.500v6a2.500 2.500 0 0 0 2.500 2.500h6" />

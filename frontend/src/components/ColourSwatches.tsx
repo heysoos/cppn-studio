@@ -12,12 +12,13 @@ export function ColourSwatches() {
   const brush = useApp((s) => s.brush);
   const setBrush = useApp((s) => s.setBrush);
   const onMask = useApp((s) => colourOnMask(s));
+  const quick = useApp((s) => !!s.quick);
   const [front, back] = swatchColours(brush, onMask);
   const swap = () => setBrush(colourKey(brush, "x", onMask)!);
   const reset = () => setBrush(colourKey(brush, "d", onMask)!);
   const swatch = (which: "colour" | "background", value: string, name: string, help: string) =>
     onMask ? (
-      <button type="button" className={`colour-swatch tool-${which}`} style={{ background: value }} aria-label={name} onClick={swap} {...helpAttrs(name, "On a mask the colours are Reveal (white) and Hide (black).", "Click swaps · `X` swaps · `D` reveals")} />
+      <button type="button" className={`colour-swatch tool-${which}`} style={{ background: value }} aria-label={name} onClick={swap} {...(quick ? helpAttrs(name, "In Quick mask white adds to the selection and black subtracts.", "Click swaps · `X` swaps · `D` adds") : helpAttrs(name, "On a mask the colours are Reveal (white) and Hide (black).", "Click swaps · `X` swaps · `D` reveals"))} />
     ) : (
       <button
         type="button"

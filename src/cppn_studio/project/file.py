@@ -28,6 +28,7 @@ from ..assets.store import AssetStore
 from ..document.model import CPPNLayer, Document
 from ..document.serialize import doc_from_json, doc_to_json, referenced_assets, validate
 from ..net.cppn import CPPNNet, NetRegistry
+from ..paint.selection import pictures
 
 
 class ProjectError(Exception):
@@ -131,6 +132,8 @@ def load_project(path: Path, device, workdir: Path) -> tuple[Document, NetRegist
             if name.startswith("assets/") and not name.endswith("/"):
                 assets.add_bytes(z.read(name), Path(name).suffix, Path(name).stem)  # under the id it was saved as
         known = set(assets.ids())
+        if not known.issuperset(pictures(doc.selection)):
+            doc.selection = None  # a damaged selection is dropped, not the whole project
         for asset_id in sorted(referenced_assets(doc)):
             if asset_id not in known:
                 raise ProjectError(f"{path.name} is missing image {asset_id}, which the document uses")
