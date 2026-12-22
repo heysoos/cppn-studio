@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from map_jobs import P
 OUT = Path(__file__).parent.parent / "out" / "map"; R = OUT / "runs"
 STARTS = {"def": "Default shape, seed 3", "def21": "Default shape, seed 21", "fla": "Preset: Flanders Fields", "hyp": "Preset: Hypnosis"}
-TITLE = {"text-detail": "Opacity → Detail", "bright-detail": "Brightness → Detail", "bright-colour": "Brightness → Colour", "edges-edges": "Edges → Edges, local", "direction": "Direction → Direction", "bright-local": "Brightness → Brightness, local"}
+TITLE = {"text-detail": "Target opacity, layer detail", "bright-detail": "Target brightness, layer detail", "bright-colour": "Target brightness, layer colour", "edges-edges": "Target edges, layer edges (scored place by place)", "direction": "Target stripe angle, layer stripe angle", "bright-local": "Target brightness, layer brightness (scored place by place)"}
 W, G, C = 1080, 8, 263
 font = lambda n, b=False: ImageFont.truetype("C:/Windows/Fonts/" + ("segoeuib.ttf" if b else "segoeui.ttf"), n)
 

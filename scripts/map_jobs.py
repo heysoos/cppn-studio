@@ -1,7 +1,7 @@
 """Prints the trial jobs of map_trial.py batch, one JSON a line: python scripts/map_jobs.py SET > jobs"""
 import json, sys
 S = {"default-3": "def", "Hypnosis": "hyp", "Flanders Fields": "fla"}
-def job(name, target, start, goal, steps=400, train=None, anchor=0.0): print(json.dumps(dict(name=name, target=target, start=start, steps=steps, goal=goal, train=train or {}, anchor=anchor)))
+def job(name, target, start, goal, steps=400, train=None, anchor=0.0, snaps=()): print(json.dumps(dict(snaps=snaps, name=name, target=target, start=start, steps=steps, goal=goal, train=train or {}, anchor=anchor)))
 P = {  # pairing: (target, goal), the design's defaults
     "text-detail": ("text", {"map_from": "a", "map_to": "detail"}),
     "bright-detail": ("portrait", {"map_from": "brightness", "map_to": "detail"}),
@@ -55,3 +55,15 @@ if __name__ == "__main__":
             for s in two + ("default-21",):
                 for e in ("smooth", "lock"): m(p, s, f"either-{e}", 300, map_sign="either", map_either=e)
         for s in two: m("edges-edges", s, "either-window", 300, map_sign="either", map_either="window")
+    if sys.argv[1] == "endless":  # no stopping score, no step limit, as when someone just lets it run
+        SAME, D = {"map_sign": "positive", "map_goal": 1.0}, {"map_scale": 0.004}
+        snaps = (100, 300, 600, 1500, 3000)
+        def e(p, s, tag="endless", w=1.0, anchor=0.0):
+            t, g = P[p]; d = p.endswith("detail")
+            job(f"{tag}.{p}.{S[s]}", t, s, {**g, **SAME, **(D if d else {}), "weight": w}, 3000, {"resolution": 256} if d else {}, anchor, snaps)
+        for p in ("bright-colour", "edges-edges", "bright-local"):
+            for s in ("Flanders Fields", "default-3"): e(p, s)
+        for p in ("bright-colour", "edges-edges"):
+            for s in ("Flanders Fields", "default-3"): e(p, s, "endless-held", 0.3, 3.0)
+        e("text-detail", "default-3")
+        e("bright-colour", "default-3", "endless-low", 0.1)

@@ -100,7 +100,7 @@ def save(t, path):
     Image.fromarray((a.clamp(0, 1) * 255).byte().numpy()).save(path)
 
 
-def run(name, target, start, steps, goal, train=None, anchor=0.0):
+def run(name, target, start, steps, goal, train=None, anchor=0.0, snaps=()):
     out = OUT / "runs" / name
     done = Path(str(out) + ".json")
     if done.exists():
@@ -112,10 +112,13 @@ def run(name, target, start, steps, goal, train=None, anchor=0.0):
     save(picture(s, layer), str(out) + ".before.png")
     objs = [{"id": "g", "kind": "map", "asset": asset, **goal}]
     if anchor: objs.append({"id": "anchor", "kind": "anchor", "weight": anchor})
-    s.apply({"op": "set_train", "id": layer.id, "props": {"resolution": RES, "max_steps": steps, "objectives": objs, **(train or {})}})
+    s.apply({"op": "set_train", "id": layer.id, "props": {"resolution": RES, "max_steps": 0 if snaps else steps, "objectives": objs, **(train or {})}})
     torch.manual_seed(1); random.seed(1)
     s.train_start(layer.id); t = s.trainer; t0 = time.perf_counter()
-    while t.status == "running": s.train_run(30.0)
+    for n in snaps:  # what the picture was on the way, in a run that is not stopped by a score or a limit
+        while t.status == "running" and t.step < n: s.train_run(30.0, until_step=n)
+        save(picture(s, layer), f"{out}.at{n}.png")
+    while t.status == "running" and not snaps: s.train_run(30.0)
     took = time.perf_counter() - t0
     after = picture(s, layer); save(after, str(out) + ".png")
     img = Image.open(tf).convert("RGBA").resize((SHOW, SHOW), Image.LANCZOS)
