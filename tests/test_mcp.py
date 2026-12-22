@@ -271,3 +271,33 @@ def test_closing_the_server_stops_its_engine(tmp_path):
     )
     replies = [json.loads(line) for line in done.stdout.decode().splitlines() if line.strip()]
     assert [r["id"] for r in replies] == [1, 2] and replies[1]["result"]["isError"] is False, done.stderr.decode()[-2000:]
+
+
+def _said(engine, name, **args):
+    return "\n".join(c["text"] for c in engine.call(name, args) if c["type"] == "text")
+
+
+def test_images_no_layer_uses_survive_a_stop(engine, tmp_path):
+    from cppn_studio.mcp.server import RESTARTED
+
+    unused = json.loads(_said(engine, "import_image", path=str(_png_file(tmp_path / "a.png"))))["id"]
+    removed = json.loads(_said(engine, "import_image", path=str(_png_file(tmp_path / "b.png", 48))))["id"]
+    layer = _said(engine, "apply", commands=[{"op": "add_image", "asset": removed}]).split()[-1]
+    engine.call("apply", {"commands": [{"op": "remove_layer", "id": layer}]})
+    for _ in range(2):  # and the stop after that
+        assert engine.stop()
+        assert RESTARTED in _said(engine, "get_document")
+    assert "new layer ids" in _said(engine, "apply", commands=[{"op": "add_image", "asset": unused}])
+    assert engine.stop()
+    assert "new layer ids" in _said(engine, "apply", commands=[{"op": "add_image", "asset": removed}])
+
+
+def test_a_saved_file_holds_only_the_images_in_use(studio, tmp_path):
+    import zipfile
+
+    used = json.loads(_text(studio.call("import_image", {"path": str(_png_file(tmp_path / "a.png"))})))["id"]
+    studio.call("import_image", {"path": str(_png_file(tmp_path / "b.png", 48))})
+    studio.call("apply", {"commands": [{"op": "add_image", "asset": used}]})
+    studio.call("save_project", {"path": str(tmp_path / "p.cppn")})
+    names = zipfile.ZipFile(tmp_path / "p.cppn").namelist()
+    assert [n for n in names if n.startswith("assets/")] == [f"assets/{used}.png"]

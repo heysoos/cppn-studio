@@ -91,6 +91,7 @@ class Engine:
                 return False
             self.meta, self._told = reply["meta"], False
             self._end()
+            shutil.rmtree(self.workdir / "engines" / str(self._starts), ignore_errors=True)  # its images are in the snapshot
             return True
 
     def close(self) -> None:

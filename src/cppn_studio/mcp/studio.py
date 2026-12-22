@@ -66,11 +66,12 @@ class Studio:
             raise StudioError("not enough video memory for that; try a smaller size") from e
 
     def snapshot(self, path: Path) -> dict:
-        """Write the document to `path` before the engine stops; `restore` reopens it as it was."""
+        """Write the document to `path` before the engine stops; `restore` reopens it as it was, with
+        every image brought in: the caller may still name one that no layer uses."""
         s = self.session
         s._keep_training()
         s._stamp_events()
-        save_project(Path(path), s.doc, s.ctx.nets, s.ctx.assets)
+        save_project(Path(path), s.doc, s.ctx.nets, s.ctx.assets, every_image=True)
         return {"path": str(s.path) if s.path else None, "dirty": s.dirty}
 
     def restore(self, path: Path, meta: dict) -> None:
