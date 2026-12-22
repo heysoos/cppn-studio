@@ -134,10 +134,10 @@ def test_files(s, tmp_path):
     s.apply({"op": "fold_group", "id": "g", "folded": True})
     text, before = doc_to_json(s.doc), look(s)
     data = json.loads(text)
-    assert data["schema"] == 11 and [l.get("group") for l in data["layers"]] == [None, "g", "g", None, None, None]
+    assert data["schema"] == 12 and [l.get("group") for l in data["layers"]] == [None, "g", "g", None, None, None]
     assert doc_from_json(text) == s.doc
     with pytest.raises(ProjectVersionError):
-        doc_from_json(text.replace('"schema": 11', '"schema": 12'))
+        doc_from_json(text.replace('"schema": 12', '"schema": 13'))
     s.save(tmp_path / "g.cppn")
     s.open(tmp_path / "g.cppn")
     assert doc_to_json(s.doc) == text and layer(s, "g").folded and levels(before, look(s)) == 0
