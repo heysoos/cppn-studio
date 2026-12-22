@@ -19,7 +19,7 @@ describe("help on the chrome", () => {
   it("File, View and Export say what they hold, with their keys", () => {
     const html = renderToStaticMarkup(<TopBar />);
     for (const name of ["File", "View", "Export"]) expect(named(html, name), name).toBe(true);
-    expect(html).toMatch(/data-help-name="Export"[^>]*data-help-keys="[^"]*Ctrl\+E/);
+    expect(html).toMatch(/data-help-name="Export"[^>]*data-help-keys="[^"]*Ctrl\+Alt\+Shift\+S/);
   });
 
   it("each panel tab has help", () => {

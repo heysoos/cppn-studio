@@ -14,12 +14,13 @@ import { isSoloing, toggleSolo } from "../solo";
 import { copySource, newGestureId, paints, useApp } from "../state/store";
 import { Icon } from "../effects/icons";
 import { hasPixels, layerKind } from "../layers/kinds";
+import { showingArtwork, toMerge } from "../layers/merge";
 import { dropIndex, dropSide, type Side } from "../layers/reorder";
 import { TextThumb } from "../text/CharacterBar";
-import { afterTransform, applyMask, chooseTool, duplicateSelected, rasterize } from "../actions";
+import { afterTransform, applyMask, chooseTool, duplicateSelected, mergeSelected, mergeVisible, rasterize, stampVisible } from "../actions";
 import { liveRun, trainingMark } from "../training";
 import { IconButton, pretty, Segmented, Select } from "./controls";
-import { ApplyMaskIcon, BrushIcon, ClipIcon, CopyIcon, DeleteMaskIcon, EyeIcon, GoToIcon, ImageIcon, MaskIcon, PixelsIcon, StopIcon, PlusIcon, TargetIcon, TrashIcon, TypeIcon } from "./icons";
+import { ApplyMaskIcon, BrushIcon, ClipIcon, CopyIcon, DeleteMaskIcon, EyeIcon, GoToIcon, ImageIcon, MaskIcon, MergeIcon, MergeVisibleIcon, PixelsIcon, StampIcon, StopIcon, PlusIcon, TargetIcon, TrashIcon, TypeIcon } from "./icons";
 
 const THUMB = 40;
 
@@ -150,7 +151,10 @@ export function RowMenu({ layer, index, at, onClose }: { layer: Layer; index: nu
   const setBrush = useApp((s) => s.setBrush);
   const maskView = useApp((s) => s.maskView);
   const setMaskView = useApp((s) => s.setMaskView);
-  const transforming = useApp((s) => s.transforming); // delete is greyed out during a free transform
+  const transforming = useApp((s) => s.transforming); // delete and merge are greyed out during a free transform
+  const layers = useApp((s) => s.doc?.layers) ?? [];
+  const selected = useApp((s) => s.selectedIds);
+  const shown = showingArtwork(layers).length;
   useEffect(() => {
     const close = () => onClose();
     const key = (e: KeyboardEvent) => {
@@ -168,13 +172,14 @@ export function RowMenu({ layer, index, at, onClose }: { layer: Layer; index: nu
       window.removeEventListener("keydown", key, true);
     };
   }, [onClose]);
-  const item = (icon: ReactNode, label: string, action: () => void, opts: { disabled?: boolean; danger?: boolean; keys?: string } = {}) => (
+  const item = (icon: ReactNode, label: string, action: () => void, opts: { disabled?: boolean; danger?: boolean; keys?: string; help?: string } = {}) => (
     <li role="none">
       <button
         type="button"
         role="menuitem"
         className={opts.danger ? "menu-danger" : undefined}
         disabled={opts.disabled}
+        {...(opts.help && helpAttrs(label, opts.help))}
         onClick={() => {
           action();
           onClose();
@@ -220,6 +225,10 @@ export function RowMenu({ layer, index, at, onClose }: { layer: Layer; index: nu
       {item(<ClipIcon />, layer.clip ? "Release" : "Clip", () => sendCmd({ op: "set_layer", id: layer.id, props: { clip: !layer.clip } }), { disabled: index === 0 && !layer.clip, keys: "Alt+click" })}
       {!hasPixels(layer) && item(<PixelsIcon />, "Rasterize", () => rasterize(layer.id))}
       {isText(layer) && item(<TypeIcon />, convertLabel(layer), () => convertText(layer))}
+      <li role="separator" className="menu-sep" />
+      {item(<MergeIcon />, "Merge", mergeSelected, { keys: "Ctrl+E", disabled: transforming || !toMerge(layers, selected).length, help: selected.length > 1 ? "The selected layers become one pixel layer. Hidden ones stay." : "This layer and the one below it become one pixel layer." })}
+      {item(<MergeVisibleIcon />, "Merge visible", mergeVisible, { keys: "Ctrl+Shift+E", disabled: transforming || shown < 2, help: "Everything showing becomes one pixel layer. Hidden layers and targets stay." })}
+      {item(<StampIcon />, "Stamp visible", stampVisible, { keys: "Ctrl+Alt+Shift+E", disabled: transforming || !shown, help: "A new pixel layer of everything showing, on top. The layers stay." })}
       <li role="separator" className="menu-sep" />
       {item(<TrashIcon />, "Delete layer", () => sendCmd({ op: "remove_layer", id: layer.id }), { danger: true, keys: "Delete", disabled: transforming })}
     </ul>

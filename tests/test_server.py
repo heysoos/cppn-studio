@@ -781,3 +781,31 @@ def test_opening_a_file_that_fails_is_shown(served, tmp_path):
         ws.send_json({"type": "open", "path": str(tmp_path / "missing.cppn")})
         error = recv_json(ws, "error")
         assert not error.get("quiet")
+
+
+def test_a_merge_draws_waiting_pictures_says_how_far_it_is_and_leaves_its_note(served, monkeypatch):
+    import cppn_studio.app.merge as merge
+
+    client, session, _ = served
+    session.apply({"op": "add_cppn", "id": "b", "seed": 2})
+    session.apply({"op": "add_cppn", "id": "c", "seed": 3})
+    for i in ("b", "c"):
+        session.apply({"op": "set_layer", "id": i, "props": {"blend": "multiply"}})
+    monkeypatch.setattr(merge, "TILE", 500)
+    monkeypatch.setattr(server_module, "MERGE_STATUS_EVERY_S", 0.0)
+    first = session.doc.layers[0].id
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "cmd", "seq": 1, "cmd": {"op": "merge_layers", "ids": ["b", "c"]}})
+        ws.send_json({"type": "render", "layer": first, "kind": "thumb", "region": REGION, "req": 1})
+        ws.send_json({"type": "cmd", "seq": 2, "cmd": {"op": "set_layer", "id": first, "props": {"opacity": 0.5}}})
+        got, states = [], 0
+        while states < 2:
+            msg = recv(ws)
+            if msg[0] == "json" and msg[1]["type"] == "notice":
+                got.append(msg[1]["message"])
+            if msg[0] == "json" and msg[1]["type"] == "state":
+                states += 1
+                got.append((msg[1]["ack"], msg[1].get("created"), len(msg[1]["doc"]["layers"])))
+    assert got[0].startswith("Merging… ") and got[0].endswith("%")
+    note = got.index("Merged. The picture changed: merged layers were blending with layers below them.")
+    assert got[note + 1 :] == [(1, "b", 2), (2, None, 2)]

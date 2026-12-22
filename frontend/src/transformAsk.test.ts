@@ -135,9 +135,9 @@ describe("other ways out of a transform ask too", () => {
     expect(useApp.getState().transforming).toBe(false);
   });
 
-  it("Ctrl+E (export)", async () => {
+  it("Ctrl+Alt+Shift+S (export)", async () => {
     transformB();
-    onShortcut(press("e", { ctrlKey: true }));
+    onShortcut(press("S", { ctrlKey: true, altKey: true, shiftKey: true }));
     expect(useUi.getState().dialog).toBeNull();
     useUi.getState().confirm!.resolve(true);
     await flush();

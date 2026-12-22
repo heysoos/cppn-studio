@@ -51,7 +51,13 @@ ending the run deletes them.
 - Colours and gradients are laid down with the **Fill** tool (G) on a pixel layer. A project from an earlier version opens with its fill layers turned into pixel layers that look the same, and its paint layers are pixel layers.
 - Shift- or Ctrl-click selects several; moving, scaling, rotating and layer settings apply to all of them.
 - Drag down the eye or target column to switch many layers at once.
-- Right-click a layer for its menu: **Add mask** (or, once it has one, **Paint mask**, **Show mask** / **Hide mask**, **Apply mask** and **Delete mask**), **Clip** / **Release**, **Rasterize** (live layers), **Convert** between point and paragraph text (text layers), and **Delete layer** (Delete). A clipped layer shows only where the layer below it does. Esc closes the menu. Deleting a layer selects the one below it.
+- Right-click a layer for its menu: **Add mask** (or, once it has one, **Paint mask**, **Show mask** / **Hide mask**, **Apply mask** and **Delete mask**), **Clip** / **Release**, **Rasterize** (live layers), **Convert** between point and paragraph text (text layers), **Merge**, **Merge visible**, **Stamp visible**, and **Delete layer** (Delete). A clipped layer shows only where the layer below it does. Esc closes the menu. Deleting a layer selects the one below it.
+- **Merging** makes one pixel layer at the canvas's full resolution, with effects, masks, opacity, clipping and blending among the merged layers baked in. **Merge** (Ctrl+E) takes the selected layers, or a single one and the layer below it; **Merge visible** (Ctrl+Shift+E) takes everything showing; **Stamp visible** (Ctrl+Alt+Shift+E) puts the same on top as a new layer and keeps the originals. Each is one undo step, which brings every layer back with its weights and training.
+  - The result lies where the topmost merged layer was; layers in between that were not selected end up below it. Its blend is Normal, its opacity 100%.
+  - Hidden layers stay, and so do targets, unless only targets are selected: they merge into one target.
+  - Merging a layer without the ones clipped to it leaves them clipped to the result. Layers merged that are all clipped to one other layer stay clipped to it where that looks the same; otherwise the result is cut to its shape.
+  - A mask, image input or training goal made from a merged layer reads the result.
+  - A flat picture cannot hold everything: a layer on Multiply blends with what is below it, and once merged without that it no longer does. A note says when the picture changed; Merge visible avoids it.
 - Undo says what it undid: Show layer / Hide layer, Make target / Remove target, Clip / Release clip, Effects on / off. A change to several layers is named in the plural.
 - Messages: a note closes by itself or with a click; an error stays until you press **Dismiss**. Failed edits and pictures that are not worth interrupting you are written to `logs/errors.log` in the app's home folder.
 - A mask's **Source** (Layer tab, Mask) is a row of tiles: **None**, **Image**, **Pixels** (switches on the mask brush to paint the mask) or **Layer** (another layer or this one, picked from a row of chips), read through its **Alpha**, **Light**, **R**, **G** or **B**. A layer's mask stays live: a CPPN source follows its network as it trains. Painting on such a mask turns it into pixels first; undo brings the link back.
@@ -249,7 +255,8 @@ any time.
 | Ctrl+T | transform box: drag a side handle to stretch one way, a corner to stretch both (Shift keeps the proportions, Alt works about the centre; dragging past the opposite side flips), the inside to move (Shift: horizontal, vertical or 45°), outside it to turn (Shift: 15° steps). Enter applies, Esc cancels. Picking another tool or layer, saving, opening, exporting or resizing the canvas first asks "Apply the transformation?": Apply, Don't Apply (puts the layers back) or Cancel (stays in the box); Enter applies, Esc cancels. |
 | Ctrl+Z, Ctrl+Y | undo, redo; for several steps at once, see History |
 | Ctrl+C, Ctrl+V | copy the selection's pixels (or, with none, the selected layers), paste them above the selected layer; Ctrl+Shift+C copies merged; an image from another app pastes as a layer |
-| Ctrl+S, Ctrl+E | save, export |
+| Ctrl+E, Ctrl+Shift+E, Ctrl+Alt+Shift+E | merge the selected layers (a single one into the layer below), merge visible, stamp visible |
+| Ctrl+S, Ctrl+Alt+Shift+S | save, export |
 
 ## Canvas and export
 
