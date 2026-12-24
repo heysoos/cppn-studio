@@ -15,7 +15,7 @@ type Props<T extends string | number> = {
   /** Right-click: back to the default. */
   onReset?: () => void;
   look?: "chips" | "tiles";
-  /** Tiles per row; chips share the row equally. */
+  /** How many in a row. Without it chips share one row equally. */
   columns?: number;
   /** Tile pictures this wide for each unit of height. */
   label?: string;
@@ -36,6 +36,7 @@ export function Choice<T extends string | number>({ options, value, onPick, onRe
       role="listbox"
       aria-label={label}
       aria-multiselectable={Array.isArray(value) || undefined}
+      data-columns={columns}
       style={{ "--n": columns ?? options.length } as React.CSSProperties}
       {...helpAttrs(label, help, keys)}
       onContextMenu={(e) => {

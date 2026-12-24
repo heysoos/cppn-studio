@@ -12,7 +12,7 @@ type Props = { spec: TrainSpec; set: (props: Partial<TrainSpec>, gesture?: strin
 export function OptimiserSettings({ spec, set }: Props) {
   return (
     <>
-      <Setting bare spec={TRAIN.optimizer} value={spec.optimizer} onChange={(optimizer) => set({ optimizer: optimizer as TrainSpec["optimizer"] })} />
+      <Setting bare columns={3} spec={TRAIN.optimizer} value={spec.optimizer} onChange={(optimizer) => set({ optimizer: optimizer as TrainSpec["optimizer"] })} />
       {spec.optimizer === "adam" && <Setting spec={TRAIN.adam_momentum} value={spec.adam_momentum} onChange={(adam_momentum, g) => set({ adam_momentum }, g)} />}
       {spec.optimizer === "sgd" && <Setting spec={TRAIN.sgd_momentum} value={spec.sgd_momentum} onChange={(sgd_momentum, g) => set({ sgd_momentum }, g)} />}
       {spec.optimizer === "muon" && <Setting spec={TRAIN.muon_momentum} value={spec.muon_momentum} onChange={(muon_momentum, g) => set({ muon_momentum }, g)} />}

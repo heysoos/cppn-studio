@@ -127,6 +127,11 @@ svg [data-lit] {
   gap: 4px;
 }
 
+.kit-chips[data-columns] {
+  display: grid;
+  grid-template-columns: repeat(var(--n), 1fr);
+}
+
 .kit-chips > button,
 .kit-tiles > button {
   display: inline-flex;
