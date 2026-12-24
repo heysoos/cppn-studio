@@ -60,7 +60,7 @@ from ..net.cppn import CPPNNet, NetRegistry, build_network, load_matching, load_
 from ..net import weights as wview
 from ..train.losses import falloff_picture
 from ..train.sampling import to_document
-from ..train.trainer import Trainer, fitted_goals, pointwise, through, trained_effects
+from ..train.trainer import Trainer, fitted_goals, pointwise, through, trained_effects, trains
 from ..net.groups import fill_groups
 from ..net.presets import PRESETS
 from . import events
@@ -925,7 +925,7 @@ class Session(TextOps, SelectionOps, MergeOps, GroupOps):
         layer = self._layer_by_id(layer_id)
         if not isinstance(layer, CPPNLayer):
             raise CommandError("only CPPN layers can be trained")
-        if layer.train is None or not any(o.enabled and o.weight > 0 for o in layer.train.objectives):
+        if layer.train is None or not any(trains(o, layer) for o in layer.train.objectives):
             raise CommandError("add an objective to train toward first")
         if layer_groups.marked(layer_groups.Order(self.doc.layers), layer):
             raise CommandError("this layer is part of the target: it is what other layers are trained toward")
@@ -1035,6 +1035,19 @@ class Session(TextOps, SelectionOps, MergeOps, GroupOps):
             raise CommandError(str(e)) from e
         return (rgba.clamp(0, 1) * 255).round().to(torch.uint8).cpu().numpy()
 
+    def objective_edges(self, layer_id: str, objective_id: str, long_side: int = 112) -> np.ndarray:
+        """(h, w) uint8: the target's edges as wide as an image goal's Edge size reads them (see Trainer.edge_picture)."""
+        layer = self._layer_by_id(layer_id)
+        objectives = layer.train.objectives if isinstance(layer, CPPNLayer) and layer.train else []
+        o = next((o for o in objectives if o.id == objective_id and o.kind == "image"), None)
+        if o is None:
+            raise CommandError("this layer has no such image goal")
+        try:
+            edges = Trainer(layer.id, self.ctx).edge_picture(self.doc, layer, o, max(16, min(int(long_side), 512)))
+        except ValueError as e:  # nothing to aim at, a layer that is gone
+            raise CommandError(str(e)) from e
+        return (edges * 255).round().to(torch.uint8).cpu().numpy()
+
     def objective_chart(self, layer_id: str, objective_id: str, long_side: int = 128) -> dict:
         """What a goal's chart draws: the layer as it is now beside what the goal aims at (see
         Trainer.chart). Asked of a trainer kept for charts, so their targets are worked out once;
@@ -1080,7 +1093,7 @@ class Session(TextOps, SelectionOps, MergeOps, GroupOps):
             # while the layer trains: the points its last step really drew, which change every step
             _, region, spots = trainer.spots
             g = canvas_region(canvas, *_training_grid(layer.train.resolution, aspect))
-            pictures = [o for o in layer.train.objectives if o.enabled and o.weight > 0 and o.kind == "image"]
+            pictures = [o for o in layer.train.objectives if trains(o, layer) and o.kind == "image"]
             fit = fitted_goals(layer, pictures)
             focus = trainer._focus[1][0] if fit and trainer._focus is not None else None  # the grid the others train on now
             got = {"sampling": "scatter", "region": region, "count": layer.train.points or g.width * g.height, "points": to_document(region, spots[: max(1, int(most))]),

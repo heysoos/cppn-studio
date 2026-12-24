@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 import cppn_studio.app.server as server_module
+from cppn_studio import __version__
 from cppn_studio.app.server import create_app, decode_frame, encode_frame
 from cppn_studio.app.session import Session
 from cppn_studio.composite.compositor import composite_region
@@ -773,6 +774,20 @@ def test_an_edit_that_fails_is_logged_not_shown(served):
         recv_json(ws, "state")
     log = (session.home / "logs" / "errors.log").read_text(encoding="utf-8")
     assert "widths" in log and "set_net" in log
+
+
+def test_a_crash_in_the_ui_is_logged(served):
+    client, session, _ = served
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "ui_error", "what": "Weights", "error": "TypeError: nope\n    at draw (index.js:1:2)" + "x" * 50_000,
+                      "build": "abc123", "view": "network tab", "steps": ["train start", "set_net widths"]})
+        ws.send_json({"type": "ui_error", "what": None, "error": {"odd": 1}})  # whatever comes is taken
+        ws.send_json({"type": "hello"})
+        recv_json(ws, "state")
+    log = (session.home / "logs" / "errors.log").read_text(encoding="utf-8")
+    assert f"UI: Weights (v{__version__}, build abc123)\nOpen: network tab\nLast: train start → set_net widths\nTypeError" in log
+    assert "TypeError: nope\n    at draw (index.js:1:2)" in log and "odd" in log
+    assert len(log) < 20_000  # one error cannot fill the log
 
 
 def test_opening_a_file_that_fails_is_shown(served, tmp_path):

@@ -203,6 +203,12 @@ class Objective:
     match_contrast: bool = False  # image: standardise output and target before comparing
     error: str = "squared"  # image: "squared" | "absolute" (Charbonnier: sharper edges, kinder to outliers)
     scales: int = 1  # image: also compare copies blurred to 1/2, 1/4 ... (this many sizes in all)
+    # image: what the colours' loss is made of (train/edges.py): the comparison by `metric`, the
+    # change from pixel to pixel (gradient) and how that change changes (Laplacian). 0 leaves one out.
+    mix_pixels: float = 1.0
+    mix_gradient: float = 0.0
+    mix_laplacian: float = 0.0
+    mix_size: float = 0.005  # how wide the gradient and Laplacian read, as a share of the canvas's short side
     style_weights: list[float] = field(default_factory=lambda: [1.0, 1.0, 1.0, 1.0, 1.0])  # relu1_1 .. relu5_1
     spectrum: str = "image"  # spectral: match the reference image, or a 1/f^beta "slope"
     beta: float = 2.0

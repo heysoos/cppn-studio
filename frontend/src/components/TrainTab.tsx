@@ -31,7 +31,7 @@ import { afterRemove, selectedGoal } from "../kit/goals";
 import { AnchorIcon, Bars, Block, CheckedPicture, Choice, FadeProfile, helpAttrs, IconRow, Setting } from "../kit";
 import { TRAIN } from "../settings/train";
 import { needsGrid } from "../effects/catalogue";
-import { aimsAtFile, CATEGORIES, describeObjective, goalBadge, goalItem, goalName, MAP_FEATURES, METHODS, OBJECTIVE, OTHER_GOALS, SOURCES, weightBar, type AddItem, type GoalBadge, type GoalMethod, type GoalSource } from "../settings/objectives";
+import { aimsAtFile, asksForSomething, CATEGORIES, describeObjective, goalBadge, goalItem, goalName, MAP_FEATURES, METHODS, mixAmount, mixLine, mixOf, OBJECTIVE, OTHER_GOALS, readsEdges, SOURCES, weightBar, type AddItem, type GoalBadge, type GoalMethod, type GoalSource } from "../settings/objectives";
 
 const title = goalName;
 
@@ -646,13 +646,54 @@ function useAimSrc(layerId: string, o: Objective, size: number, outside: Objecti
   return `/api/layers/${layerId}/aim/${o.id}?size=${size}&${outside === "plain" ? "plain=1" : `outside=${outside}`}&v=${hashKey(key)}`;
 }
 
+/** The target's edges as Edge size reads them: the gradient, or the Laplacian when only that counts. */
+function EdgePicture({ layerId, objective: o }: { layerId: string; objective: Objective }) {
+  const canvas = useApp((s) => s.doc!.canvas);
+  const aspect = canvas.width_px / canvas.height_px;
+  const { w, h } = fitBox(aspect, 56, 56);
+  const { mix_gradient, mix_size } = mixOf(o);
+  const key = useApp((s) => {
+    const layer = s.doc!.layers.find((l) => l.id === layerId);
+    return JSON.stringify([aimKey(s, layerId, o, "plain"), mix_gradient > 0, mix_size, layer?.kind === "cppn" && layer.train?.resolution]);
+  });
+  const { url } = usePicture(`/api/layers/${layerId}/edges/${o.id}?size=112&v=${hashKey(key)}`);
+  return (
+    <i className="kit-edge-pic" style={{ width: w, height: h }} {...helpAttrs("Edges", "The target's edges as Gradient and Laplacian read them at this Edge size. Brighter is stronger.")}>
+      {url && <img src={url} alt="" />}
+    </i>
+  );
+}
+
+/** What an image goal's loss is made of: the pixels, their gradient, their Laplacian. */
+function MixFold({ layerId, objective: o, onChange }: { layerId: string; objective: Objective; onChange: (patch: Partial<Objective>, gesture?: string) => void }) {
+  const mix = mixOf(o);
+  const line = mixLine(o);
+  const [open, setOpen] = useState(false); // the edge picture is made only while it shows
+  return (
+    <details className="fold kit-mix" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary {...helpAttrs("Loss terms", "What counts as a match: the target's values, its edges (Gradient) and its finest lines (Laplacian).")}>
+        Loss terms{line && <span className="kit-mix-line">{line}</span>}
+      </summary>
+      <Setting spec={OBJECTIVE.mix_pixels} value={mix.mix_pixels} onChange={(v, g) => onChange({ mix_pixels: mixAmount(v) }, g)} />
+      <Setting spec={OBJECTIVE.mix_gradient} value={mix.mix_gradient} onChange={(v, g) => onChange({ mix_gradient: mixAmount(v) }, g)} />
+      <Setting spec={OBJECTIVE.mix_laplacian} value={mix.mix_laplacian} onChange={(v, g) => onChange({ mix_laplacian: mixAmount(v) }, g)} />
+      {readsEdges(o) && (
+        <div className="kit-with-pic">
+          <Setting spec={OBJECTIVE.mix_size} value={mix.mix_size} onChange={(mix_size, g) => onChange({ mix_size }, g)} />
+          {open && <EdgePicture layerId={layerId} objective={o} />}
+        </div>
+      )}
+    </details>
+  );
+}
+
 /** The Outside choices, each drawn on the real target: the layer's own colours, see-through, fading. */
 function outsideOptions(urls: Record<Objective["outside"], string | null>) {
   const ground = { free: "var(--c-well)", clear: "var(--checker)", fade: "var(--checker)" } as const;
   return OBJECTIVE.outside.options.map((op) => ({ ...op, picture: `${urls[op.value] ? `url("${urls[op.value]}") center / contain no-repeat, ` : ""}${ground[op.value]}` }));
 }
 
-/** The Compare choices, each drawn from the real target: its colours, its brightness, its structure. */
+/** The Match choices, each drawn from the real target: its colours, its brightness, its structure. */
 function compareOptions(url: string | null) {
   const filter = { mse: undefined, luma: "grayscale(1)", ssim: "url(#kit-structure)" } as const;
   return OBJECTIVE.metric.options.map((op) => ({
@@ -946,6 +987,7 @@ function GoalSettings({ objective: o, index, value, layerId, hasAlpha, onChange,
               {o.metric !== "ssim" && <Setting spec={OBJECTIVE.match_contrast} value={o.match_contrast} onChange={(match_contrast) => onChange({ match_contrast })} />}
             </>
           )}
+          {o.kind === "image" && colours > 0 && o.source !== "vignette" && <MixFold layerId={layerId} objective={o} onChange={onChange} />}
           {o.kind === "image" && (
             <details className="fold">
               <summary>Errors and scales</summary>
@@ -1168,7 +1210,7 @@ export function TrainTab({ layer }: { layer: CPPNLayer }) {
     onCancel: () => setDrawing(false),
   };
   const patches = usePatches(layer.id, patchKey, spec.sampling === "patches", state === "running");
-  const ready = spec.objectives.some((o) => o.enabled && o.weight > 0);
+  const ready = spec.objectives.some((o) => asksForSomething(o, layer.net.alpha));
   // the run bar and the loss chart stay at the top; the chart shrinks as the tab scrolls
   const topRef = useRef<HTMLDivElement>(null);
   const scrolled = useScrolled(topRef);

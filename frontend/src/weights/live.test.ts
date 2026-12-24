@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { bandAt, bandNames, bandScales, bandsOfColumn, condense, difference, gainAt, linkShare, neuronShare, percentile, smoothShares, stack } from "./live";
+import { bandAt, bandNames, bandScales, bandsOfColumn, condense, difference, gainAt, gradsFor, hasLink, hasNeuron, linkShare, neuronShare, percentile, smoothShares, stack } from "./live";
+import type { Grads } from "./live";
 import type { WeightLayer } from "./view";
 
 const layer = (rows: number, cols: number, w: number[], b: number[] | null = null): WeightLayer => ({ rows, cols, w: Float32Array.from(w), b: b && Float32Array.from(b) });
@@ -79,5 +80,31 @@ describe("live weights", () => {
     expect(gainAt(0)).toBe(1);
     expect(gainAt(-80)).toBe(2);
     expect(gainAt(160)).toBe(-1);
+  });
+});
+
+describe("a network reshaped after training", () => {
+  const chain = (...sizes: number[]) => sizes.slice(1).map((rows, i) => layer(rows, sizes[i], new Array(rows * sizes[i]).fill(1)));
+  const grads = { layers: chain(3, 4, 2, 2, 3) } as Grads;
+
+  it("keeps gradients only for the network they were recorded on", () => {
+    expect(gradsFor(grads, chain(3, 4, 2, 2, 3))).toBe(grads);
+    expect(gradsFor(grads, chain(3, 4, 2, 3))).toBeNull(); // a layer less
+    expect(gradsFor(grads, chain(3, 4, 2, 2, 2, 3))).toBeNull(); // a layer more
+    expect(gradsFor(grads, chain(3, 4, 1, 2, 3))).toBeNull(); // a narrower layer
+    expect(gradsFor(grads, chain(2, 4, 2, 2, 3))).toBeNull(); // an input less
+    expect(gradsFor(null, chain(3, 4))).toBeNull();
+  });
+
+  it("knows which neurons and links are still there", () => {
+    const sizes = [3, 4, 3];
+    expect(hasNeuron(sizes, { col: 2, i: 2 })).toBe(true);
+    expect(hasNeuron(sizes, { col: 2 })).toBe(true); // a whole column
+    expect(hasNeuron(sizes, { col: 3 })).toBe(false);
+    expect(hasNeuron(sizes, { col: 3, i: 0 })).toBe(false);
+    expect(hasNeuron(sizes, { col: 1, i: 4 })).toBe(false);
+    expect(hasLink(sizes, { l: 1, i: 2, j: 3 })).toBe(true);
+    expect(hasLink(sizes, { l: 2, i: 0, j: 0 })).toBe(false);
+    expect(hasLink(sizes, { l: 1, i: 3, j: 0 })).toBe(false);
   });
 });

@@ -1178,6 +1178,28 @@ path.net-wire-band {
   border-radius: var(--r-1);
 }
 
+.kit-edge-pic {
+  display: block;
+  background: var(--c-well);
+  border: 1px solid var(--c-line-soft);
+  border-radius: var(--r-1);
+  overflow: hidden;
+}
+.kit-edge-pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* the Loss terms fold: its closed line says what counts */
+.kit-mix-line {
+  margin-left: auto;
+  color: var(--c-ink-faint);
+}
+.kit-mix[open] .kit-mix-line {
+  visibility: hidden;
+}
+
 /* the Sampling picture: where a training step looks, over the target */
 .kit-samples-wrap {
   display: flex;

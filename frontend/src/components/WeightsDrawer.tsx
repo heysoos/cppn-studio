@@ -13,8 +13,9 @@ import { newGestureId, selectedLayer, useApp } from "../state/store";
 import { allParams, columnSizes, inputGroups, neuronLabel, wire, wireDist2, type WeightLayer, type WeightsView } from "../weights/view";
 import { allWeights, useWeights } from "../weights/useWeights";
 import { rulerMax, signColours } from "../weights/draws";
-import { bandAt, bandNames, bandScales, condense, decodeGrads, difference, gainAt, inkScale, linkShare, neuronShare, percentile, refLabel, smoothShares, spreadLabels, stack, type Grads } from "../weights/live";
+import { bandAt, bandNames, bandScales, condense, decodeGrads, difference, gainAt, gradsFor, hasLink, hasNeuron, inkScale, linkShare, neuronShare, percentile, refLabel, smoothShares, spreadLabels, stack, type Grads } from "../weights/live";
 import { Button } from "./controls";
+import { Guard } from "./Guard";
 import { ChangeIcon, CloseIcon, GradientIcon, RateIcon, WeightsIcon } from "./icons";
 import { rateAfterDrag, rateAfterWheel, rateLabel, rateOf, scaleLabel, type Rate } from "../weights/rates";
 import { countLabel, WeightsHistogram } from "./WeightsHistogram";
@@ -47,7 +48,7 @@ function withDraft(layers: WeightLayer[], d: Draft | null): WeightLayer[] {
   }
   if (d.kind === "link") {
     const l = out[d.link.l];
-    l.w[d.link.i * l.cols + d.link.j] = d.value;
+    if (l) l.w[d.link.i * l.cols + d.link.j] = d.value;
     return out;
   }
   const into = out[d.col - 1];
@@ -155,7 +156,9 @@ export function WeightsDrawer() {
     <section className="weights-drawer" style={{ height }} data-training={training || undefined} aria-label="Weights">
       <div className="weights-resize" role="separator" aria-orientation="horizontal" {...helpAttrs("Weights height", "Drag to make the weights taller or shorter.", "Double-click: default height")} onPointerDown={resize} onDoubleClick={() => (localStorage.removeItem(HEIGHT_KEY), setHeight(280))} />
       {layer?.kind === "cppn" ? (
-        <DrawerBody key={layer.id} layer={layer} onClose={() => setOpen(false)} />
+        <Guard key={layer.id} name="Weights">
+          <DrawerBody layer={layer} onClose={() => setOpen(false)} />
+        </Guard>
       ) : (
         <div className="weights-empty">
           <span>Select a network layer to see its weights.</span>
@@ -181,11 +184,11 @@ function DrawerBody({ layer, onClose }: { layer: CPPNLayer; onClose: () => void 
   const running = useApp((s) => s.training?.status === "running" && s.training.layer === layer.id);
   const mode = useApp((s) => s.weightsMode);
   const setMode = useApp((s) => s.setWeightsMode);
-  const grads = useGrads(layer.id, mode !== "w", running);
+  const read = useGrads(layer.id, mode !== "w", running);
   const rates = layer.train?.rates ?? [];
   const [focus, setFocus] = useState<{ col: number; i: number } | null>(null);
-  const [hover, setHover] = useState<Neuron | null>(null);
-  const [hl, setHl] = useState<Link | null>(null);
+  const [pointed, setHover] = useState<Neuron | null>(null);
+  const [link, setHl] = useState<Link | null>(null);
   const [band, setBand] = useState<number | null>(null); // the band pointed at in the gradient stream
   const [draft, setDraft] = useState<Draft | null>(null);
   // a draft stays on the old weights until the engine's new ones arrive, so nothing jumps back
@@ -194,7 +197,11 @@ function DrawerBody({ layer, onClose }: { layer: CPPNLayer; onClose: () => void 
   }, [view, dragging]);
   const shownMode: Mode = mode === "d" && !view?.ref ? "w" : mode;
   const sizes = view ? columnSizes(view) : [];
-  const shownFocus = focus && focus.col < sizes.length && focus.i < sizes[focus.col] ? focus : null;
+  // the network can lose layers or neurons (an edit, an undo) while these still name them
+  const grads = view && gradsFor(read, view.layers);
+  const shownFocus = focus && hasNeuron(sizes, focus) ? focus : null;
+  const hover = pointed && hasNeuron(sizes, pointed) ? pointed : null;
+  const hl = link && hasLink(sizes, link) ? link : null;
   return (
     <HoverScope bodyClass="weights-body">
       <div className="weights-bar">

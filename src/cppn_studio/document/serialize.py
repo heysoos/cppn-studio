@@ -71,16 +71,22 @@ def _has_map_goal(data: dict) -> bool:
     return any("map_from" in goal for layer in data["layers"] for goal in (layer.get("train") or {}).get("objectives", ()))
 
 
+def _has_mix(data: dict) -> bool:
+    return any("mix_pixels" in goal for layer in data["layers"] for goal in (layer.get("train") or {}).get("objectives", ()))
+
+
 NEEDS_SCHEMA = (
     (10, _has_weight_groups),  # 10: groups of weights drawn their own way
     (11, _has_pixel_selection),  # 11: a selection made of pixels
     (12, _has_groups),  # 12: groups of layers (kind "group", and each layer's `group`)
     (13, _has_map_goal),  # 13: training goals of kind "map" (and their settings, map_from and the rest)
+    (14, _has_mix),  # 14: an image goal's mix of pixels, gradient and Laplacian (mix_pixels and the rest)
 )
 NEWEST_SCHEMA = max(SCHEMA_VERSION, *(schema for schema, _ in NEEDS_SCHEMA))
 
 
 MAP_DEFAULTS = {f.name: f.default for f in dataclasses.fields(Objective) if f.name.startswith("map_")}
+MIX_DEFAULTS = {f.name: f.default for f in dataclasses.fields(Objective) if f.name.startswith("mix_")}
 
 
 def _leave_out_empty(data: dict) -> None:
@@ -92,6 +98,9 @@ def _leave_out_empty(data: dict) -> None:
         for goal in (layer.get("train") or {}).get("objectives", ()):
             if goal["kind"] != "map" and all(goal[name] == value for name, value in MAP_DEFAULTS.items()):
                 for name in MAP_DEFAULTS:
+                    del goal[name]
+            if all(goal[name] == value for name, value in MIX_DEFAULTS.items()):
+                for name in MIX_DEFAULTS:
                     del goal[name]
 
 
@@ -675,6 +684,10 @@ def _validate_train(spec: TrainSpec, fail) -> None:
             bad(f"fit must be one of {FITS}, got {o.fit!r}")
         if o.kind == "image" and o.metric not in IMAGE_METRICS:
             bad(f"image metric must be one of {IMAGE_METRICS}, got {o.metric!r}")
+        if not _finite(o.mix_pixels, o.mix_gradient, o.mix_laplacian) or not all(0 <= m <= 2 for m in (o.mix_pixels, o.mix_gradient, o.mix_laplacian)):
+            bad("a goal's loss terms (mix_pixels, mix_gradient, mix_laplacian) must each be from 0 to 2")
+        if not _finite(o.mix_size) or not 0.002 <= o.mix_size <= 0.05:
+            bad("a goal's edge size must be from 0.002 to 0.05 of the canvas's short side")
         if o.error not in ("squared", "absolute"):
             bad(f"errors must be squared or absolute, got {o.error!r}")
         if not isinstance(o.scales, int) or isinstance(o.scales, bool) or not 1 <= o.scales <= 4:

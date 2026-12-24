@@ -15,6 +15,7 @@ import { ColourSwatches } from "./ColourSwatches";
 import { ColourWindow, GradientWindow } from "../palette/PaintPalette";
 import { FillBar, MarqueeBar } from "./SelectBars";
 import { QuickMaskBar, QuickMaskButton } from "./QuickMaskBar";
+import { Guard } from "./Guard";
 import { FitIcon } from "./icons";
 import { TOOLS } from "./tools";
 import { CharacterBar } from "../text/CharacterBar";
@@ -157,15 +158,17 @@ function Properties() {
         </p>
       )}
       <HoverScope key={layer.id} bodyClass="tab-body">
-        {shown === "effects" ? (
-          <EffectsTab layer={layer} />
-        ) : layer.kind === "cppn" && shown === "network" ? (
-          <NetworkTab layer={layer} />
-        ) : layer.kind === "cppn" && shown === "train" ? (
-          <TrainTab layer={layer} />
-        ) : (
-          <LayerTab layer={layer} />
-        )}
+        <Guard key={shown} name="This tab">
+          {shown === "effects" ? (
+            <EffectsTab layer={layer} />
+          ) : layer.kind === "cppn" && shown === "network" ? (
+            <NetworkTab layer={layer} />
+          ) : layer.kind === "cppn" && shown === "train" ? (
+            <TrainTab layer={layer} />
+          ) : (
+            <LayerTab layer={layer} />
+          )}
+        </Guard>
       </HoverScope>
     </div>
   );
@@ -290,7 +293,9 @@ export function App() {
       <TopBar />
       <Toolbar />
       <main className="stage">
-        <CanvasView />
+        <Guard name="The canvas">
+          <CanvasView />
+        </Guard>
         <CompactMeters.Provider value={true}>
           <BrushBar />
           <MarqueeBar />
@@ -304,7 +309,9 @@ export function App() {
       <aside className="side">
         <Splitter kind="width" />
         <HoverScope bodyClass="layers-scope">
-          <LayersPanel />
+          <Guard name="Layers">
+            <LayersPanel />
+          </Guard>
         </HoverScope>
         <Splitter kind="layers" />
         <Properties />
