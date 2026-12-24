@@ -3,8 +3,16 @@
 ## 0.3.3
 
 Projects from older versions open as before. A project with a goal that uses Gradient or Laplacian, or Pixels
-at anything but 1, needs 0.3.3; all others still open in 0.3.2.
+at anything but 1, needs 0.3.3, and so does one that uses a new optimiser, a changed momentum or a weight
+constraint; all others still open in 0.3.2.
 
+- **Three new optimisers**, in an **Optimiser** section of their own (Train tab). **Muon** gives crisp, flat shapes with hard
+  edges; **Madam** multiplies weights, so none changes sign: overlapping, faceted planes, most of all from a sparse start;
+  **Langevin** adds noise to every step (**Temperature**), so the picture wanders among ones that fit, in colours of its own.
+- **Momentum** can be set for Adam, SGD and Muon.
+- **Weight constraint: Singular values** keeps each layer's original strengths while training turns its directions.
+  **Constraint strength** lets them stray.
+- The optimiser can be changed during a run without a jump: the learning rate climbs back over 50 steps.
 - **Loss terms on image goals** (Train tab): **Pixels**, **Gradient** and **Laplacian** sliders set how much the
   target's values, its edges and its finest lines each count, and **Edge size** how wide the edges are read, with a
   picture of them. With Pixels at 0 the layer draws the target in colours of its own. A slider at 0 costs nothing.

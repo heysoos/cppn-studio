@@ -17,7 +17,8 @@ src/cppn_studio/
   assets/           imported and painted images, and sampling them
   paint/            brush strokes on masks and paint layers
   text/             text layers: fonts, layout (shared with the UI) and rendering
-  train/            trainer.py (the loop) and losses.py (objectives)
+  train/            trainer.py (the loop), losses.py (objectives), optimisers.py (how a step is taken),
+                    constrain.py (what the weights must keep)
   export/           tiled full-resolution export
   project/          .cppn project files
   app/              session.py (commands, undo, copy/paste), server.py (WebSocket + HTTP),

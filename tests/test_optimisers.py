@@ -188,6 +188,13 @@ def test_a_constraint_turned_on_under_way_comes_in_gradually(tmp_path):
     assert early > 0.3 * free and gap() < 0.01 * float(first[0])
 
 
+def test_a_smoothed_picture_holds_the_constraint_too(tmp_path):
+    run = Run(tmp_path, net=WIDE, train={"optimizer": "muon", "lr": 0.02, "warmup": 0, "ema": 0.9, "weight_constraint": "singular"}, steps=30)
+    for key, p in constrain.matrices(_net(run)):  # what is shown is an average of weights, which alone would shrink
+        first = _values(_original(run)[key])
+        assert torch.allclose(_values(p), first, atol=2e-3 * float(first[0])), key
+
+
 def test_momentum_reaches_a_running_optimiser(tmp_path):
     run = Run(tmp_path, train={"adam_momentum": 0.5})
     assert run.trainer._opt.param_groups[0]["betas"][0] == 0.5

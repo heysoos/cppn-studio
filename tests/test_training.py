@@ -101,9 +101,12 @@ def test_settings_changed_mid_run_apply_on_the_next_slice(session):
     session.train_start(layer)
     session.train_run(0.02)
     assert session.trainer.lr == pytest.approx(1e-3)
-    session.apply({"op": "set_train", "id": layer, "props": {"lr": 1e-4, "optimizer": "sgd"}})
+    session.apply({"op": "set_train", "id": layer, "props": {"lr": 1e-4}})
     session.train_run(0.02)
     assert session.trainer.lr == pytest.approx(1e-4) and session.trainer.status == "running"
+    session.apply({"op": "set_train", "id": layer, "props": {"optimizer": "sgd"}})
+    session.train_run(0.02)
+    assert isinstance(session.trainer._opt, torch.optim.SGD) and session.trainer.status == "running"
     session.train_pause()
     step = session.trainer.step
     assert session.train_run(0.02) is None and session.trainer.step == step
@@ -116,7 +119,7 @@ def test_settings_changed_mid_run_apply_on_the_next_slice(session):
     while session.state()["undo"]["canUndo"]:
         labels.append(session.state()["undo"]["undoLabel"])
         session.undo()
-    assert labels == ["New seed", "Train layer", "Training settings", "Train layer"]  # in the order they began
+    assert labels == ["New seed", "Train layer", "Training settings", "Training settings", "Train layer"]  # in the order they began
 
 
 def test_a_network_setting_that_keeps_the_weights_does_not_end_the_run(session):
