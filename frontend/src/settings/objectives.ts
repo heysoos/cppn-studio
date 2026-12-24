@@ -103,7 +103,7 @@ export const OBJECTIVE = {
   size: amount({ label: "Size", help: "Where the vignette has faded out: 100% touches the middle of the canvas edges.", min: 0.1, max: 1.5, displayScale: 100, digits: 0, suffix: "%", default: 0.8 }),
   softness: amount({ label: "Softness", help: "How much of the way from the middle the fade takes. 0 is a hard edge.", min: 0, max: 1, displayScale: 100, digits: 0, suffix: "%", default: 0.5 }),
   metric: choice({
-    label: "Compare",
+    label: "Match",
     help: "What counts as a match. Colour: every channel. Brightness: light and dark only. Structure: local patterns.",
     default: "mse",
     look: "tiles",
@@ -128,6 +128,10 @@ export const OBJECTIVE = {
     ],
   }),
   scales: amount({ label: "Scales", help: "Also compare blurred copies, each half the size, so the overall layout counts more.", min: 1, max: 4, digits: 0, default: 1 }),
+  mix_pixels: amount({ label: "Pixels", help: "How much matching the target's own values counts, as Match says. At 0 the colours are free to drift.", min: 0, max: 2, digits: 2, default: 1 }),
+  mix_gradient: amount({ label: "Gradient", help: "How much matching the change from pixel to pixel counts: outlines and shading, whatever the colour.", min: 0, max: 2, digits: 2, default: 0 }),
+  mix_laplacian: amount({ label: "Laplacian", help: "How much matching the finest lines and texture counts. Smooth shading and colour are ignored.", min: 0, max: 2, digits: 2, default: 0 }),
+  mix_size: amount({ label: "Edge size", help: "How wide Gradient and Laplacian read, as a share of the canvas. Small follows fine lines, large soft shapes.", min: 0.002, max: 0.05, log: true, displayScale: 100, digits: 1, suffix: "%", default: 0.005 }),
   fit: choice({
     label: "Placement",
     help: "How the image sits on the canvas. Fill crops it; Fit shows all of it; Stretch distorts it.",
@@ -148,6 +152,37 @@ export const OBJECTIVE = {
   map_size: amount({ label: "Size", help: "How far around each spot to look, as a share of the canvas. Small follows thin strokes, large whole letters.", min: 0.02, max: 0.5, log: true, displayScale: 100, digits: 0, suffix: "%", default: 0.1 }),
   beta: amount({ label: "Falloff β", help: "How fast detail thins out from coarse to fine. 2 is like a natural photo; lower is busier, higher is smoother.", min: 0, max: 4, default: 2 }),
 };
+
+export type Mix = Required<Pick<Objective, "mix_pixels" | "mix_gradient" | "mix_laplacian" | "mix_size">>;
+
+/** An image goal's mix: the engine leaves it out while it is all at its defaults. */
+export function mixOf(o: Objective): Mix {
+  const { mix_pixels, mix_gradient, mix_laplacian, mix_size } = OBJECTIVE;
+  return { mix_pixels: o.mix_pixels ?? mix_pixels.default, mix_gradient: o.mix_gradient ?? mix_gradient.default, mix_laplacian: o.mix_laplacian ?? mix_laplacian.default, mix_size: o.mix_size ?? mix_size.default };
+}
+
+/** A mix slider's value as kept: as it is shown, so that one that reads 0 is 0 and its term is not worked out. */
+export const mixAmount = (v: number): number => Math.round(v * 100) / 100;
+
+/** Whether Edge size does anything: something reads edges. */
+export const readsEdges = (o: Objective): boolean => mixOf(o).mix_gradient > 0 || mixOf(o).mix_laplacian > 0;
+
+/** The loss terms in a few words for their closed fold: "Gradient 1" for one, "0 · 1 · 0.25" (in the sliders' order) for more, as their names do not fit the narrowest panel. Nothing for pixels alone, as they start. */
+export function mixLine(o: Objective): string {
+  const m = mixOf(o);
+  if (m.mix_pixels === OBJECTIVE.mix_pixels.default && !readsEdges(o)) return "";
+  const terms = ["mix_pixels", "mix_gradient", "mix_laplacian"] as const;
+  const on = terms.filter((k) => m[k] > 0);
+  if (!on.length) return "Off";
+  const shown = (k: (typeof terms)[number]) => String(+m[k].toFixed(2));
+  return on.length === 1 ? `${OBJECTIVE[on[0]].label} ${shown(on[0])}` : terms.map(shown).join(" · ");
+}
+
+/** Whether an image goal asks for anything of the layer's colours or transparency (the engine's `trains`). */
+export function asksForSomething(o: Objective, hasAlpha: boolean): boolean {
+  if (!o.enabled || o.weight <= 0) return false;
+  return o.kind !== "image" || o.channels === "a" || mixOf(o).mix_pixels > 0 || readsEdges(o) || (hasAlpha && (o.channels || "rgba").includes("a"));
+}
 
 /** What a map goal can read from the target (`from`) and move on the layer (`to`), each with its help. */
 export const MAP_FEATURES: Record<MapFeature, { label: string; from: string; to: string }> = {

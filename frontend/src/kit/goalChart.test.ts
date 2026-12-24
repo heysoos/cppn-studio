@@ -17,6 +17,8 @@ describe("goal chart words", () => {
     const words = chartWords({ type: "channels", series: [{ of: "red", target: [], layer: [] }, { of: "green", target: [], layer: [] }, { of: "blue", target: [], layer: [] }, { of: "opacity", target: [], layer: [] }] });
     expect(words).toMatchObject({ caption: "RGBA histogram", ends: ["0", "1"], target: "target" });
     expect(chartWords({ type: "channels", series: [{ of: "red", target: [], layer: [] }, { of: "blue", target: [], layer: [] }] }).caption).toBe("RB histogram");
+    const both = (["red", "green", "blue", "edges", "opacity"] as const).map((of) => ({ of, target: [], layer: [] }));
+    expect(chartWords({ type: "channels", series: both }).caption).toBe("Histograms"); // one line at the narrowest panel; each is named under it
     expect(chartWords({ type: "channels", series: [{ of: "brightness", target: [], layer: [] }, { of: "opacity", target: [], layer: [] }] }).caption).toBe("Brightness and opacity histogram");
   });
 

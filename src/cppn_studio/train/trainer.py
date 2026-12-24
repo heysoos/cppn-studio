@@ -27,6 +27,7 @@ from ..net.coords import Region, canvas_region, pixel_size, region_grid, to_laye
 from ..net.cppn import CPPNNet, fourier_window
 from ..net import weights as wview
 from ..render.layer import RenderContext, build_inputs, render_mask, to_rgba
+from . import edges as E
 from . import constrain, optimisers
 from . import losses as L
 from . import maps as M
@@ -232,6 +233,7 @@ class Trainer:
         self._frozen: tuple | None = None  # (the rate masks, ids of tensors with frozen weights, whether any is partly so)
         self._told_frozen = False  # whether this run has said that partly frozen layers are left out
         self._targets: dict = {}
+        self._gains: dict = {}  # objective id -> (its target, settings, edges.gains for them)
         self._looks: tuple = (None, {})  # a document, and what _looks_key found for it
         self._vgg = None
         self._slice: dict = {}  # what the current slice trains on: document, layer, grid
@@ -440,7 +442,7 @@ class Trainer:
         it left off is kept, off the card, so `state()` answers as before."""
         self._resume = self.state()
         self._opt = self._opt_key = None
-        self._targets, self._slice = {}, {}
+        self._targets, self._slice, self._gains = {}, {}, {}
         self._vgg = self._grid = self._focus = self._cloud = None
         self.look = self.spots = None  # only shown while the run goes on
 
@@ -767,6 +769,19 @@ class Trainer:
         colours = torch.where(target[..., 3:4] > 0, target[..., :3], torch.full_like(target[..., :3], 0.5))
         return torch.cat([colours, target[..., 3:4] if plain else target[..., 4:5]], dim=-1)
 
+    def edge_picture(self, doc: Document, layer: CPPNLayer, o: Objective, long_side: int) -> torch.Tensor:
+        """(H, W) from 0 to 1: the target's edges as an image goal's mix reads them, its gradient or, with that at
+        0, its Laplacian. Read at the training resolution, then shrunk to `long_side`: the finest are thinner
+        than a pixel of a small picture. Uses this trainer's own slice, as `aim` does."""
+        aspect = doc.canvas.width_px / doc.canvas.height_px
+        width, height = grid_size(layer.train.resolution, aspect)
+        picture = self.aim(doc, layer, o, width, height, plain=True)
+        with torch.no_grad():
+            y, a = L.luma(picture[..., :3]), picture[..., 3]
+            middle = (y * a).sum() / a.sum().clamp_min(1e-6)  # its empty parts as its own mean: no edge around a cut-out
+            seen = E.strength(middle + a * (y - middle), edge_sigma(o, self._slice["region"], aspect), laplacian=o.mix_gradient <= 0 < o.mix_laplacian)
+            return L.coarsen(seen, min(1.0, long_side / max(width, height))).clamp(0, 1)
+
     def chart(self, doc: Document, layer: CPPNLayer, o: Objective, width: int, height: int) -> dict:
         """What a goal's chart in the Train tab draws, the layer as it is now beside what the goal
         aims at, at this size. "histogram" (a picture goal: shares of its pixels by brightness, one
@@ -825,11 +840,17 @@ class Trainer:
                 # as the loss sees the target: where it is see-through, the layer's own picture (losses.structure_loss)
                 alpha = target[..., 3:4]
                 seen = torch.cat([alpha * target[..., :3] + (1 - alpha) * made[..., :3], target[..., 3:]], dim=-1)
-                series.append({"of": "edges", "target": histogram(edge_strength(bright(seen)), inside), "layer": histogram(edge_strength(bright(made)), inside)})
+                if not reads_edges(o):  # else they are charted below, read as wide as the goal reads them
+                    series.append({"of": "edges", "target": histogram(edge_strength(bright(seen)), inside), "layer": histogram(edge_strength(bright(made)), inside)})
             elif o.metric == "luma" and len(colours) > 1:  # Brightness: the colours' brightness is what is compared
                 series.append({"of": "brightness", "target": histogram(bright(target), inside), "layer": histogram(bright(made), inside)})
             else:  # each colour compared on its own: each its own histogram
                 series += [{"of": ("red", "green", "blue")[i], "target": histogram(target[..., i], inside), "layer": histogram(made[..., i], inside)} for i in colours]
+            if colours and reads_edges(o):
+                sigma = edge_sigma(o, region, self._slice["aspect"])
+                alpha = target[..., 3:4]
+                seen = alpha * target[..., :3] + (1 - alpha) * made[..., :3]
+                series.append({"of": "edges", "target": histogram(E.strength(bright(seen), sigma), inside), "layer": histogram(E.strength(bright(made), sigma), inside)})
             if "a" in chosen and o.metric != "ssim":  # Structure: the edges alone
                 where = inside if o.outside == "free" else torch.ones_like(inside)
                 series.append({"of": "opacity", "target": histogram(target[..., 4], where), "layer": histogram(made[..., 3], where)})
@@ -850,7 +871,7 @@ class Trainer:
         width = spec.resolution if aspect >= 1 else max(8, round(spec.resolution * aspect))
         height = spec.resolution if aspect < 1 else max(8, round(spec.resolution / aspect))
         whole = canvas_region(canvas, width, height)
-        objectives = [o for o in spec.objectives if o.enabled and o.weight > 0]
+        objectives = [o for o in spec.objectives if trains(o, layer)]
         pictures = [o for o in objectives if o.kind == "image"]
         scattered = [o for o in pictures if sampling_of(layer) == "scatter" and pointwise(o)]
         keys: dict = {}
@@ -1017,7 +1038,7 @@ class Trainer:
         width = spec.resolution if aspect >= 1 else max(8, round(spec.resolution * aspect))
         height = spec.resolution if aspect < 1 else max(8, round(spec.resolution / aspect))
         whole = canvas_region(canvas, width, height)
-        pictures = [o for o in spec.objectives if o.enabled and o.weight > 0 and o.kind == "image"]
+        pictures = [o for o in spec.objectives if trains(o, layer) and o.kind == "image"]
         if sampling_of(layer) != "patches" or not pictures:
             return None
         keys: dict = {}
@@ -1049,12 +1070,19 @@ class Trainer:
             inside = target[..., 3]  # 0 in the bars a "contain" fit leaves and where the target is empty: colour is free there
             pixel_weight = inside if weight is None else inside * weight
             loss = rgba.new_zeros(())
-            if len(colours) == 3 and o.metric == "ssim":
-                loss = loss + L.structure_loss(rgb, target, pixel_weight, o.detail, o.scales)
+            if colours and reads_edges(o):
+                loss = loss + self._edge_loss(o, rgba, target, colours, pixel_weight)
+            pixels = None  # the mix: a term at 0 is not worked out
+            if o.mix_pixels <= 0:
+                pass
+            elif len(colours) == 3 and o.metric == "ssim":
+                pixels = L.structure_loss(rgb, target, pixel_weight, o.detail, o.scales)
             elif len(colours) == 3:
-                loss = loss + L.image_loss(rgb, target[..., :3], o.metric, o.match_contrast, pixel_weight, o.detail, o.error, o.scales)
+                pixels = L.image_loss(rgb, target[..., :3], o.metric, o.match_contrast, pixel_weight, o.detail, o.error, o.scales)
             elif colours:  # some of the colours: each against the same colour of the target
-                loss = loss + L.image_loss(rgba[..., colours], target[..., colours], "mse", o.match_contrast, pixel_weight, o.detail, o.error, o.scales)
+                pixels = L.image_loss(rgba[..., colours], target[..., colours], "mse", o.match_contrast, pixel_weight, o.detail, o.error, o.scales)
+            if pixels is not None:
+                loss = loss + (pixels if o.mix_pixels == 1 else o.mix_pixels * pixels)
             if "a" in chosen:
                 # Where the target is empty it asks for nothing, of the transparency as of the
                 # colour, unless the objective says to clear those places.
@@ -1070,6 +1098,30 @@ class Trainer:
         if o.kind == "style":
             return L.style_loss(self._vgg(L.with_colour(rgb, o.style_colour)), target, o.style_weights)
         raise ValueError(f"the {o.kind} objective is not available yet")
+
+    def _edge_loss(self, o: Objective, rgba: torch.Tensor, target: torch.Tensor, colours: list[int], weight) -> torch.Tensor:
+        """The gradient and Laplacian terms of an image goal's mix, on its colours or their brightness (see edges.py)."""
+        grey = len(colours) == 3 and o.metric != "mse"
+        whole = colours == [0, 1, 2]
+
+        def read(picture):
+            return L.luma(picture[..., :3])[..., None] if grey else picture[..., :3] if whole else picture[..., colours]
+
+        region = self._slice["region"]
+        aim = self._target(o, region.width, region.height)  # all of it, also when `target` is a patch: balanced once
+        sigma = edge_sigma(o, region, self._slice["aspect"])
+        on = (o.mix_gradient > 0, o.mix_laplacian > 0)
+        even = o.match_contrast and not (grey and o.metric == "ssim")  # as the pixels are compared
+        told = (sigma, o.error, o.detail, o.scales, on, o.metric, even, tuple(colours))
+        kept = self._gains.get(o.id)
+        if kept is None or kept[0] is not aim or kept[1] != told:
+            theirs = L._standardise(read(aim)) if even else read(aim)
+            kept = self._gains[o.id] = (aim, told, E.gains(theirs, aim[..., 3], sigma, o.error, o.detail, o.scales, *on, relative=o.metric == "ssim" and grey))
+        out, inside = read(rgba), target[..., 3:4]
+        # where the target is see-through the layer's own picture, held fixed, stands behind it: no edge around a cut-out
+        seen = inside * read(target) + (1 - inside) * out.detach()
+        diff = L._standardise(out) - L._standardise(seen) if even else out - seen
+        return E.loss(diff, weight, sigma, o.error, o.detail, o.scales, o.mix_gradient, o.mix_laplacian, kept[2])
 
     # -------------------------------------------------------------------- run
 
@@ -1102,7 +1154,7 @@ class Trainer:
             self._stop("The layer being trained is gone.")
             return result
         spec = layer.train
-        objectives = [o for o in spec.objectives if o.enabled and o.weight > 0]
+        objectives = [o for o in spec.objectives if trains(o, layer)]
         if not objectives:
             self._stop("Add an objective, or turn one on, to train.")
             return result
@@ -1531,13 +1583,14 @@ def point_bytes(spec) -> int:
 # activations for a style (measured: about 2.6 KB a pixel for VGG19 up to relu5_1).
 PICTURE_BYTES = {"image": 64, "spectral": 96, "style": 3200, "map": 400}
 SSIM_BYTES = 320
+EDGE_BYTES = 320  # the gradient and Laplacian terms together
 
 
 def picture_bytes(objectives) -> int:
     """Bytes a pixel of the grid holds for these objectives' losses: these cannot be chunked."""
     total = 0
     for o in objectives:
-        total += PICTURE_BYTES.get(o.kind, 0) + (SSIM_BYTES if o.kind == "image" and o.metric == "ssim" else 0)
+        total += PICTURE_BYTES.get(o.kind, 0) + (SSIM_BYTES if o.kind == "image" and o.metric == "ssim" and o.mix_pixels > 0 else 0) + (EDGE_BYTES if reads_edges(o) else 0)
     return total
 
 
@@ -1552,7 +1605,7 @@ def step_floor(doc: Document, layer: CPPNLayer, resolution: int) -> int:
     """About the least video memory one training step of `layer` at `resolution` needs: the
     whole-picture losses over the grid, which cannot be chunked, and one chunk of the network."""
     spec = layer.train
-    objectives = [o for o in spec.objectives if o.enabled and o.weight > 0]
+    objectives = [o for o in spec.objectives if trains(o, layer)]
     w, h = grid_size(resolution, doc.canvas.width_px / doc.canvas.height_px)
     scattered = [o for o in objectives if o.kind == "image" and sampling_of(layer) == "scatter" and pointwise(o)]
     on_grid = [o for o in objectives if o not in scattered]
@@ -1606,4 +1659,22 @@ def fitted_goals(layer: CPPNLayer, pictures: list[Objective]) -> list[Objective]
 def pointwise(o: Objective) -> bool:
     """Whether an objective compares pixel with pixel, so that it can be trained on scattered
     points. The others compare whole pictures and keep the even grid."""
-    return o.kind == "image" and o.metric != "ssim" and o.detail >= 1.0 and o.scales == 1
+    return o.kind == "image" and (o.metric != "ssim" or o.mix_pixels <= 0) and o.detail >= 1.0 and o.scales == 1 and not reads_edges(o)
+
+
+def reads_edges(o: Objective) -> bool:
+    """Whether an image goal's mix has a gradient or a Laplacian. They are read off the colours: a goal for opacity alone has none."""
+    return o.kind == "image" and o.channels != "a" and (o.mix_gradient > 0 or o.mix_laplacian > 0)
+
+
+def trains(o: Objective, layer: CPPNLayer) -> bool:
+    """Whether a goal asks for anything: it is on, it weighs something, and, for an image goal, its mix is not all at 0
+    (unless it trains the layer's transparency, which the mix leaves alone)."""
+    if not o.enabled or o.weight <= 0:
+        return False
+    return o.kind != "image" or o.mix_pixels > 0 or reads_edges(o) or o.channels == "a" or (layer.net.alpha and "a" in (o.channels or "rgba"))
+
+
+def edge_sigma(o: Objective, region: Region, aspect: float) -> float:
+    """An image goal's edge size in pixels of a grid: a share of the canvas's short side."""
+    return o.mix_size * 2.0 * min(aspect, 1.0) / pixel_size(region)

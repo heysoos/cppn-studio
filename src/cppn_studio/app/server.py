@@ -264,15 +264,17 @@ class Engine:
 
     def _log_error(self, what: str, e: BaseException) -> None:
         """Write a failure to `<home>/logs/errors.log`, with its traceback, for whoever fixes it."""
+        self._log(what, "".join(traceback.format_exception(type(e), e, e.__traceback__)))
+
+    def _log(self, what: str, text: str) -> None:
         try:
             folder = Path(self.session.home) / "logs"
             folder.mkdir(parents=True, exist_ok=True)
             path = folder / "errors.log"
             if path.exists() and path.stat().st_size > 2_000_000:  # keep one older log, no more
                 path.replace(folder / "errors.old.log")
-            trace = "".join(traceback.format_exception(type(e), e, e.__traceback__))
             with path.open("a", encoding="utf-8") as f:
-                f.write(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')} {what}\n{trace}\n")
+                f.write(f"--- {time.strftime('%Y-%m-%d %H:%M:%S')} {what}\n{text}\n")
         except OSError:
             pass  # a log that cannot be written must not stop the engine
 
@@ -417,6 +419,13 @@ class Engine:
         elif kind == "watch_grads":  # the weights view wants (or no longer wants) the run's gradients
             on = bool(msg.get("on"))
             self.worker.submit(lambda: s.set_watch_grads(on), priority=FAST)
+        elif kind == "ui_error":  # something in the page crashed; the native window has no console
+            steps = msg.get("steps")
+            last = " → ".join(str(step)[:80] for step in steps[-10:]) if isinstance(steps, list) else ""
+            self._log(
+                f"UI: {str(msg.get('what'))[:100]} (v{__version__}, build {str(msg.get('build'))[:40]})",
+                f"Open: {str(msg.get('view'))[:300]}\nLast: {last or 'nothing yet'}\n{str(msg.get('error'))[:8000]}",
+            )
         else:
             self._quiet_error(conn, "message", ValueError(f"unknown message type {kind!r}"))
 
@@ -910,6 +919,21 @@ def create_app(session: Session, static_dir: Path | None, picker=None, mads_per_
         def make():
             buf = io.BytesIO()
             Image.fromarray(session.objective_aim(layer_id, objective_id, size, outside, plain), "RGBA").save(buf, format="PNG")
+            return buf.getvalue()
+
+        try:
+            data = await asyncio.wrap_future(worker.submit(make, priority=FAST))
+        except CommandError as e:
+            return JSONResponse({"message": str(e)}, status_code=404)
+        return Response(data, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/layers/{layer_id}/edges/{objective_id}")
+    async def objective_edges(layer_id: str, objective_id: str, size: int = 112):
+        """The target's edges as an image goal's mix reads them, light on dark."""
+
+        def make():
+            buf = io.BytesIO()
+            Image.fromarray(session.objective_edges(layer_id, objective_id, size), "L").save(buf, format="PNG")
             return buf.getvalue()
 
         try:

@@ -3,6 +3,7 @@ import { decodeFrame, type Frame, type FrameHeader, type ServerMessage } from ".
 import { arrivedUnder, noteEngineDoc } from "../render/placements";
 import { setSender, useApp } from "../state/store";
 import { Pending } from "./pending";
+import { trail } from "./trail";
 
 type FrameListener = (frame: Frame) => void;
 type MessageListener = (message: ServerMessage) => void;
@@ -24,6 +25,7 @@ export function onMessage(fn: MessageListener): () => void {
 }
 
 export function send(message: object): void {
+  trail.note(message);
   if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
 }
 

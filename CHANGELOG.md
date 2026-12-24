@@ -1,5 +1,20 @@
 # Changes
 
+## 0.3.3
+
+Projects from older versions open as before. A project with a goal that uses Gradient or Laplacian, or Pixels
+at anything but 1, needs 0.3.3; all others still open in 0.3.2.
+
+- **Loss terms on image goals** (Train tab): **Pixels**, **Gradient** and **Laplacian** sliders set how much the
+  target's values, its edges and its finest lines each count, and **Edge size** how wide the edges are read, with a
+  picture of them. With Pixels at 0 the layer draws the target in colours of its own. A slider at 0 costs nothing.
+- An image goal's **Compare** setting is now called **Match**.
+- **Removing a network layer after training no longer blanks the window** when ∇ Gradients is open under
+  the canvas. The same went for undoing with the mouse over a neuron that the undo took away.
+- **A part of the window that crashes no longer takes the rest with it**: a note with **Try again** takes
+  its place. Errors in the window are written to `logs/errors.log` in the app's home folder, with
+  the version, what was open and the names of the last ten steps. The file stays on your computer.
+
 ## 0.3.2
 
 Projects from older versions open as before. A project that uses layer groups, a selection made of pixels,

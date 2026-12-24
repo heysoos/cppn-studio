@@ -25,17 +25,21 @@ FLOOR_LEVEL = 0.05  # the rest: levels from 0 to 1
 FLAT = 1e-4  # the target's own floor: only against dividing by nothing
 
 
-def _kernel(sigma: float, order: int, like: torch.Tensor) -> torch.Tensor:
+def kernel(sigma: float, order: int, like: torch.Tensor) -> torch.Tensor:
+    """A Gaussian of `sigma` pixels, or its first or second derivative (`order`)."""
     n = max(1, math.ceil(3 * sigma))
     x = torch.arange(-n, n + 1, dtype=like.dtype, device=like.device)
     g = torch.exp(-(x**2) / (2 * sigma**2))
     g = g / g.sum()
+    if order == 2:
+        g = (x**2 / sigma**2 - 1) / sigma**2 * g
+        return g - g.mean()  # cut off at 3 sigma it does not quite sum to 0: flat parts must
     return g if order == 0 else x / sigma**2 * g
 
 
 def _filter(planes: torch.Tensor, sigma: float, dx: int = 0, dy: int = 0) -> torch.Tensor:
     """(C, H, W) under a Gaussian of `sigma` pixels, or its derivative across (dx) or down (dy). Edges repeat."""
-    kx, ky = _kernel(sigma, dx, planes), _kernel(sigma, dy, planes)
+    kx, ky = kernel(sigma, dx, planes), kernel(sigma, dy, planes)
     n = len(kx) // 2
     p = planes[:, None]
     p = F.conv2d(F.pad(p, (n, n, 0, 0), mode="replicate"), kx[None, None, None, :])

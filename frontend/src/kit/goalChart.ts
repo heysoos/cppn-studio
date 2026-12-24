@@ -64,7 +64,7 @@ export function chartWords(c: GoalChartData): ChartWords {
     case "histogram":
       return { caption: `${HISTOGRAM_NAMES[c.of]} histogram`, ends: HISTOGRAM_ENDS[c.of] ?? ["none", "full"], target: "target" };
     case "channels":
-      return { caption: `${seriesName(c.series)} histogram`, ends: ["0", "1"], target: "target" };
+      return { caption: c.series.some((s) => s.of === "edges") ? "Histograms" : `${seriesName(c.series)} histogram`, ends: ["0", "1"], target: "target" };
     case "profile":
       return { caption: `${c.of === "opacity" ? "Opacity" : "Brightness"} profile`, ends: ["middle", "corner"], target: "asked" };
     case "spectrum":

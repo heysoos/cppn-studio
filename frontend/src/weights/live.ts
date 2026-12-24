@@ -108,6 +108,17 @@ export function decodeGrads(raw: RawGrads): Grads {
   return { ...raw, layers: view.layers, trace: decodeTrace(raw.trace) };
 }
 
+/** The gradients, if they are of a network of this shape. The last ones read stay after training ends,
+ *  and the network can be reshaped since. */
+export function gradsFor(grads: Grads | null, layers: WeightLayer[]): Grads | null {
+  if (!grads || grads.layers.length !== layers.length) return null;
+  return grads.layers.every((l, i) => l.rows === layers[i].rows && l.cols === layers[i].cols) ? grads : null;
+}
+
+/** Whether a neuron, or with no `i` a whole column, is in a network with these column sizes. */
+export const hasNeuron = (sizes: number[], n: { col: number; i?: number }) => n.col < sizes.length && (n.i === undefined || n.i < sizes[n.col]);
+export const hasLink = (sizes: number[], k: { l: number; i: number; j: number }) => hasNeuron(sizes, { col: k.l, i: k.j }) && hasNeuron(sizes, { col: k.l + 1, i: k.i });
+
 /** What the change view compares with, named for the drawer. */
 export function refLabel(name: string | undefined): string {
   if (name === "original") return "since training started";

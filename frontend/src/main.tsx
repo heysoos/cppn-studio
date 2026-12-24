@@ -9,15 +9,18 @@ import "./styles/text.css";
 import "./styles/history.css";
 import { createRoot } from "react-dom/client";
 import { App } from "./components/App";
+import { Guard } from "./components/Guard";
 import { Gallery } from "./kit/Gallery";
 import { gate } from "./input/gate";
 import { runAudit, showAudit } from "./kit/audit";
 import { installHelp } from "./kit/help";
+import { reportUncaught } from "./net/errors";
 import { connect } from "./net/socket";
 import "./state/remembered";
 import { useApp } from "./state/store";
 import { applyTheme, savedTheme } from "./themes";
 
+reportUncaught(window);
 gate(window); // first, so that it hears an event before anything else on the window does
 const theme = savedTheme();
 applyTheme(theme);
@@ -27,7 +30,11 @@ installHelp(document);
 if (new URLSearchParams(location.search).has("kit")) createRoot(document.getElementById("root")!).render(<Gallery />);
 else {
   connect();
-  createRoot(document.getElementById("root")!).render(<App />);
+  createRoot(document.getElementById("root")!).render(
+    <Guard name="The window" reload>
+      <App />
+    </Guard>,
+  );
 }
 // The layout check (docs/ui-style.md): `window.cppnAudit()` in the console, or `?audit` to run it
 // a few seconds after loading and outline what it finds.

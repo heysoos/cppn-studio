@@ -184,6 +184,12 @@ export type Objective = {
   error: "squared" | "absolute";
   /** image: also compare blurred copies, each half the size; this many sizes in all (1-4). */
   scales: number;
+  /** image: how much the pixels, their gradient and their Laplacian each count, and how wide the last two read (a share
+   * of the canvas's short side). Left out while all are at their defaults: read them with mixOf (settings/objectives.ts). */
+  mix_pixels?: number;
+  mix_gradient?: number;
+  mix_laplacian?: number;
+  mix_size?: number;
   style_weights: number[];
   spectrum: "image" | "slope";
   beta: number;
@@ -327,6 +333,10 @@ export function newObjective(kind: Objective["kind"], asset: string | null, sour
     match_contrast: false,
     error: "squared",
     scales: 1,
+    mix_pixels: 1,
+    mix_gradient: 0,
+    mix_laplacian: 0,
+    mix_size: 0.005,
     style_weights: [1, 1, 1, 1, 1],
     spectrum: asset ? "image" : "slope",
     beta: 2,
