@@ -27,6 +27,7 @@ from ..net.coords import Region, canvas_region, pixel_size, region_grid, to_laye
 from ..net.cppn import CPPNNet, fourier_window
 from ..net import weights as wview
 from ..render.layer import RenderContext, build_inputs, render_mask, to_rgba
+from . import constrain, optimisers
 from . import losses as L
 from . import maps as M
 from . import sampling as S
@@ -41,6 +42,7 @@ SPOTS = 2000  # scattered points kept from the last step, to show where it looke
 CHUNK_BYTES = 1 << 30  # about how much a chunked step holds on the graphics card at once
 MARGIN = 1.3  # what a step really holds over the estimate: targets, inputs, the optimiser (measured)
 GB = float(1 << 30)
+EASE = 50  # steps an optimiser chosen during a run takes to reach the learning rate: its first are full-size
 GRAD_DECAY = 0.93  # the watched gradient's average: each step moves it 7% of the way
 GRAD_WINDOW = 300  # steps of gradient shares and clipping kept while watched
 TRACE_POINTS = 2000  # most points of the change and gradient traces kept while watched; past it, every other goes
@@ -220,6 +222,15 @@ class Trainer:
         self._opt = None
         self._opt_key = None
         self._split = False  # whether the optimiser has a slower group for the first layer
+        self._eased_from: int | None = None  # the step the optimiser was changed at, while its rate climbs back
+        self._referred: tuple | None = None  # (optimiser, version) of the original the optimiser was told about
+        # The weight constraint: the kind in force, the step it was turned on at (None: from the start of
+        # the run, at full strength), and (version, the original's singular values) by matrix.
+        self._constraint = resume.get("constraint") if resume else None
+        self._constrained_from: int | None = None
+        self._singular: tuple | None = None
+        self._frozen: tuple | None = None  # (the rate masks, ids of tensors with frozen weights, whether any is partly so)
+        self._told_frozen = False  # whether this run has said that partly frozen layers are left out
         self._targets: dict = {}
         self._looks: tuple = (None, {})  # a document, and what _looks_key found for it
         self._vgg = None
@@ -421,7 +432,7 @@ class Trainer:
         if self._opt is None:
             return self._resume  # stopped before its first step: what it was given still stands
         optimizer, trainable = self._opt_key[1], self._opt_key[2]
-        return {"step": self.step, "optimizer": optimizer, "trainable": trainable, "opt": _on_cpu(self._opt.state_dict()), "history": [list(row) for row in self.history], "keep_every": self._keep_every}
+        return {"step": self.step, "optimizer": optimizer, "trainable": trainable, "opt": _on_cpu(self._opt.state_dict()), "history": [list(row) for row in self.history], "keep_every": self._keep_every, "constraint": self._constraint}
 
     def release(self) -> None:
         """Let go of everything kept on the graphics card for the steps: the pictures compared
@@ -462,6 +473,9 @@ class Trainer:
         key = (id(net), spec.optimizer, spec.trainable)
         split = spec.first_lr != 1.0
         if self._opt_key != key or self._split != split:
+            before = self._opt_key[1] if self._opt_key else (self._resume or {}).get("optimizer")
+            if before is not None and before != spec.optimizer:
+                self._eased_from = self.step
             old = self._opt if self._opt_key == key else None  # only the groups change: keep its memory
             for p in net.parameters():
                 p.requires_grad_(True)
@@ -475,7 +489,7 @@ class Trainer:
                 params = [g for g in groups if g["params"]]
             # fused: the whole update in one go on the graphics card, with nothing read back
             fused = {"fused": True} if self.ctx.device.type == "cuda" else {}
-            self._opt = torch.optim.Adam(params, lr=spec.lr, **fused) if spec.optimizer == "adam" else torch.optim.SGD(params, lr=spec.lr)
+            self._opt = optimisers.build(spec, net, params, fused)
             self._opt_key, self._split = key, split
             if old is not None:
                 for group in self._opt.param_groups:
@@ -489,8 +503,50 @@ class Trainer:
                         self._opt.load_state_dict(_as_run_here(_on_cpu(resume["opt"]), self._opt))
                     except (ValueError, KeyError, RuntimeError):
                         pass  # it no longer fits this network: start the optimiser afresh
+        optimisers.tune(self._opt, spec)
         self._set_lr(spec)
         return self._opt
+
+    def _refer(self, net, layer: CPPNLayer) -> None:
+        """Tell the optimiser how large the original's weights are, again when either is another."""
+        version = (id(self._opt), self.ctx.nets.anchor_version(layer))
+        if self._referred != version:
+            optimisers.refer(self._opt, net, self.ctx.nets.anchor(layer))
+            self._referred = version
+
+    def _constrain(self, net, layer: CPPNLayer, now: bool = False) -> None:
+        """Hold the weights to the constraint: every few steps, and `now` when the run stops."""
+        spec = layer.train
+        kind = spec.weight_constraint if spec.weight_constraint != "none" and spec.constraint_strength > 0 else None
+        if kind != self._constraint:
+            self._constraint = kind
+            self._constrained_from = self.step if self.step > 1 else None  # turned on under way: eased in
+        if kind is None or not (now or self.step % constrain.EVERY == 0):
+            return
+        strength = spec.constraint_strength
+        if self._constrained_from is not None:
+            strength *= min(1.0, (self.step - self._constrained_from) / constrain.RAMP)
+            if self.step - self._constrained_from >= constrain.RAMP:
+                self._constrained_from = None
+        constrain.hold_singular(self._held(net, layer, dict(net.named_parameters())), strength)
+
+    def _held(self, net, layer: CPPNLayer, tensors: dict) -> list:
+        """The matrices the constraint holds, out of `tensors` by name, each with its original singular
+        values. A matrix with some of its weights frozen is left out: holding it would move them."""
+        version = (id(net), self.ctx.nets.anchor_version(layer), layer.train.trainable)
+        if self._singular is None or self._singular[0] != version:
+            self._singular = (version, constrain.original_values(net, self.ctx.nets.anchor(layer)))
+        rated = self._rates(net, layer.train)
+        frozen, partly = set(), False
+        if rated is not None:
+            if self._frozen is None or self._frozen[0] is not rated:
+                still = [(id(t), bool((m == 0).any()), bool((m == 0).all())) for t, m in zip(*rated)]
+                self._frozen = (rated, {i for i, some, _ in still if some}, any(some and not whole for _, some, whole in still))
+            _, frozen, partly = self._frozen
+        if partly and not self._told_frozen:
+            self._told_frozen = True
+            self.notices.append("Layers with frozen weights are left out of the weight constraint.")
+        return [(tensors[name], self._singular[1][name]) for name, p in constrain.matrices(net) if id(p) not in frozen]
 
     def _rates(self, net, spec) -> tuple[list[torch.Tensor], list[torch.Tensor]] | None:
         """The masks of spec.rates for this network (see TrainSpec.rates), made again only when the
@@ -549,6 +605,11 @@ class Trainer:
     def _set_lr(self, spec) -> None:
         """The rate for the next step, on every group: the first layer's times first_lr."""
         self.lr = learning_rate(spec, self.step, self.start_step)
+        if self._eased_from is not None:
+            if self.step - self._eased_from >= EASE:
+                self._eased_from = None
+            else:
+                self.lr *= (self.step - self._eased_from + 1) / EASE
         for group in self._opt.param_groups:
             group["lr"] = self.lr * (spec.first_lr if group.get("slow") else 1.0)
 
@@ -1070,6 +1131,7 @@ class Trainer:
             self._unsmooth(net)
             ctx.nets.ensure_anchor(layer)  # the original is whatever the layer was when training first began
             opt = self._optimizer(net, spec)
+            self._refer(net, layer)
             self._anneal(net, spec)
             keys: dict = {}  # what each objective's source looks like now, worked out once a slice
             region, crop = whole, None
@@ -1227,9 +1289,13 @@ class Trainer:
                     with torch.no_grad():
                         for t, old, mask in zip(rated[0], kept, rated[1]):
                             t.sub_(old).mul_(mask).add_(old)
+                            if spec.optimizer == "madam":  # a rate above 1 never takes a weight through zero
+                                t.copy_(torch.where(t * old < 0, old * 0.1, t))
+                self.step += 1
+                last = bool(spec.max_steps) and self.step - self.start_step >= spec.max_steps
+                self._constrain(net, layer, now=last)
                 self._smooth(net, spec)
 
-                self.step += 1
                 if self._watch:
                     self._trace_step(net, ctx.nets.anchor(layer), ctx.nets.anchor_version(layer))
                 self._anneal(net, spec)
@@ -1238,7 +1304,7 @@ class Trainer:
                 self._record()
                 if self.step % spec.preview_every == 0:
                     result["preview"] = True
-                if spec.max_steps and self.step - self.start_step >= spec.max_steps:
+                if last:
                     self._stop("Reached the step limit.")
                     break
                 if time.perf_counter() - started >= budget_s or (until_step is not None and self.step >= until_step) or (waiting is not None and waiting()):
@@ -1250,7 +1316,7 @@ class Trainer:
         except Exception as e:  # a bad target, a missing model file: say so instead of dying silently
             self._stop(f"Training stopped: {e}")
         if net is not None:
-            self._show_average(net)
+            self._show_average(net, layer)
         elapsed = time.perf_counter() - started
         if result["steps"]:
             rate = result["steps"] / max(elapsed, 1e-6)
@@ -1281,7 +1347,7 @@ class Trainer:
                 for a, p in zip(self._average, params):
                     a.lerp_(p.detach(), 1.0 - spec.ema)
 
-    def _show_average(self, net) -> None:
+    def _show_average(self, net, layer: CPPNLayer) -> None:
         """At the end of a slice: the network shows the average, and keeps it once the run has stopped."""
         params = list(net.parameters())
         if self._average is None or [a.shape for a in self._average] != [p.shape for p in params]:
@@ -1291,6 +1357,8 @@ class Trainer:
                 self._raw = [p.detach().clone() for p in params]
             for p, a in zip(params, self._average):
                 p.copy_(a)
+            if self._constraint is not None and self._constrained_from is None:  # an average of held weights is not held
+                constrain.hold_singular(self._held(net, layer, dict(net.named_parameters())), layer.train.constraint_strength)
 
     @contextlib.contextmanager
     def as_shown(self, net):

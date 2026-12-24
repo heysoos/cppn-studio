@@ -1,6 +1,17 @@
 // Training settings, described once: the Train tab and the gallery draw them from here.
 import { amount, choice, flag } from "./spec";
 
+const momentum = (value: number) =>
+  amount({
+    label: "Momentum",
+    help: "How much of the last steps carries on into the next. 0: none; higher is smoother but overshoots.",
+    min: 0,
+    max: 0.99,
+    digits: 2,
+    default: value,
+    icon: "momentum",
+  });
+
 export const TRAIN = {
   lr: amount({
     label: "Learning rate",
@@ -14,12 +25,47 @@ export const TRAIN = {
   }),
   optimizer: choice({
     label: "Optimiser",
-    help: "How each step is taken. Adam adapts to every weight and is the usual choice; SGD needs a higher learning rate.",
+    help: "How each step is taken. Each one leaves its own marks on the picture.",
     default: "adam",
     options: [
-      { value: "adam", label: "Adam" },
-      { value: "sgd", label: "SGD" },
+      { value: "adam", label: "Adam", help: "Adapts to every weight. The usual choice: smooth, and close to the target." },
+      { value: "sgd", label: "SGD", help: "The plain gradient. Slower, and needs a higher learning rate." },
+      { value: "muon", label: "Muon", help: "Changes each layer evenly in every direction: crisp, flat shapes with hard edges." },
+      { value: "madam", label: "Madam", help: "Multiplies weights, so none changes sign: overlapping, faceted planes. Suits a sparse start." },
+      { value: "langevin", label: "Langevin", help: "Adds noise to every step: the picture wanders among ones that fit, in colours of its own." },
     ],
+  }),
+  adam_momentum: momentum(0.9),
+  sgd_momentum: momentum(0),
+  muon_momentum: momentum(0.95),
+  temperature: amount({
+    label: "Temperature",
+    help: "How much noise each step adds. 0: none; high: wanders far and may lose the target. Fades with the learning rate.",
+    min: 0,
+    max: 1,
+    digits: 2,
+    default: 0.25,
+    icon: "temperature",
+  }),
+  weight_constraint: choice({
+    label: "Weight constraint",
+    help: "What training must leave as it was in the layer's original weights.",
+    default: "none",
+    options: [
+      { value: "none", label: "None", help: "Training may change the weights in any way." },
+      { value: "singular", label: "Singular values", help: "Each layer keeps its original strengths; only its directions turn. The target's colours may stay out of reach." },
+    ],
+  }),
+  constraint_strength: amount({
+    label: "Constraint strength",
+    help: "How close the singular values stay to the original ones. 100%: the same; lower: they may stray; 0%: free.",
+    min: 0,
+    max: 1,
+    displayScale: 100,
+    digits: 0,
+    suffix: "%",
+    default: 1,
+    icon: "hold",
   }),
   lr_decay: amount({
     label: "Decay",

@@ -208,7 +208,16 @@ export type TrainSpec = {
   /** The loss sees the layer after its effects. */
   through_effects: boolean;
   objectives: Objective[];
-  optimizer: "adam" | "sgd";
+  optimizer: "adam" | "sgd" | "muon" | "madam" | "langevin";
+  /** Settings of one optimiser each. These and the constraint are left out while at their defaults: read them with trainOf. */
+  adam_momentum: number;
+  sgd_momentum: number;
+  muon_momentum: number;
+  /** langevin: how much noise each step adds. */
+  temperature: number;
+  /** "singular": every weight matrix keeps its original's singular values; below strength 1 they may stray. */
+  weight_constraint: "none" | "singular";
+  constraint_strength: number;
   lr: number;
   lr_decay: number;
   decay_every: number;
@@ -259,6 +268,12 @@ export const DEFAULT_TRAIN: TrainSpec = {
   through_effects: true,
   objectives: [],
   optimizer: "adam",
+  adam_momentum: 0.9,
+  sgd_momentum: 0,
+  muon_momentum: 0.95,
+  temperature: 0.25,
+  weight_constraint: "none",
+  constraint_strength: 1,
   lr: 1e-3,
   lr_decay: 1,
   decay_every: 1000,
@@ -287,6 +302,9 @@ export const DEFAULT_TRAIN: TrainSpec = {
   max_steps: 0,
   preview_every: 20,
 };
+
+/** A layer's training settings, whole: the document leaves some out while they are at their defaults. */
+export const trainOf = (train: TrainSpec | null | undefined): TrainSpec => (train ? { ...DEFAULT_TRAIN, ...train } : DEFAULT_TRAIN);
 
 export function newObjective(kind: Objective["kind"], asset: string | null, source: Objective["source"] = "image"): Objective {
   return {

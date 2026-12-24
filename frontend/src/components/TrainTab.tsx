@@ -5,14 +5,14 @@ import type { CSSProperties, PointerEvent as RPointerEvent, ReactNode, RefObject
 import { useEffect, useRef, useState } from "react";
 import { chooseImage, send } from "../net/socket";
 import { othersThan } from "../layers/tree";
-import { DEFAULT_TRAIN, type CPPNLayer, type HistoryRow, type MapFeature, type Objective, type TrainEvent, type TrainSpec } from "../protocol";
+import { DEFAULT_TRAIN, trainOf, type CPPNLayer, type HistoryRow, type MapFeature, type Objective, type TrainEvent, type TrainSpec } from "../protocol";
 import { shownLosses } from "../kit/lastLosses";
 import { EVENT_KINDS, eventMarks, markHelp, rateSteps, type EventMark } from "../kit/events";
 import { CHART_FULL, lossAxis, panView, pinnedHeight, shownSteps, wheelZooms, zoomView, type ChartView } from "../kit/chartView";
 import { channelChoices, toggleChannel, trainedChannels } from "../channels";
 import { useApp } from "../state/store";
 import { Button, IconButton, NumberField, Pair, Section, Segmented, Select, Slider, Toggle } from "./controls";
-import { DetailIcon, FadeIcon, FalloffIcon, ImageIcon, LayerIcon, MapIcon, OriginalIcon, PixelsIcon, RailGoalsIcon, RailLearningIcon, RailSamplingIcon, RailWarmupIcon, StyleIcon, TargetIcon, TrashIcon } from "./icons";
+import { DetailIcon, FadeIcon, FalloffIcon, ImageIcon, LayerIcon, MapIcon, OriginalIcon, PixelsIcon, RailGoalsIcon, RailLearningIcon, RailOptimiserIcon, RailSamplingIcon, RailWarmupIcon, StyleIcon, TargetIcon, TrashIcon } from "./icons";
 import { Rail } from "./Rail";
 import { useWidth } from "../kit/useWidth";
 import { lrPlan, type LrInput } from "../kit/lr";
@@ -21,6 +21,7 @@ import { aimKey, maxPoints, othersKey, shownPoints, storedPoints } from "../trai
 import { fromDoc, shapeFrom, type Frac, type Patches } from "../patches";
 import { PatchStrip, usePatches } from "./PatchStrip";
 import { GoalChart } from "./GoalChart";
+import { OptimiserSettings } from "./OptimiserSettings";
 import { TEXTURE_SIZES } from "../kit/goalChart";
 import { fitBox } from "../kit/fitBox";
 import { keepAsking, usePicture } from "../kit/keepAsking";
@@ -1121,7 +1122,7 @@ export function TrainTab({ layer }: { layer: CPPNLayer }) {
   const losses = shownLosses(status, history);
   const events = liveEvents ?? kept.events;
   const caps = useApp((s) => s.trainCaps);
-  const spec: TrainSpec = layer.train ?? DEFAULT_TRAIN;
+  const spec = trainOf(layer.train);
   const set = (props: Partial<TrainSpec>, gesture?: string) => sendCmd({ op: "set_train", id: layer.id, props }, gesture);
   const cosine = spec.schedule === "cosine" && spec.max_steps > 0; // then Decay has no say
   const lrChart = <LrSchedule lr={spec.lr} decay={spec.lr_decay} every={spec.decay_every} maxSteps={spec.max_steps} warmup={spec.warmup} schedule={spec.schedule} lrEnd={spec.lr_end} step={status?.step ?? leftOff} />;
@@ -1349,8 +1350,16 @@ export function TrainTab({ layer }: { layer: CPPNLayer }) {
                 </div>
               </LrGroup>
               <RatesLink layer={layer} />
-              <Setting spec={TRAIN.optimizer} value={spec.optimizer} onChange={(optimizer) => set({ optimizer: optimizer as TrainSpec["optimizer"] })} />
               <KeepColourFixed layer={layer} />
+            </Section>
+          ),
+        },
+        {
+          name: "Optimiser",
+          icon: <RailOptimiserIcon />,
+          content: (
+            <Section fixed title="Optimiser">
+              <OptimiserSettings spec={spec} set={set} />
             </Section>
           ),
         },

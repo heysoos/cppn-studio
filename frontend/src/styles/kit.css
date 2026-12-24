@@ -1529,3 +1529,17 @@ path.net-wire-band {
 .grad-chart-clipped {
   margin-left: 8px;
 }
+
+/* The weight constraint: a layer's singular values and how far they may stray */
+.constraint-band svg {
+  display: block;
+}
+.constraint-band .line {
+  fill: none;
+  stroke: var(--c-accent);
+  stroke-width: 1.5;
+}
+.constraint-band .band {
+  fill: var(--c-accent);
+  opacity: 0.22;
+}

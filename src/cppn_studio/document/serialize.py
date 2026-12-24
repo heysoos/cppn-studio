@@ -71,11 +71,23 @@ def _has_map_goal(data: dict) -> bool:
     return any("map_from" in goal for layer in data["layers"] for goal in (layer.get("train") or {}).get("objectives", ()))
 
 
+def _has_optimiser(data: dict) -> bool:
+    return any(train.get("optimizer") in NEW_OPTIMISERS or any(name in train for name in OPTIMISER_DEFAULTS) for train in ((layer.get("train") or {}) for layer in data["layers"]))
+
+
+NEW_OPTIMISERS = ("muon", "madam", "langevin")
+OPTIMISER_DEFAULTS = {
+    f.name: f.default
+    for f in dataclasses.fields(TrainSpec)
+    if f.name in ("adam_momentum", "sgd_momentum", "muon_momentum", "temperature", "weight_constraint", "constraint_strength")
+}
+
 NEEDS_SCHEMA = (
     (10, _has_weight_groups),  # 10: groups of weights drawn their own way
     (11, _has_pixel_selection),  # 11: a selection made of pixels
     (12, _has_groups),  # 12: groups of layers (kind "group", and each layer's `group`)
     (13, _has_map_goal),  # 13: training goals of kind "map" (and their settings, map_from and the rest)
+    (15, _has_optimiser),  # 15: the optimisers Muon, Madam and Langevin, optimiser settings, weight constraints
 )
 NEWEST_SCHEMA = max(SCHEMA_VERSION, *(schema for schema, _ in NEEDS_SCHEMA))
 
@@ -89,6 +101,9 @@ def _leave_out_empty(data: dict) -> None:
             del layer["net"]["init_groups"]
         if not layer["group"]:
             del layer["group"]
+        for name, value in OPTIMISER_DEFAULTS.items():
+            if layer.get("train") and layer["train"][name] == value:
+                del layer["train"][name]
         for goal in (layer.get("train") or {}).get("objectives", ()):
             if goal["kind"] != "map" and all(goal[name] == value for name, value in MAP_DEFAULTS.items()):
                 for name in MAP_DEFAULTS:
@@ -598,8 +613,16 @@ def _validate_train(spec: TrainSpec, fail) -> None:
     def bad(message: str) -> None:
         fail(f"training: {message}")
 
-    if spec.optimizer not in ("adam", "sgd"):
-        bad(f"optimizer must be adam or sgd, got {spec.optimizer!r}")
+    if spec.optimizer not in ("adam", "sgd", *NEW_OPTIMISERS):
+        bad(f"optimizer must be adam, sgd, {', '.join(NEW_OPTIMISERS)}, got {spec.optimizer!r}")
+    if not _finite(spec.adam_momentum, spec.sgd_momentum, spec.muon_momentum) or not all(0 <= m <= 0.999 for m in (spec.adam_momentum, spec.sgd_momentum, spec.muon_momentum)):
+        bad("momentum must be between 0 and 0.999")
+    if not _finite(spec.temperature) or not 0 <= spec.temperature <= 4:
+        bad("the temperature must be between 0 and 4")
+    if spec.weight_constraint not in ("none", "singular"):
+        bad(f"the weight constraint must be none or singular, got {spec.weight_constraint!r}")
+    if not _finite(spec.constraint_strength) or not 0 <= spec.constraint_strength <= 1:
+        bad("the constraint strength must be between 0 and 1")
     if not _finite(spec.lr) or spec.lr <= 0:
         bad("the learning rate must be a number greater than 0")
     if not _finite(spec.lr_decay) or not 0 < spec.lr_decay <= 1:

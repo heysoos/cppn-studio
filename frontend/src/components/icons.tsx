@@ -32,7 +32,7 @@ export const PlusIcon = () => <PathIcon name="plus" size={16} />;
 export const ImageIcon = () => (
   <Icon>
     <rect x="2" y="3" width="12" height="10" rx="1" />
-    <path d="m2.500 11 3-3 2.500 2.500 2-2 3.500 3.500" />
+    <path d="m2.500 11 3-3 2.500 2.500 2-2 3.5 3.5" />
     <circle cx="10.500" cy="6" r="0.900" />
   </Icon>
 );
@@ -50,14 +50,14 @@ export const UndoIcon = () => (
 );
 export const RedoIcon = () => (
   <Icon>
-    <path d="M10.500 3l3 3-3 3M13.500 6h-7a4 4 0 0 0 0 8h3" />
+    <path d="M10.500 3l3 3-3 3M13.5 6h-7a4 4 0 0 0 0 8h3" />
   </Icon>
 );
 /** One picture's quality driving another's: two pictures and an arrow. */
 export const MapIcon = () => (
   <Icon>
-    <rect x="1.500" y="4.500" width="5" height="7" rx="1" />
-    <rect x="9.500" y="4.500" width="5" height="7" rx="1" />
+    <rect x="1.500" y="4.5" width="5" height="7" rx="1" />
+    <rect x="9.500" y="4.5" width="5" height="7" rx="1" />
     <path d="M4 8h7.500M9.800 6.300 11.500 8 9.800 9.700" />
   </Icon>
 );
@@ -79,8 +79,8 @@ export const RateIcon = () => (
 /** Back to the values it trained with: a hooked arrow onto a dashed ring. */
 export const SnapBackIcon = () => (
   <Icon>
-    <circle cx="10" cy="9.500" r="3.500" strokeDasharray="1.600 1.400" />
-    <path d="M4.500 3 2 5.500 4.500 8M2 5.500h5a3 3 0 0 1 3 3" />
+    <circle cx="10" cy="9.500" r="3.5" strokeDasharray="1.600 1.400" />
+    <path d="M4.5 3 2 5.500 4.5 8M2 5.500h5a3 3 0 0 1 3 3" />
   </Icon>
 );
 export const DiceIcon = () => (
@@ -95,13 +95,13 @@ export const DiceIcon = () => (
 );
 export const LockIcon = ({ open }: { open?: boolean }) => (
   <Icon>
-    <rect x="3.500" y="7.500" width="9" height="6" rx="1" />
+    <rect x="3.5" y="7.500" width="9" height="6" rx="1" />
     <path d={open ? "M5.500 7.500V5a2.500 2.500 0 0 1 4.800-1" : "M5.500 7.500V5a2.500 2.500 0 0 1 5 0v2.500"} />
   </Icon>
 );
 export const FitIcon = () => (
   <Icon>
-    <path d="M2.500 6v-3.500H6M10 2.500h3.500V6M13.500 10v3.500H10M6 13.500H2.500V10" />
+    <path d="M2.500 6v-3.5H6M10 2.500h3.5V6M13.5 10v3.5H10M6 13.5H2.500V10" />
   </Icon>
 );
 export const TargetIcon = () => (
@@ -114,32 +114,32 @@ export const TargetIcon = () => (
 /** Go to: an arrow into a bar, for jumping to something elsewhere in the app. */
 export const GoToIcon = () => (
   <Icon>
-    <path d="M2 8h8.500M7.500 4.500 11 8l-3.500 3.500M13.500 3v10" />
+    <path d="M2 8h8.500M7.500 4.5 11 8l-3.5 3.5M13.5 3v10" />
   </Icon>
 );
 export const BrushIcon = () => (
   <Icon>
-    <path d="M13.500 2.500 7 9l-1 2 2-1 6.500-6.500a.700.700 0 0 0-1-1Z" />
-    <path d="M5.500 10.500c-1.500 0-2.500 1-2.500 2.500 0 .500-.500 1-1 1 2.500.500 4.500-.500 4.500-2.500" />
+    <path d="M13.5 2.500 7 9l-1 2 2-1 6.500-6.500a.700.700 0 0 0-1-1Z" />
+    <path d="M5.500 10.500c-1.500 0-2.500 1-2.500 2.500 0 .500-.500 1-1 1 2.500.500 4.5-.500 4.5-2.500" />
   </Icon>
 );
 export const EraserIcon = () => (
   <Icon>
-    <path d="M9.500 2.500 13.500 6.500 7 13H4.500L2.500 11Z" />
+    <path d="M9.500 2.500 13.5 6.500 7 13H4.5L2.500 11Z" />
     <path d="M6 6l4 4M7 13h6.500" />
   </Icon>
 );
 /** The marquee: a dashed rectangle. */
 export const MarqueeIcon = () => (
   <Icon>
-    <path d="M2.500 4.500v-2h2M7 2.500h2M11.500 2.500h2v2M13.500 7v2M13.500 11.500v2h-2M9 13.500H7M4.500 13.500h-2v-2M2.500 9V7" />
+    <path d="M2.500 4.5v-2h2M7 2.500h2M11.500 2.500h2v2M13.5 7v2M13.5 11.500v2h-2M9 13.5H7M4.5 13.5h-2v-2M2.500 9V7" />
   </Icon>
 );
 /** Fill: a tipped bucket pouring. */
 export const BucketIcon = () => (
   <Icon>
-    <path d="M7.500 2 2.500 7l4.500 4.500 5-5Z" />
-    <path d="M2.500 7h10M13.500 9.500c-.800 1.200-1.200 2-1.200 2.600a1.200 1.200 0 0 0 2.400 0c0-.600-.400-1.400-1.200-2.600Z" />
+    <path d="M7.500 2 2.500 7l4.5 4.5 5-5Z" />
+    <path d="M2.500 7h10M13.5 9.500c-.800 1.200-1.200 2-1.200 2.600a1.200 1.200 0 0 0 2.400 0c0-.600-.400-1.400-1.200-2.600Z" />
   </Icon>
 );
 export const MaskIcon = () => (
@@ -160,7 +160,7 @@ export const DeleteMaskIcon = () => (
   <Icon>
     <rect x="2" y="3" width="12" height="10" rx="1.500" />
     <circle cx="8" cy="8" r="2.600" />
-    <path d="M2.500 14.500 13.500 1.500" />
+    <path d="M2.500 14.5 13.5 1.500" />
   </Icon>
 );
 /** Merge: layers pressed into the solid one under them. */
@@ -206,7 +206,7 @@ export const CheckIcon = () => (
 /** Clip: the arrow a clipped row shows. */
 export const ClipIcon = ({ size }: { size?: number }) => (
   <Icon size={size}>
-    <path d="M4.500 2.500v6a2.500 2.500 0 0 0 2.500 2.500h6" />
+    <path d="M4.5 2.500v6a2.500 2.500 0 0 0 2.500 2.500h6" />
     <path d="m10.500 8.500 2.500 2.500-2.500 2.500" />
   </Icon>
 );
@@ -260,7 +260,7 @@ export const FadeIcon = () => (
 /** A network's weights: three nodes on the left wired to two on the right. */
 export const WeightsIcon = () => (
   <Icon>
-    <circle cx="3" cy="3.500" r="1.300" />
+    <circle cx="3" cy="3.5" r="1.300" />
     <circle cx="3" cy="8" r="1.300" />
     <circle cx="3" cy="12.500" r="1.300" />
     <circle cx="13" cy="5.500" r="1.300" />
@@ -272,7 +272,7 @@ export const WeightsIcon = () => (
 export const SeedIcon = () => (
   <Icon>
     <path d="M8 14V8.500" />
-    <path d="M8 9C8 6 6 4.500 3 4.500 3 7.500 5 9 8 9z" />
+    <path d="M8 9C8 6 6 4.5 3 4.5 3 7.500 5 9 8 9z" />
     <path d="M8 7.500c0-2.600 1.800-4 4.800-4 0 2.800-1.800 4.300-4.800 4z" />
   </Icon>
 );
@@ -290,7 +290,7 @@ export const TrainedIcon = () => (
     <path d="M1.500 8h13" />
     <rect x="3" y="5" width="2.200" height="6" rx="0.600" />
     <rect x="10.800" y="5" width="2.200" height="6" rx="0.600" />
-    <path d="M1.500 6.500v3M14.500 6.500v3" />
+    <path d="M1.500 6.500v3M14.5 6.500v3" />
   </Icon>
 );
 /** Close a drawer or panel. */
@@ -448,6 +448,14 @@ export const RailLearningIcon = () => (
     <path d="M6.3 11.5 7.4 12.3M12 9v1.4M17.7 11.5 16.6 12.3" opacity=".5" />
     <path d="M12 17 15.5 11.5" />
     <circle cx="12" cy="17" r="1.4" fill="currentColor" stroke="none" />
+  </RailIcon>
+);
+/** A winding way down to a mark: how the steps are taken. */
+export const RailOptimiserIcon = () => (
+  <RailIcon>
+    <path d="M3 5c5 0 7 2 6 5s2 4 5 3 4 1 4.5 4" />
+    <circle cx="3.5" cy="5" r="1.3" fill="currentColor" stroke="none" />
+    <circle cx="18.6" cy="18.6" r="2" />
   </RailIcon>
 );
 /** A sunrise: the warmup. */

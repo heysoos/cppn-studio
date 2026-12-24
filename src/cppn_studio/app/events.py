@@ -10,6 +10,12 @@ from __future__ import annotations
 
 TRAIN_LABELS = {
     "optimizer": "Optimiser",
+    "adam_momentum": "Momentum",
+    "sgd_momentum": "Momentum",
+    "muon_momentum": "Momentum",
+    "temperature": "Temperature",
+    "weight_constraint": "Weight constraint",
+    "constraint_strength": "Constraint strength",
     "lr": "Learning rate",
     "lr_decay": "Decay",
     "decay_every": "Decay every",

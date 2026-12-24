@@ -45,6 +45,8 @@ def _pack_training(state: dict) -> tuple[dict, dict]:
             else:
                 plain.setdefault(str(index), {})[name] = value
     meta = {k: state[k] for k in ("step", "optimizer", "trainable", "history", "keep_every")}
+    if state.get("constraint"):
+        meta["constraint"] = state["constraint"]
     return {**meta, "events": state.get("events", []), "groups": opt["param_groups"] if opt else None, "plain": plain}, tensors
 
 
@@ -57,7 +59,7 @@ def _unpack_training(meta: dict, tensors: dict) -> dict:
         entries.setdefault(int(index), {})[name] = value
     # no optimiser kept: a layer set to start fresh, or one that only knows its step count
     opt = {"state": dict(sorted(entries.items())), "param_groups": meta["groups"]} if meta["groups"] is not None else None
-    return {"step": int(meta["step"]), "optimizer": meta["optimizer"], "trainable": meta["trainable"], "opt": opt, "history": meta["history"], "keep_every": int(meta["keep_every"]), "events": meta.get("events", [])}
+    return {"step": int(meta["step"]), "optimizer": meta["optimizer"], "trainable": meta["trainable"], "opt": opt, "history": meta["history"], "keep_every": int(meta["keep_every"]), "events": meta.get("events", []), "constraint": meta.get("constraint")}
 
 
 def save_project(

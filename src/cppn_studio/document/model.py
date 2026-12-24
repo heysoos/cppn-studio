@@ -223,7 +223,15 @@ class Objective:
 @dataclass(kw_only=True)
 class TrainSpec:
     objectives: list[Objective] = field(default_factory=list)
-    optimizer: str = "adam"  # "adam" | "sgd"
+    optimizer: str = "adam"  # "adam" | "sgd" | "muon" | "madam" | "langevin" (train/optimisers.py)
+    # Settings of one optimiser each, so each keeps its own while another is chosen
+    adam_momentum: float = 0.9
+    sgd_momentum: float = 0.0
+    muon_momentum: float = 0.95
+    temperature: float = 0.25  # langevin: how much noise each step adds; 0 = none
+    # "singular": every weight matrix keeps its original's singular values (train/constrain.py)
+    weight_constraint: str = "none"  # "none" | "singular"
+    constraint_strength: float = 1.0  # 1 holds them exactly; less lets them stray, 0 = no constraint
     lr: float = 1e-3
     lr_decay: float = 1.0  # the learning rate is multiplied by this every decay_every steps
     decay_every: int = 1000
