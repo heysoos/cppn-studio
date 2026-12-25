@@ -23,6 +23,7 @@ import { TOOLS } from "./tools";
 import { CharacterBar } from "../text/CharacterBar";
 import { LayersPanel } from "./LayersPanel";
 import { helpAttrs } from "../kit/help";
+import { modeHelp } from "../modeHelp";
 import { HelpBar, HoverScope } from "../kit/HoverScope";
 import { LayerTab } from "./LayerTab";
 import { NetworkTab } from "./NetworkTab";
@@ -109,6 +110,12 @@ function Splitter({ kind }: { kind: "width" | "layers" }) {
       }}
     />
   );
+}
+
+/** The help bar under the canvas: during a transform, its keys show while nothing is pointed at. */
+function CanvasHelp() {
+  const transforming = useApp((s) => s.transforming);
+  return <HelpBar idle={useCanvasBox((box) => modeHelp(transforming, box))} />;
 }
 
 /** The tabs over the layer's settings, each with its help. */
@@ -325,7 +332,7 @@ export function App() {
         <Splitter kind="layers" />
         <Properties />
       </aside>
-      <HelpBar />
+      <CanvasHelp />
       <StatusBar />
       {dialog === "new" && <NewDocDialog />}
       {dialog === "export" && <ExportDialog />}

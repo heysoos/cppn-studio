@@ -9,6 +9,7 @@ Evenlab, or whose canvas was reframed needs this version; all others still open 
   art, which shows dimmed past the edges. `Ctrl` snaps to print and screen sizes and common proportions, `Shift` keeps the
   proportions, `Alt` works about the centre.
 - **A grid** on `Shift+G`: round the pointer, everywhere or off, with the good sizes and proportions.
+- The help bar shows the keys while a layer or the canvas is being transformed.
 - Changing the canvas no longer changes the size of effects, shifts a network's image inputs, or leaves the selection behind.
 - Fixed: `Space` to pan, and the tool keys, did nothing after a text or number field was used. The cursor shows a hand while `Space` is held.
 - **Evenlab**, a colour space by @XorDev ([meetevenlab.vercel.app](https://meetevenlab.vercel.app)) in which one lightness

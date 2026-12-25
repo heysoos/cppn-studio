@@ -46,11 +46,11 @@ export function HoverScope({ children, bodyClass = "" }: { children: ReactNode; 
   );
 }
 
-/** Two lines of help and a line of keys (keys written `Ctrl+T` show as key caps): what is pointed at in a HoverScope, or how to get help
- * when nothing is. Always the same height, so nothing moves as help comes and goes. */
-export function HelpBar() {
+/** Two lines of help and a line of keys (keys written `Ctrl+T` show as key caps): what is pointed at in a HoverScope; when nothing is,
+ * `idle` (what is going on, such as a transform), or how to get help. Always the same height, so nothing moves as help comes and goes. */
+export function HelpBar({ idle = null }: { idle?: Help }) {
   const help = useHelp((s) => s.help);
-  return <HelpLines help={help} />;
+  return <HelpLines help={help ?? idle} />;
 }
 
 /** The help bar's lines for this help. */

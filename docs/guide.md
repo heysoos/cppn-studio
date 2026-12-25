@@ -24,7 +24,7 @@ Every value is a one-line meter.
 
 Point at a setting in the side panel to read what it does in the help bar along the bottom of the
 canvas, above the status line; its last line says how to use it, with keyboard keys drawn as
-key caps. The layer list, the top bar, the tools and dialogs show their help there too. Windows
+key caps. While a layer or the canvas is being transformed, it shows the keys for that. The layer list, the top bar, the tools and dialogs show their help there too. Windows
 (the palette, All effects, dialogs) move by their title bar, reopen where you left them, and a
 double-click on the bar centres them again.
 
