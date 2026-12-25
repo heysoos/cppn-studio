@@ -1,5 +1,5 @@
 // The canvas box and the grid, over the canvas. The box (Ctrl+Alt+C) moves the canvas's edges and leaves the art
-// where it is; nothing in the document changes until it is applied. The grid (G) shows with it or without.
+// where it is; nothing in the document changes until it is applied. The grid (Shift+G) shows with it or without.
 import { useEffect, useRef } from "react";
 import { describe, isTextEntry, space } from "../input/keys";
 import { useApp } from "../state/store";

@@ -53,4 +53,4 @@ export function CanvasBoxBar() {
   );
 }
 
-const helpFor = (mode: GridMode) => ({ help: mode === "near" ? "Shows the grid round the pointer and along the canvas's edge." : mode === "all" ? "Shows all of the grid." : "Shows no grid. Snapping works as before.", keys: "`G`" });
+const helpFor = (mode: GridMode) => ({ help: mode === "near" ? "Shows the grid round the pointer and along the canvas's edge." : mode === "all" ? "Shows all of the grid." : "Shows no grid. Snapping works as before.", keys: "`Shift+G`" });

@@ -109,19 +109,20 @@ describe("the view", () => {
 });
 
 describe("the grid", () => {
-  it("goes round with G, in the box and out of it, each its own; Shift+G is Fill", () => {
+  it("goes round with Shift+G, in the box and out of it, each its own; G is still Fill", () => {
     const seen = () => useCanvasBox.getState().grid;
-    press("g");
+    const grid = (extra = {}) => press("G", { shiftKey: true, ...extra });
+    grid();
     expect(seen()).toEqual({ box: "near", view: "near" });
-    press("g");
-    press("g");
+    grid();
+    grid();
     expect(seen().view).toBe("off");
     openBox();
-    press("g");
+    grid();
     expect(seen()).toEqual({ box: "all", view: "off" });
-    press("g", { repeat: true });
+    grid({ repeat: true });
     cancelBox();
-    press("G", { shiftKey: true });
+    press("g");
     expect(app().tool).toBe("fill");
     expect(seen()).toEqual({ box: "all", view: "off" });
   });

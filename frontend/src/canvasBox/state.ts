@@ -1,4 +1,4 @@
-// The canvas box (Ctrl+Alt+C) and the grid (G): what is open, and how they are set. Nothing here is part of the document.
+// The canvas box (Ctrl+Alt+C) and the grid (Shift+G): what is open, and how they are set. Nothing here is part of the document.
 import { create } from "zustand";
 import type { Doc } from "../protocol";
 import { fitView } from "../render/scheduler";

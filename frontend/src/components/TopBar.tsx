@@ -126,7 +126,7 @@ export function TopBar() {
         help="Fit the canvas to the window; the grid; the colour theme."
         items={[
           { label: "Fit to window", keys: "Ctrl+0", run: requestFit },
-          { label: "Grid", keys: "G", items: GRID_CHOICES.map((g) => ({ label: g.label, checked: grid === g.value, run: () => setGrid(g.value) })) },
+          { label: "Grid", keys: "Shift+G", items: GRID_CHOICES.map((g) => ({ label: g.label, checked: grid === g.value, run: () => setGrid(g.value) })) },
           ...THEMES.map((t) => ({
             label: `${t.label} theme`,
             checked: theme === t.id,

@@ -1,6 +1,6 @@
 // The window: top bar, tools, canvas, layers and properties, the help bar under the canvas, status line.
 import { useEffect } from "react";
-import { afterTransform, chooseTool, useUi } from "../actions";
+import { afterTransform, transformCanvas, chooseTool, useUi } from "../actions";
 import { onCopy, onPaste } from "../input/clipboard";
 import { CanvasBoxBar } from "../canvasBox/CanvasBoxBar";
 import { useCanvasBox } from "../canvasBox/state";
@@ -204,7 +204,7 @@ function StatusBar() {
   const gb = (bytes: number) => (bytes / 2 ** 30).toFixed(1);
   return (
     <footer className="statusbar">
-      <button type="button" className="status-link" onClick={() => afterTransform(() => useUi.getState().open("canvas"))} title="Canvas size…">
+      <button type="button" className="status-link" onClick={(e) => (e.ctrlKey || e.metaKey ? transformCanvas() : afterTransform(() => useUi.getState().open("canvas")))} {...helpAttrs("Canvas size", "The canvas's size, in pixels and in print.", "Click edits · `Ctrl`-click transforms")}>
         <span>
           {c.width_px} × {c.height_px} px
         </span>

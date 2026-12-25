@@ -25,14 +25,14 @@ It has failed if reframing changes the art itself, or if a key means different t
 - The main drag reframes.
 - `Ctrl` snaps, always. `Shift` only keeps proportions. `Alt` works about the centre. Nothing held: free. They combine.
 - A Snap button keeps snapping on; off to begin with. Snapping never hides the grid.
-- `G` cycles the grid **everywhere**: Highlight, On, Off. Fill moves to `Shift+G`.
+- `Shift+G` cycles the grid everywhere: Highlight, On, Off. Fill stays on `G` (changed by the owner once built).
 - In the box the grid starts at Highlight: lit round the pointer and along the edge that would move. Outside it starts Off.
 - The ratio diagonals, the named sizes and the soft clearing round the pointer, as in the mockup. On must look good.
 
 ## Behaviour
 
 **The box**
-- `Ctrl+Alt+C`, or File → Transform canvas. Canvas size… stays for exact numbers, dpi and scaling the art.
+- `Ctrl+Alt+C`, File → Transform canvas, `Ctrl`-click on the size in the status bar, or the button in the Canvas size window. Canvas size… stays for exact numbers, dpi and scaling the art.
 - Sides and corners resize; the inside slides the canvas over the art; outside it does nothing.
 - `Enter` applies as one undo step, `Esc` cancels. Nothing in the document changes before that. Picking a tool, saving,
   exporting or opening asks to apply first, as the layer box does.
@@ -81,7 +81,7 @@ The engine and the UI both stop at the canvas edge today, so this is the part th
 
 - Engine: the rule above, for CPPN, image, pixel, text, group, masked and effect layers, growing and cropping, off centre,
   portrait to landscape and back; undo.
-- UI logic: which size a drag lands on for each combination of keys; the `G` cycle; `Shift+G`.
+- UI logic: which size a drag lands on for each combination of keys; the `Shift+G` cycle; `G` for Fill.
 - In the real UI: every state of `docs/ui-style.md`'s "Done means", side by side with the mockup, in both themes. Speed of the
   still measured on a project with several layers.
 

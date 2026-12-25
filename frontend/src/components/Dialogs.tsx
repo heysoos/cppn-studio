@@ -1,6 +1,6 @@
 // New document, export, confirmation and crash-recovery dialogs.
 import { useEffect, useState } from "react";
-import { confirmKey, replaceDocument, useUi } from "../actions";
+import { confirmKey, replaceDocument, transformCanvas, useUi } from "../actions";
 import { pick, send } from "../net/socket";
 import { KeyText } from "../kit/keyText";
 import { ColourButton } from "../palette/ColourPicker";
@@ -98,6 +98,15 @@ export function CanvasSizeDialog() {
           title="Swap width and height"
         >
           Turn it: {px(width) >= px(height) ? "make it tall" : "make it wide"}
+        </Button>
+        <Button
+          onClick={() => {
+            close();
+            transformCanvas();
+          }}
+          help="Leaves this window and puts a box round the canvas, to drag it to size."
+        >
+          Transform canvas
         </Button>
       </div>
       <p className="caption">

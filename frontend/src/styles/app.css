@@ -2795,7 +2795,7 @@ button.swatch {
   border-radius: var(--r-1);
 }
 
-/* The canvas box (Ctrl+Alt+C) and the grid (G), over everything on the canvas. */
+/* The canvas box (Ctrl+Alt+C) and the grid (Shift+G), over everything on the canvas. */
 .canvas-box {
   position: absolute;
   inset: 0;

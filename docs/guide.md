@@ -48,7 +48,7 @@ ending the run deletes them.
 - Add CPPN, image (several at once) and pixel layers (**+ Pixels**, an empty layer to paint on). Drag to reorder, double-click to rename.
 - **Solo**: each layer row has a solo dot between the eye and the target. Soloed layers are the only ones on the canvas, even if they are hidden or targets; solo several at once, or drag down the dots to solo a run of layers. Press Esc to end every solo. Solo is a way of looking: it changes nothing in the project or the export.
 - The layer being trained carries a Training tag, and Stop training appears at the top of the panel while a run is going, with an arrow beside it that selects the training layer and opens its Train tab. One layer trains at a time.
-- Colours and gradients are laid down with the **Fill** tool (Shift+G) on a pixel layer. A project from an earlier version opens with its fill layers turned into pixel layers that look the same, and its paint layers are pixel layers.
+- Colours and gradients are laid down with the **Fill** tool (G) on a pixel layer. A project from an earlier version opens with its fill layers turned into pixel layers that look the same, and its paint layers are pixel layers.
 - Shift- or Ctrl-click selects several; moving, scaling, rotating and layer settings apply to all of them.
 - Drag down the eye or target column to switch many layers at once.
 - Right-click a layer for its menu: **Add mask** (or, once it has one, **Paint mask**, **Show mask** / **Hide mask**, **Apply mask** and **Delete mask**), **Clip** / **Release**, **Turn off effects** / **Turn on effects** (layers with effects), **Select pixels**, **Rasterize** (live layers), **Convert** between point and paragraph text (text layers), **Group** (and, on a group, **Ungroup**), **Merge**, **Merge visible**, **Stamp visible**, and **Delete layer** (Delete), which deletes every selected layer. A clipped layer shows only where the layer below it does. Esc closes the menu. Deleting a layer selects the one below it.
@@ -87,7 +87,7 @@ ending the run deletes them.
 - **Ctrl-click a layer's thumbnail**, or a group's folder, to select its pixels: what it shows by itself, with its mask and effects. Ctrl-click a mask's thumbnail to select what the mask reveals. With a selection, Ctrl+Shift adds, Ctrl+Alt subtracts, and Ctrl+Shift+Alt keeps only where the two meet. The layer you were on stays selected. Half-transparent pixels are half selected, so painting, filling, deleting and copying follow soft edges; the outline runs where pixels are 50% selected. To cut letters out of a layer of colour: Ctrl-click the text's thumbnail, Ctrl+Shift+I, add a pixel layer, fill it, and hide the text.
 - **Quick mask** (Q, or its button under the colours) paints the selection with the brush. Red covers what is not selected: **Add** clears it and **Subtract** (or the eraser) puts it back, soft where the brush is soft. X switches between the two. **Mask only** shows the selection by itself, white on black, and **Invert** swaps it. Fill and the marquee work on the selection too. **Done**, Q or Enter leaves with the selection outlined; Esc leaves and puts back the selection you started with. Each stroke is an undo step. Your tool and brush come back when you leave, and picking another tool or layer leaves too.
 - With a selection, **Ctrl+C** copies the pixels inside it of the selected layer as it looks (its effects and mask, at the canvas's resolution; its mask's when the brush is on the mask), and **Ctrl+Shift+C** copies everything that shows (without a selection, the whole canvas). **Ctrl+V** pastes them as a new pixel layer above the selected layer, where they were. **Ctrl+X** copies and then empties the selection; so does **Delete**, without copying. A pixel layer loses those pixels; a CPPN, text or imported image is hidden there through its mask, so it stays live. Without a selection Ctrl+C and Ctrl+V copy and paste whole layers. An image copied in another app pastes as a new image layer. Each paste, cut or delete is one undo step.
-- **Fill** (Shift+G) works on pixels or a mask like the brush. **Colour**: a click fills all of the layer, or the selection, with the front colour. **Linear** and **Radial**: drag a line and the front colour fades into the second along it, or around its start; the strip in the bar shows the colours: click it for the gradient window (presets, harmonies, cosine waves, up to 16 stops; right-click the strip to go back to foreground → background); the canvas shows the gradient while you drag, and Shift snaps its angle to 15° steps. On a mask it fills with Hide or Reveal.
+- **Fill** (G) works on pixels or a mask like the brush. **Colour**: a click fills all of the layer, or the selection, with the front colour. **Linear** and **Radial**: drag a line and the front colour fades into the second along it, or around its start; the strip in the bar shows the colours: click it for the gradient window (presets, harmonies, cosine waves, up to 16 stops; right-click the strip to go back to foreground → background); the canvas shows the gradient while you drag, and Shift snaps its angle to 15° steps. On a mask it fills with Hide or Reveal.
 
 ## Network
 
@@ -261,8 +261,8 @@ any time.
 | M | marquee: Shift square, Alt from the centre; with a selection Shift-drag adds, Alt-drag subtracts, drag inside or the arrows move it; Ctrl+A all, Ctrl+Shift+I invert, Ctrl+D or Esc deselects, Ctrl+Shift+D reselects; Delete empties the selection, Ctrl+X cuts it; each change to the selection is an undo step |
 | Q | Quick mask: paint the selection; X switches Add and Subtract; Q or Enter leaves, Esc cancels |
 | Ctrl-click a thumbnail | select the pixels of the layer or mask; with Shift add, with Alt subtract, with both intersect |
-| G | grid: Highlight (round the pointer), On, Off; the canvas box has its own setting |
-| Shift+G | fill: click fills, drag lays a gradient (Shift: 15° steps); X swaps the colours, D: default colours (white over black); Alt-click picks a colour |
+| Shift+G | grid: Highlight (round the pointer), On, Off; the canvas box has its own setting |
+| G | fill: click fills, drag lays a gradient (Shift: 15° steps); X swaps the colours, D: default colours (white over black); Alt-click picks a colour |
 | I | eyedropper: click or drag sets the foreground colour from the picture as it shows, Alt the background colour; Esc cancels a drag |
 | T | text: click for point text, drag a box for paragraph text |
 | H or Space | pan |
@@ -277,13 +277,13 @@ any time.
 
 ## Canvas and export
 
-**Reframe it by hand** with File → Transform canvas (Ctrl+Alt+C). A box goes round the canvas and the art past its edges
+**Reframe it by hand** with File → Transform canvas (Ctrl+Alt+C), a Ctrl-click on the size in the status bar, or the button in the Canvas size window. A box goes round the canvas and the art past its edges
 shows dimmed. Drag a side or a corner to crop or let in more, or the inside to slide the canvas over the art, which stays as it is.
 
 - Nothing held: free. **Ctrl** snaps to print and screen sizes, common proportions and whole steps; the **Snap** button keeps
   that on. **Shift** keeps the proportions, **Alt** works about the centre, and they go together.
 - **in | px** counts in inches, with print sizes to snap to, or in pixels, with screen sizes.
-- The **grid** shows what there is to snap to: the good sizes, and dotted lines along the common proportions. **G** goes from
+- The **grid** shows what there is to snap to: the good sizes, and dotted lines along the common proportions. **Shift+G** goes from
   Highlight (round the pointer and the edge that would move) to On to Off. It works without the box too (View → Grid), with
   the canvas's middle and diagonals; it is never exported.
 - Images and painted layers end where they end; CPPN layers go on.

@@ -5,10 +5,10 @@
 Projects from older versions open as before. A project that uses the Evenlab output, mixes a palette in
 Evenlab, or whose canvas was reframed needs this version; all others still open in 0.3.3.
 
-- **Reframe the canvas by hand**: File → Transform canvas (`Ctrl+Alt+C`) puts a box round it to crop, let in more or slide over the
+- **Reframe the canvas by hand**: File → Transform canvas (`Ctrl+Alt+C`, or `Ctrl`-click the size in the status bar) puts a box round it to crop, let in more or slide over the
   art, which shows dimmed past the edges. `Ctrl` snaps to print and screen sizes and common proportions, `Shift` keeps the
   proportions, `Alt` works about the centre.
-- **A grid** on `G`: round the pointer, everywhere or off, with the good sizes and proportions. **Fill is now `Shift+G`.**
+- **A grid** on `Shift+G`: round the pointer, everywhere or off, with the good sizes and proportions.
 - Changing the canvas no longer changes the size of effects, shifts a network's image inputs, or leaves the selection behind.
 - Fixed: `Space` to pan, and the tool keys, did nothing after a text or number field was used. The cursor shows a hand while `Space` is held.
 - **Evenlab**, a colour space by @XorDev ([meetevenlab.vercel.app](https://meetevenlab.vercel.app)) in which one lightness

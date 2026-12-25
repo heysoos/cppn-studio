@@ -136,7 +136,7 @@ export function onShortcut(event: KeyboardEvent, waited = false): void {
   else if (!mod && state.quick && (key === "x" || key === "d")) setQuickErase(key === "x" && !quickErases(state));
   else if (!mod && (change = colourKey(state.brush, key, colourOnMask(state)))) state.setBrush(change);
   else if (!mod && key === "g") {
-    if (event.shiftKey) chooseTool("fill");
+    if (!event.shiftKey) chooseTool("fill");
     else if (!event.repeat) cycleGrid();
   } else if (!mod && TOOLS[key]) chooseTool(TOOLS[key]);
   else if (!mod && paints(state.tool) && (change = brushKey(state.brush, key, event.shiftKey, onMask(state), state.tool))) state.setBrush(change);

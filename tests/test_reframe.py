@@ -256,3 +256,16 @@ def test_a_mirror_comes_out_as_the_preview_showed_it(session, frame):
     x, y, w, h = FRAMES[frame]
     _frame(session, x, y, w, h)
     assert np.abs(wide[y + 120 : y + 120 + h, x + 120 : x + 120 + w] - _drawn(session)).mean() < 4e-3
+
+
+def test_a_reframed_canvas_exports_as_it_shows(session, tmp_path):
+    from cppn_studio.export.export import export_document
+    from cppn_studio.export.options import ExportOptions
+
+    for kind, params in (("mirror", {"centre": [0.0, 0.0]}), ("halftone", {"size": 0.08}), ("blur", {"radius": 0.02})):
+        session.apply({"op": "add_effect", "id": _cppn(session), "kind": kind, "params": params})
+    _text(session)
+    _frame(session, 40, -10, 100, 90)
+    export_document(session.doc, session.ctx, tmp_path / "out.png", ExportOptions(100, 90, format="png8", alpha=True, tile=32))
+    out = np.asarray(Image.open(tmp_path / "out.png")).astype(np.float32) / 255
+    assert np.abs(out - _drawn(session)).mean() < 5e-3
