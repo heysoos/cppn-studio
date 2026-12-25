@@ -114,13 +114,13 @@ function buffersFor(off: Offscreen, width: number, height: number): Buffers {
  * sizes are resolved against them, so a blur looks the same, relative to the picture, at any
  * picture size. Null when there is no WebGL2 here.
  */
-export function runEffects(pixels: Uint8ClampedArray, width: number, height: number, stack: Effect[], region: Region, transform: Transform, short: number, catalogue: Record<string, EffectSpec> = useApp.getState().effectCatalogue): Uint8ClampedArray<ArrayBuffer> | null {
+export function runEffects(pixels: Uint8ClampedArray, width: number, height: number, stack: Effect[], region: Region, transform: Transform, short: number, catalogue: Record<string, EffectSpec> = useApp.getState().effectCatalogue, origin?: readonly number[]): Uint8ClampedArray<ArrayBuffer> | null {
   const off = offscreenRunner();
-  return off ? runEffectsOn(off, pixels, width, height, stack, region, transform, short, catalogue) : null;
+  return off ? runEffectsOn(off, pixels, width, height, stack, region, transform, short, catalogue, origin) : null;
 }
 
 /** runEffects on a given offscreen context. Its textures and framebuffer are kept for each size. */
-export function runEffectsOn(off: Offscreen, pixels: Uint8ClampedArray, width: number, height: number, stack: Effect[], region: Region, transform: Transform, short: number, catalogue: Record<string, EffectSpec>): Uint8ClampedArray<ArrayBuffer> {
+export function runEffectsOn(off: Offscreen, pixels: Uint8ClampedArray, width: number, height: number, stack: Effect[], region: Region, transform: Transform, short: number, catalogue: Record<string, EffectSpec>, origin?: readonly number[]): Uint8ClampedArray<ArrayBuffer> {
   const { gl, runner } = off;
   runner.setCatalogue(catalogue);
   const b = buffersFor(off, width, height);
@@ -139,7 +139,7 @@ export function runEffectsOn(off: Offscreen, pixels: Uint8ClampedArray, width: n
   try {
     for (;;) {
       try {
-        out = runner.run(b.input, width, height, stack, region, transform, short);
+        out = runner.run(b.input, width, height, stack, region, transform, short, origin);
         break;
       } catch (e) {
         // that effect's shader failed here: the runner leaves it out from now on, as the canvas does

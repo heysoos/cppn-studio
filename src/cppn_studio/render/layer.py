@@ -77,11 +77,12 @@ def build_inputs(spec: NetworkSpec, lxy: torch.Tensor, ctx: RenderContext, canva
 def _image_columns(image_input, lxy: torch.Tensor, ctx: RenderContext, canvas_aspect: float, px_size: float) -> list[torch.Tensor]:
     """One image input at layer-space points (N, 2): its columns, before gain, centred near 0."""
     channels = image_input.channels
+    fit_aspect, scale, ox, oy = image_input.fit or (canvas_aspect, 1.0, 0.0, 0.0)
     if image_input.layer:
         picture = _layer_picture(image_input.layer, canvas_aspect, ctx)
         if picture is None:  # the layer is gone
             return [torch.zeros_like(lxy[:, 0])] * (1 if channels == "grey" else 3 if channels == "rgb" else 4)
-        grid = torch.stack([lxy[:, 0] / canvas_aspect, lxy[:, 1]], dim=1).reshape(1, -1, 1, 2).to(picture.dtype)
+        grid = torch.stack([(scale * lxy[:, 0] + ox) / canvas_aspect, scale * lxy[:, 1] + oy], dim=1).reshape(1, -1, 1, 2).to(picture.dtype)
         sampled = torch.nn.functional.grid_sample(picture.permute(2, 0, 1).unsqueeze(0), grid, align_corners=False)
         sampled = sampled[0, :, :, 0].T  # (N, 4)
         alpha = sampled[:, 3]
@@ -89,8 +90,8 @@ def _image_columns(image_input, lxy: torch.Tensor, ctx: RenderContext, canvas_as
         grey = (sampled[:, :3].mean(dim=1) - 0.5) * alpha
     else:
         # Images are placed in unscaled layer space, like image layers, so they line up with the canvas.
-        sampled = sample_image(ctx.assets, image_input.asset, lxy.unsqueeze(0), canvas_aspect, px_size)[0]
-        hx, hy = image_extent(*ctx.assets.size(image_input.asset), canvas_aspect)
+        sampled = sample_image(ctx.assets, image_input.asset, lxy.unsqueeze(0), fit_aspect, px_size)[0]
+        hx, hy = image_extent(*ctx.assets.size(image_input.asset), fit_aspect)
         inside = (lxy[:, 0].abs() <= hx) & (lxy[:, 1].abs() <= hy)
         mean = ctx.assets.mean_grey(image_input.asset)
         alpha = sampled[:, 3]

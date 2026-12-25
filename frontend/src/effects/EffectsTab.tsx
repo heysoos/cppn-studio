@@ -12,7 +12,7 @@ import { DEFAULT_TRAIN, type Command, type CurveChannel, type CurvePoint, type C
 import { apply, localAffine, placeAffine } from "../gl/affine";
 import { drawOwnLook, lookKey, ownLook, rawPicture, stackFor, type Look, type RawPicture } from "../render/ownLook";
 import { LAYER, type Channel } from "../settings/layer";
-import { canvasRect } from "../render/scheduler";
+import { canvasRect, pictureRegion } from "../render/scheduler";
 import { thumbAsk } from "../render/thumbs";
 import type { AmountSpec, ChoiceSpec, FlagSpec } from "../settings/spec";
 import { ColourButton } from "../palette/ColourPicker";
@@ -116,7 +116,7 @@ export function useLayerPicture(layer: Layer | null, view = "effects"): RawPictu
     if (!doc || !layer || !key || busy) return;
     const ask = thumbAsk(layer.id, view);
     const off = onFrame("thumb", (frame) => ask.takes(frame.header) && setRaw(rawPicture(frame)));
-    const timer = window.setTimeout(() => sendMessage({ type: "render", layer: layer.id, kind: "thumb", region: { ...canvasRect(doc), width, height }, req: ask.req, slot: ask.slot }), 300);
+    const timer = window.setTimeout(() => sendMessage({ type: "render", layer: layer.id, kind: "thumb", region: pictureRegion(doc, width, height), req: ask.req, slot: ask.slot }), 300);
     return () => {
       window.clearTimeout(timer);
       off();

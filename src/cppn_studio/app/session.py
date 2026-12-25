@@ -30,8 +30,8 @@ from ..assets.sample import image_extent, raster_frame
 from ..assets.store import AssetStore, decode_image
 from ..color import parse_hex, parse_hex_alpha
 from ..device import limit_memory, release
-from ..composite.compositor import composite_region, effected, layer_rgba, thumbnail
-from ..effects.base import Space, check_params, short_side, value_of
+from ..composite.compositor import composite_region, effected, flatten, layer_rgba, thumbnail
+from ..effects.base import check_params, space_on, value_of
 from ..document import groups as layer_groups
 from ..document.model import (
     Canvas,
@@ -71,7 +71,7 @@ from .selecting import SelectionOps
 from ..project.file import load_project, save_project
 from ..net.coords import Region, canvas_region, compose, compose_affine, composes_exactly, invert_affine, inverse, invertible, pixel_size, place_affine, region_grid, subregion, to_layer_space
 from ..paint import brush, selection as marquee, tips
-from ..render.layer import MAX_MASK_DEPTH, RenderContext, build_inputs, render_layer, render_mask, to_rgba
+from ..render.layer import MAX_MASK_DEPTH, RenderContext, build_inputs, of_doc, render_layer, render_mask, to_rgba
 from ..text.ops import TextOps, text_key
 
 UNDO_DEPTH = 200
@@ -124,7 +124,7 @@ def _digest(payload) -> str:
 
 def _shape(canvas: Canvas | None) -> list | None:
     # images and masks are fitted to the canvas, so its shape is part of how they look
-    return [canvas.width_px, canvas.height_px] if canvas is not None else None
+    return [canvas.width_px, canvas.height_px, *(canvas.origin or ()), *(canvas.reach or ())] if canvas is not None else None
 
 
 def render_key(layer: Layer, weights_version: int, canvas: Canvas | None = None) -> str:
@@ -151,6 +151,8 @@ def _effects_key(layer: Layer) -> list:
     """The effects that act on the layer, as they would change its picture. A group's come with its placement,
     which is theirs alone; any other layer's is part of its render key."""
     active = [[e.kind, e.params] for e in effect_registry.active_effects(layer)]
+    if active and layer.effect_scale != 1.0:
+        active.append(layer.effect_scale)
     return [*active, dataclasses.asdict(layer.transform)] if active and isinstance(layer, GroupLayer) else active
 
 
@@ -1001,7 +1003,7 @@ class Session(TextOps, SelectionOps, MergeOps, GroupOps):
             rgba = to_rgba(original(inputs, torch.tensor(layer.z, dtype=torch.float32, device=device)), layer.net)
         rgba = rgba.reshape(region.height, region.width, 4).clamp(0, 1)
         if through(layer):  # what training compares the layer's original with: the layer as the canvas shows it
-            rgb = effected(rgba, layer, trained_effects(layer), Space(region, layer.transform, short_side(canvas)))[..., :3].clamp(0, 1)
+            rgb = effected(rgba, layer, trained_effects(layer), space_on(region, layer, canvas))[..., :3].clamp(0, 1)
         else:
             rgb = rgba[..., :3]
         return (rgb * 255).round().to(torch.uint8).reshape(region.height, region.width, 3).cpu().numpy()
@@ -2252,7 +2254,7 @@ class Session(TextOps, SelectionOps, MergeOps, GroupOps):
         unmasked = dataclasses.replace(layer, mask=None)  # the mask is applied again on top of the pixels
         rgba = layer_rgba(unmasked, canvas, region, self.ctx, bake_opacity=False)
         pixels = self._rasterized(doc, layer, rgba)
-        pixels.effects, pixels.effects_on = [], True
+        pixels.effects, pixels.effects_on, pixels.effect_scale = [], True, 1.0
         doc.layers[doc.layers.index(layer)] = pixels
         return "Apply effects", None, {}
 
@@ -2269,7 +2271,7 @@ class Session(TextOps, SelectionOps, MergeOps, GroupOps):
         pixels = ImageLayer(
             id=layer.id, name=layer.name, asset=asset, visible=layer.visible, opacity=layer.opacity, blend=layer.blend,
             transform=Transform(), mask=mask, target=layer.target, kind="pixels", clip=layer.clip,
-            effects=[effect_registry.rebase_params(e, layer.transform) for e in layer.effects], effects_on=layer.effects_on, group=layer.group,
+            effects=[effect_registry.rebase_params(e, layer.transform) for e in layer.effects], effects_on=layer.effects_on, effect_scale=layer.effect_scale, group=layer.group,
         )
         return pixels
 
@@ -2459,29 +2461,40 @@ class Session(TextOps, SelectionOps, MergeOps, GroupOps):
     def _op_set_canvas(self, doc, cmd):
         """Change the canvas. `layers` says what happens to what is on it when its size changes:
         "fit" (default) scales the whole arrangement to fit the new canvas, "keep" leaves every
-        layer the size in pixels it was, about the centre."""
+        layer the size in pixels it was: about the centre, or with `offset` [x, y] where the new canvas's
+        top left lies on the old one, in whole pixels, so that its edges move and the art does not."""
         old = (doc.canvas.width_px, doc.canvas.height_px)
         self._adopt_painted(doc)
         mode = cmd.get("layers", "fit")
         if mode not in ("fit", "keep"):
             raise CommandError(f"layers must be fit or keep, got {mode!r}")
+        offset = cmd.get("offset")
+        if offset is not None:
+            if mode != "keep":
+                raise CommandError('an offset goes with layers: "keep"')
+            if not isinstance(offset, (list, tuple)) or len(offset) != 2 or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v != int(v) for v in offset):
+                raise CommandError("offset must be two whole numbers of pixels, [x, y]")
         for key, value in cmd["props"].items():
             if key not in ("width_px", "height_px", "dpi", "background"):
                 raise CommandError(f"unknown canvas property {key!r}")
             setattr(doc.canvas, key, int(value) if key in ("width_px", "height_px") else value)
         new = (doc.canvas.width_px, doc.canvas.height_px)
-        if new != old and min(new) >= 1:
-            self._replace_layers(doc, old, new, min(new[0] / old[0], new[1] / old[1]) if mode == "fit" else 1.0)
+        if min(new) >= 1 and (new != old or offset is not None):
+            self._replace_layers(doc, old, new, min(new[0] / old[0], new[1] / old[1]) if mode == "fit" else 1.0, offset)
         return "Change canvas", None, {}
 
-    def _replace_layers(self, doc, old: tuple[int, int], new: tuple[int, int], zoom: float) -> None:
+    def _replace_layers(self, doc, old: tuple[int, int], new: tuple[int, int], zoom: float, offset=None) -> None:
         """Re-place every layer and mask for a canvas that went from `old` to `new` pixels, so the
-        arrangement is the old one magnified `zoom` times about the centre.
+        arrangement is the old one magnified `zoom` times about the centre. With `offset`, the new canvas's
+        top left on the old one in pixels, it stays where it is under the canvas instead.
 
         Placements are in units of half the canvas height, and an image is fitted to the canvas
         before its own scale applies, so both have to be corrected or everything would shift."""
         k = zoom * old[1] / new[1]  # an old document unit in new document units
         a0, a1 = old[0] / old[1], new[0] / new[1]
+        # and where the old middle comes to lie
+        sx, sy = [(old[n] - new[n] - 2 * offset[n]) / new[1] for n in (0, 1)] if offset is not None else (0.0, 0.0)
+        still = abs(k - 1.0) < 1e-12 and sx == sy == 0.0 and abs(a0 - a1) < 1e-12
 
         def refit(asset: str) -> float:  # how much smaller the canvas fit now draws this image
             w, h = self.ctx.assets.size(asset)
@@ -2493,13 +2506,57 @@ class Session(TextOps, SelectionOps, MergeOps, GroupOps):
             if isinstance(layer, TextLayer):
                 e = new[1] / old[1]  # type is measured in canvas pixels, not in units of the canvas
             t = layer.transform
-            t.tx, t.ty, t.scale = t.tx * k, t.ty * k, t.scale * k * e
+            before = t.scale
+            t.tx, t.ty, t.scale = t.tx * k + sx, t.ty * k + sy, t.scale * k * e
+            # effect sizes are shares of the canvas's short side times the layer's scale: kept what they were beside the art
+            if layer.effects:
+                layer.effect_scale *= zoom * min(old) * before / (min(new) * t.scale)
+                if abs(layer.effect_scale - 1.0) < 1e-9:
+                    layer.effect_scale = 1.0
+                self._refit_points(layer, e)
+            if isinstance(layer, CPPNLayer):
+                for i in layer.net.image_inputs:
+                    if not still and (i.layer or i.fit or abs(a0 - a1) > 1e-12):
+                        aspect, scale, x, y = i.fit or (a0, 1.0, 0.0, 0.0)
+                        i.fit = [aspect, scale * k, x * k + sx, y * k + sy]
+                if layer.train is not None:
+                    layer.train.drawn_patches = [[[x * k + sx, y * k + sy] for x, y in patch] for patch in layer.train.drawn_patches]
             if layer.mask is not None and not layer.mask.layer:  # a mask made from a layer follows that layer
                 m, em = layer.mask.transform, refit(layer.mask.asset)
                 if layer.mask.linked and not isinstance(layer, GroupLayer):  # placed inside the layer, whose own units changed by 1 / e
                     m.tx, m.ty, m.scale = m.tx / e, m.ty / e, m.scale * em / e
                 else:
-                    m.tx, m.ty, m.scale = m.tx * k, m.ty * k, m.scale * k * em
+                    m.tx, m.ty, m.scale = m.tx * k + sx, m.ty * k + sy, m.scale * k * em
+        if doc.selection is not None and not still:
+            doc.selection = marquee.placed(doc.selection, k, sx, sy)
+        ox, oy = doc.canvas.origin or (0.0, 0.0)
+        origin = [ox * k + sx, oy * k + sy]
+        doc.canvas.origin = origin if max(map(abs, origin)) > 1e-12 else None
+        x0, y0, x1, y1 = doc.canvas.reach or (-a0, -1.0, a0, 1.0)
+        reach = [min(x0 * k + sx, -a1), min(y0 * k + sy, -1.0), max(x1 * k + sx, a1), max(y1 * k + sy, 1.0)]
+        doc.canvas.reach = reach if max(abs(v - edge) for v, edge in zip(reach, (-a1, -1.0, a1, 1.0))) > 1e-9 else None
+
+    @staticmethod
+    def _refit_points(layer, units: float) -> None:
+        """Keep the points of a layer's effects where they are in it, its own space's unit now being `units` times as large."""
+        for effect in layer.effects:
+            mod = effect_registry.effects().get(effect.kind)
+            for p in mod.SPEC.params if mod is not None else ():
+                if p.unit == "point" and abs(units - 1.0) > 1e-9 and p.name in effect.params:
+                    effect.params[p.name] = [float(v) / units for v in effect.params[p.name]]
+
+    def surroundings(self, box: tuple[int, int, int, int], width: int, height: int, should_cancel=None) -> np.ndarray:
+        """(height, width, 4) uint8, straight alpha: what the canvas would show if it were `box` [x, y, width,
+        height] of itself, in pixels: the art past its edges, for reframing. The document is left as it is."""
+        x, y, w, h = box
+        doc = copy.deepcopy(self.doc)
+        self._op_set_canvas(doc, {"props": {"width_px": w, "height_px": h}, "layers": "keep", "offset": [x, y]})
+        with torch.no_grad():
+            rgba = composite_region(doc, canvas_region(doc.canvas, width, height), of_doc(self.ctx, doc), should_cancel)
+            if doc.canvas.background:
+                rgba = flatten(rgba, doc.canvas.background)
+                rgba = torch.cat([rgba[..., :3], torch.ones_like(rgba[..., :1])], dim=-1)
+        return (rgba.clamp(0, 1) * 255).round().to(torch.uint8).cpu().numpy()
 
     # ------------------------------------------------------------------ files
 

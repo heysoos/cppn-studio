@@ -809,6 +809,7 @@ def create_app(session: Session, static_dir: Path | None, picker=None, mads_per_
         worker.stop()
 
     worker.spare = engine.draw_step_picture
+    asked: dict = {}  # the newest request for a picture of which only the newest counts
 
     app = FastAPI(title="CPPN Studio", lifespan=lifespan, docs_url=None, redoc_url=None)
     app.add_middleware(LocalOnly)
@@ -968,6 +969,31 @@ def create_app(session: Session, static_dir: Path | None, picker=None, mads_per_
         except CommandError as e:
             return JSONResponse({"message": str(e)}, status_code=404)
         return JSONResponse(data, headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/surroundings")
+    async def surroundings(x: int, y: int, w: int, h: int, width: int, height: int):
+        """The art past the canvas's edges, for reframing: what a canvas of [x, y, w, h] of this one's pixels would
+        show, `width` by `height` pixels large. 409 when a newer one is asked for or an edit comes: ask again."""
+        if not (1 <= w <= 1 << 20 and 1 <= h <= 1 << 20 and 1 <= width <= 4096 and 1 <= height <= 4096):
+            return JSONResponse({"message": "that is no size to draw"}, status_code=400)
+        asked["surroundings"] = mine = object()
+
+        def make():
+            stop = lambda: asked["surroundings"] is not mine or worker.commands_pending  # noqa: E731
+            if stop():
+                return None
+            try:
+                pixels = session.surroundings((x, y, w, h), width, height, stop)
+            except RenderCancelled:
+                return None
+            buf = io.BytesIO()
+            Image.fromarray(pixels, "RGBA").save(buf, format="WEBP", quality=90, method=0)
+            return buf.getvalue()
+
+        data = await asyncio.wrap_future(worker.submit(make, priority=RENDER))
+        if data is None:
+            return JSONResponse({"message": "drawn again later"}, status_code=409)
+        return Response(data, media_type="image/webp", headers={"Cache-Control": "no-store"})
 
     @app.get("/api/layers/{layer_id}/mask")
     async def layer_mask(layer_id: str, size: int = 64):

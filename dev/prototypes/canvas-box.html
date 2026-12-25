@@ -1,0 +1,444 @@
+<!doctype html>
+<!-- Throwaway mockup: resizing the canvas with a box, on a grid that only shows round the pointer. Not app code. -->
+<html lang="en">
+<meta charset="utf-8" />
+<title>Canvas box mockup</title>
+<style>
+  :root { --well: #1b1b1b; --bench: #292929; --raised: #3a3a3a; --line: #444; --ink: #e6e6e6; --dim: #a2a2a2; --accent: #f0a63a; --accent-ink: #1b1b1b; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--well); color: var(--ink); font: 12px "Archivo Variable", "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+  body { display: flex; flex-direction: column; }
+  header, footer { display: flex; align-items: center; gap: 8px; padding: 0 10px; background: var(--bench); flex: none; height: 38px; white-space: nowrap; }
+  footer { height: 28px; color: var(--dim); }
+  .gap { flex: 1; }
+  #stage { position: relative; flex: 1; min-height: 0; }
+  #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #over { touch-action: none; }
+  button { font: inherit; color: var(--ink); background: var(--raised); border: 1px solid transparent; border-radius: 4px; height: 26px; padding: 0 10px; cursor: pointer; }
+  button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); color: var(--accent-ink); }
+  button:disabled { opacity: 0.4; cursor: default; }
+  .seg { display: flex; gap: 1px; } .seg button { border-radius: 0; padding: 0 8px; } .seg button:first-child { border-radius: 4px 0 0 4px; } .seg button:last-child { border-radius: 0 4px 4px 0; }
+  #size { min-width: 210px; font-variant-numeric: tabular-nums; }
+  kbd { font: inherit; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; color: var(--ink); }
+  .demo { color: var(--dim); }
+</style>
+<header>
+  <button id="enter" title="Ctrl+Alt+C">Canvas size</button>
+  <button id="snap" aria-pressed="false">Snap</button>
+  <span class="demo">Grid</span><span class="seg"><button id="g-off">Off</button><button id="g-near">Highlight</button><button id="g-all">On</button></span>
+  <span id="size"></span>
+  <button id="apply" class="primary">Apply</button>
+  <button id="cancel">Cancel</button>
+  <span class="gap"></span>
+  <span class="demo">Mockup only:</span>
+  <button id="print" aria-pressed="true">Print</button>
+  <button id="screen" aria-pressed="false">Screen</button>
+</header>
+<div id="stage"><canvas id="art"></canvas><canvas id="over"></canvas></div>
+<footer id="keys"></footer>
+<script>
+const $ = (id) => document.getElementById(id);
+const DOCS = {
+  print: {
+    unit: "in", per: 300, start: [18, 24], steps: [0.25, 0.5, 1, 2, 6, 12, 24], fine: 1, min: 1, max: 80,
+    named: [[24, 36, "24 × 36 poster"], [18, 24, "18 × 24 poster"], [12, 18, "12 × 18"], [11, 14, "11 × 14"], [16, 20, "16 × 20"], [20, 30, "20 × 30"], [27, 40, "27 × 40"], [8, 10, "8 × 10"], [15, 18, "T-shirt 15 × 18"], [12, 16, "T-shirt 12 × 16"], [12, 12, "Square 12"], [24, 24, "Square 24"], [8.27, 11.69, "A4"], [11.69, 16.54, "A3"], [16.54, 23.39, "A2"], [23.39, 33.11, "A1"], [33.11, 46.81, "A0"]],
+  },
+  screen: {
+    unit: "px", per: 1, start: [1920, 1080], steps: [8, 16, 32, 64, 128, 256, 512, 1024, 2048], fine: 8, min: 64, max: 16384,
+    named: [[1920, 1080, "Full HD"], [2560, 1440, "QHD"], [3840, 2160, "4K"], [1280, 720, "HD"], [7680, 4320, "8K"], [1080, 1080, "Square 1080"], [2160, 2160, "Square 2160"], [1080, 1350, "Post 4:5"], [3000, 2000, "3000 × 2000"], [1024, 1024, "1024"], [2048, 2048, "2048"], [4096, 4096, "4096"]],
+  },
+};
+const RATIOS = [[1, 1], [5, 4], [4, 3], [3, 2], [16, 9], [2, 1]].flatMap(([a, b]) => (a === b ? [[a, b]] : [[a, b], [b, a]]));
+// what a handle moves: x and y, -1 left/top, 1 right/bottom, 0 not at all
+const HANDLES = [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [1, 0], [0, 1], [-1, 0]];
+
+let kind = "print", D = DOCS.print, rect, saved, view = { x: 0, y: 0, z: 1 }, on = true, snap = false;
+let mouse = null, drag = null, caught = null, mods = { alt: false, keep: false, ctrl: false };
+// the grid: off, near (round the pointer and the edge held) or all; the box and the plain view each keep their own
+const GRID = ["near", "all", "off"], show = { box: "near", view: "off" };
+const mode = () => show[on ? "box" : "view"];
+const snaps = () => snap || mods.ctrl; // Ctrl always means snap, never the opposite; the button keeps it on
+let side = 2, swap = 1, base = 0;
+let trail = [], speed = 0, light = 0, pulse = 0, last = performance.now();
+const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const [ACCENT, INK] = [css("--accent"), css("--ink")];
+
+const art = $("art"), over = $("over"), g = over.getContext("2d");
+const grid = document.createElement("canvas"), gg = grid.getContext("2d");
+const fog = document.createElement("canvas"), fg = fog.getContext("2d");
+const W = () => over.clientWidth, H = () => over.clientHeight;
+const sx = (x) => W() / 2 + (x - view.x) * view.z, sy = (y) => H() / 2 + (y - view.y) * view.z;
+const ux = (x) => view.x + (x - W() / 2) / view.z, uy = (y) => view.y + (y - H() / 2) / view.z;
+const step = () => D.steps.find((s) => s * view.z >= 11) ?? D.steps.at(-1);
+
+function fit() { view = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2, z: 0.6 * Math.min(W() / rect.w, H() / rect.h) }; }
+function open(k) {
+  kind = k; D = DOCS[k];
+  rect = { x: -D.start[0] / 2, y: -D.start[1] / 2, w: D.start[0], h: D.start[1] };
+  saved = { ...rect }; drag = caught = null; fit(); chrome();
+}
+
+// ---- the stops
+
+const sizes = () => D.named.flatMap(([w, h, name]) => (w === h ? [{ w, h, name }] : [{ w, h, name }, { w: h, h: w, name: name.replace(/([\d.]+) × ([\d.]+)/, "$2 × $1") }]));
+const ratioOf = (w, h) => RATIOS.find(([a, b]) => Math.abs(w / h / (a / b) - 1) < 0.002);
+/** Sizes of a common shape whose sides are both clean: the good places to stop while scaling up. */
+function shapes() {
+  const k0 = step(), out = [];
+  for (const [a, b] of RATIOS) {
+    const small = Math.min(a, b);
+    const k = Math.max(D.fine, k0 / small);
+    const unit = Math.ceil(k / D.fine - 1e-9) * D.fine;
+    for (let i = 1; i * unit * Math.max(a, b) <= D.max && i < 200; i++) out.push({ w: a * i * unit, h: b * i * unit, ratio: [a, b] });
+  }
+  return out;
+}
+
+/** The size a raw one lands on. `reach` is how many screen pixels one unit of size moves the handle. */
+function land(w, h, dir, keep, reach) {
+  if (!snaps()) return { w, h, kind: "free" };
+  const near = (list, r) => {
+    let best = null, d0 = r;
+    for (const s of list) {
+      const d = Math.hypot(dir[0] ? s.w - w : 0, dir[1] ? s.h - h : 0) * reach;
+      if (d < d0) [best, d0] = [s, d];
+    }
+    return best;
+  };
+  const same = (a, b) => Math.abs(a - b) < 1e-6 * Math.max(a, b);
+  const [w0, h0] = [drag.from.w, drag.from.h];
+  const fits = (s) => (keep ? Math.abs(s.w / s.h / (w0 / h0) - 1) < 0.002 : (dir[0] || same(s.w, h0 && w0)) && (dir[1] || same(s.h, h0)));
+  const full = keep ? [1, 1] : dir;
+  dir = full;
+  const size = near(sizes().filter(fits), 16);
+  if (size) return { ...size, kind: "size" };
+  if (keep) { // a common shape: only its clean sizes; any other: whole steps of the longer side
+    const clean = near(shapes().filter(fits), Infinity);
+    if (clean) return { ...clean, kind: "grid" };
+    const s = step(), k = w0 >= h0 ? Math.max(s, Math.round(w / s) * s) / w0 : Math.max(s, Math.round(h / s) * s) / h0;
+    return { w: w0 * k, h: h0 * k, kind: "grid" };
+  }
+  const list = dir[0] && dir[1] ? shapes() : RATIOS.map(([a, b]) => (dir[0] ? { w: (h * a) / b, h, ratio: [a, b] } : { w, h: (w * b) / a, ratio: [a, b] }));
+  const shape = near(list, 10);
+  if (shape) return { ...shape, kind: "shape" };
+  const s = step(), r = (v) => Math.max(s, Math.round(v / s) * s);
+  return { w: dir[0] ? r(w) : w, h: dir[1] ? r(h) : h, kind: "grid" };
+}
+
+function pull() {
+  const { from, handle, at } = drag;
+  const [px, py] = [ux(mouse[0]) - ux(at[0]), uy(mouse[1]) - uy(at[1])];
+  if (handle < 0) { // the inside: the canvas slides over the art
+    let [dx, dy] = [px, py];
+    if (mods.keep) Math.abs(dx) > Math.abs(dy) ? (dy = 0) : (dx = 0);
+    const s = step();
+    if (snaps()) [dx, dy] = [Math.round(dx / s) * s, Math.round(dy / s) * s];
+    rect = { ...from, x: from.x + dx, y: from.y + dy };
+    caught = null;
+    return;
+  }
+  const dir = HANDLES[handle], two = mods.alt ? 2 : 1;
+  const clamp = (v) => Math.min(D.max, Math.max(D.min, v));
+  let w = clamp(from.w + dir[0] * px * two), h = clamp(from.h + dir[1] * py * two);
+  if (mods.keep) {
+    const k = dir[0] && dir[1] ? (w * from.w + h * from.h) / (from.w ** 2 + from.h ** 2) : dir[0] ? w / from.w : h / from.h;
+    [w, h] = [from.w * k, from.h * k];
+  }
+  const to = land(w, h, dir, mods.keep, view.z / two);
+  const key = `${to.kind}${to.w.toFixed(3)}x${to.h.toFixed(3)}`;
+  if (caught?.key !== key && (to.kind === "size" || to.kind === "shape")) pulse = 1;
+  caught = { ...to, key };
+  rect = place(to.w, to.h);
+}
+/** Where a size lies: the opposite side stays put, or the centre with Alt. */
+function place(w, h, from = drag?.from ?? rect, dir = HANDLES[drag?.handle ?? near(false)] ?? [1, 1]) {
+  const about = (p, s, n, d) => (mods.alt || d === 0 ? p + (s - n) / 2 : d > 0 ? p : p + s - n);
+  return { x: about(from.x, from.w, w, dir[0]), y: about(from.y, from.h, h, dir[1]), w, h };
+}
+const spot = (i, r = rect) => [sx(r.x + (r.w * (HANDLES[i][0] + 1)) / 2), sy(r.y + (r.h * (HANDLES[i][1] + 1)) / 2)];
+/** The handle at the pointer, or with `any` the closest one. */
+function near(tight, from = mouse) {
+  if (!from) return -1;
+  let best = -1, d0 = tight ? 12 : 130;
+  HANDLES.forEach((_, i) => { const [x, y] = spot(i), d = Math.hypot(x - from[0], y - from[1]); if (d < d0) [best, d0] = [i, d]; });
+  return best;
+}
+
+// ---- drawing
+
+/** Every stop of one handle, drawn whole; the fog then keeps only what is round the pointer. */
+function drawGrid(i) {
+  const from = drag?.from ?? rect, dir = HANDLES[i], s = step();
+  const at = (w, h) => { const r = place(w, h, from, dir); return [sx(r.x + (r.w * (dir[0] + 1)) / 2), sy(r.y + (r.h * (dir[1] + 1)) / 2)]; };
+  const c = gg;
+  c.lineWidth = 1; c.font = '11px "Segoe UI", sans-serif'; c.textBaseline = "middle";
+  const px = (v) => Math.round(v) + 0.5;
+  const rule = (x0, y0, x1, y1, a, colour = INK) => {
+    // a dark twin beside it, so it reads over bright art too
+    const [ex, ey] = x0 === x1 ? [1, 0] : [0, 1];
+    c.beginPath(); c.moveTo(x0 + ex, y0 + ey); c.lineTo(x1 + ex, y1 + ey); c.globalAlpha = a * 0.8; c.strokeStyle = "#000"; c.stroke();
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.globalAlpha = a; c.strokeStyle = colour; c.stroke();
+  };
+  const [mx, my] = mouse ?? [-999, -999], all = base > 0.02;
+  for (let n = all ? -Math.ceil(D.max / s) : 1; n * s <= D.max; n++) {
+    const strong = n % 4 === 0 ? 0.34 : 0.15; // on: both ways across the window, whatever is held
+    const stop = at(n * s, n * s), x = dir[0] ? stop[0] : sx(from.x + n * s), y = dir[1] ? stop[1] : sy(from.y + n * s);
+    if ((dir[0] || all) && x > -9 && x < W() + 9) rule(px(x), 0, px(x), H(), strong);
+    if ((dir[1] || all) && y > -9 && y < H() + 9) rule(0, px(y), W(), px(y), strong);
+  }
+  const text = (t, x, y, a, colour = INK) => {
+    if (x < 4 || x + c.measureText(t).width > W() - 4 || a < 0.02) return;
+    c.globalAlpha = a; c.shadowColor = "#000"; c.shadowBlur = 4 * (devicePixelRatio || 1); // a soft halo, not a plate
+    c.fillStyle = colour; c.fillText(t, x, y); c.fillText(t, x, y); c.shadowBlur = 0; c.shadowColor = "transparent";
+  };
+  if (dir[0] && dir[1]) {
+    const [ox, oy] = at(0, 0);
+    const placed = [];
+    const clear = (x, y) => !placed.some(([a, b]) => Math.abs(a - x) < 92 && Math.abs(b - y) < 18) && placed.push([x, y]);
+    for (const z of sizes()) {
+      const [x, y] = at(z.w, z.h), d = Math.hypot(x - mx, y - my);
+      if (d > 320 && !all) continue;
+      const [ax, ay] = [dir[0] * 12, dir[1] * 12];
+      c.globalAlpha = 1; c.strokeStyle = ACCENT; c.lineWidth = 1.5;
+      c.beginPath(); c.moveTo(x - ax, y); c.lineTo(x, y); c.lineTo(x, y - ay); c.stroke(); c.lineWidth = 1;
+      const lx = dir[0] > 0 ? x + 9 : x - 9 - c.measureText(z.name).width, ly = y + dir[1] * 12;
+      if (!(caught?.kind === "size" && caught.name === z.name) && (!all || d < 230) && clear(lx, ly)) text(z.name, lx, ly, all ? Math.min(1, 2 * (1 - d / 230)) : 0.95, ACCENT);
+    }
+    for (const [a, b] of RATIOS) {
+      const [x, y] = at(a, b), n = Math.hypot(x - ox, y - oy), [vx, vy] = [(x - ox) / n, (y - oy) / n];
+      const along = (mx - ox) * vx + (my - oy) * vy, off = Math.abs((mx - ox) * vy - (my - oy) * vx);
+      if (!all && (along < 0 || off > 200)) continue;
+      c.setLineDash([2, 5]); rule(ox + vx * 60, oy + vy * 60, ox + vx * 6000, oy + vy * 6000, 0.55); c.setLineDash([]);
+      if (all) { // named where the line leaves the window
+        const end = Math.min(vx > 0 ? (W() - 34 - ox) / vx : (34 - ox) / vx, vy > 0 ? (H() - 18 - oy) / vy : (18 - oy) / vy);
+        const [ex, ey] = [ox + vx * end, oy + vy * end];
+        if (clear(ex, ey)) text(`${a}:${b}`, ex - 10, ey, 0.9);
+        continue;
+      }
+      const [lx, ly] = [ox + vx * (along - 95), oy + vy * (along - 95)];
+      if (along > 130 && clear(lx, ly)) text(`${a}:${b}`, lx - 8, ly, 0.75);
+    }
+  } else {
+    // a side: the stops are lines across its way
+    const stops = [
+      ...sizes().filter((z) => Math.abs(dir[0] ? z.h - from.h : z.w - from.w) < 1e-6 * from.w).map((z) => [z.w, z.h, z.name, ACCENT]),
+      ...RATIOS.map(([a, b]) => (dir[0] ? [(from.h * a) / b, from.h, `${a}:${b}`, INK] : [from.w, (from.w * b) / a, `${a}:${b}`, INK])),
+    ];
+    const seen = [];
+    for (const [w, h, name, colour] of stops) {
+      const [x, y] = at(w, h), v = dir[0] ? x : y;
+      if (seen.some((o) => Math.abs(o - v) < 2)) continue;
+      const row = seen.filter((o) => Math.abs(o - v) < 90).length; seen.push(v);
+      if (dir[0]) { rule(px(x), 0, px(x), H(), 0.8, colour); text(name, x + 7, my - 34 - row * 18, 0.95, colour); }
+      else { rule(0, px(y), W(), px(y), 0.8, colour); text(name, mx + 26, y - 10, 0.95, colour); }
+    }
+  }
+  c.globalAlpha = 1;
+}
+
+/** Out of the box: the canvas's own grid, its middle and its diagonals, on the canvas only. */
+function drawView() {
+  const c = gg, s = step(), px = (v) => Math.round(v) + 0.5;
+  const [x0, y0, x1, y1] = [sx(rect.x), sy(rect.y), sx(rect.x + rect.w), sy(rect.y + rect.h)];
+  const rule = (ax, ay, bx, by, a) => {
+    const [ex, ey] = ax === bx ? [1, 0] : [0, 1];
+    c.beginPath(); c.moveTo(ax + ex, ay + ey); c.lineTo(bx + ex, by + ey); c.globalAlpha = a * 0.8; c.strokeStyle = "#000"; c.stroke();
+    c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.globalAlpha = a; c.strokeStyle = INK; c.stroke();
+  };
+  c.save(); c.beginPath(); c.rect(x0, y0, x1 - x0, y1 - y0); c.clip(); c.lineWidth = 1;
+  for (let n = 1; n * s < rect.w; n++) rule(px(x0 + n * s * view.z), y0, px(x0 + n * s * view.z), y1, n % 4 ? 0.15 : 0.34);
+  for (let n = 1; n * s < rect.h; n++) rule(x0, px(y0 + n * s * view.z), x1, px(y0 + n * s * view.z), n % 4 ? 0.15 : 0.34);
+  const [mx, my] = [px((x0 + x1) / 2), px((y0 + y1) / 2)];
+  rule(mx, y0, mx, y1, 0.6); rule(x0, my, x1, my, 0.6);
+  c.setLineDash([2, 5]); rule(x0, y0, x1, y1, 0.9); rule(x1, y0, x0, y1, 0.9);
+  c.restore(); c.globalAlpha = 1;
+}
+
+/** What shows of the grid. On: all of it, faint, thinning out away from the canvas. Highlight: round the pointer,
+ *  with a fading tail, and along the edges held. Moving fast opens it wide; slowing down draws it in. */
+function drawFog(now, i) {
+  const dir = HANDLES[i], c = fg, across = !(dir[0] && dir[1]);
+  const spotlight = (x, y, rx, ry, a) => {
+    if (a <= 0) return;
+    c.save(); c.translate(x, y); c.scale(rx, ry);
+    const m = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+    for (const [t, k] of [[0, 1], [0.3, 0.8], [0.6, 0.32], [0.82, 0.08], [1, 0]]) m.addColorStop(t, `rgba(0,0,0,${k * a})`);
+    c.fillStyle = m; c.fillRect(-1, -1, 2, 2); c.restore();
+  };
+  const [cx, cy] = [sx(rect.x + rect.w / 2), sy(rect.y + rect.h / 2)];
+  if (base > 0.01) {
+    const far = Math.hypot(W(), H()) * 0.62, m = c.createRadialGradient(cx, cy, 0, cx, cy, far);
+    for (const [t, k] of [[0, 0.42], [0.45, 0.5], [0.8, 0.3], [1, 0.16]]) m.addColorStop(t, `rgba(0,0,0,${k * base})`);
+    c.fillStyle = m; c.fillRect(0, 0, W(), H());
+  }
+  if (on) {
+    const [x, y] = spot(i), a = (drag ? 0.6 : 0.4) * light;
+    if (dir[0]) spotlight(x, cy, 60, (rect.h * view.z) / 2 + 90, a);
+    if (dir[1]) spotlight(cx, y, (rect.w * view.z) / 2 + 90, 60, a);
+    if (drag && drag.handle >= 0) spotlight(x, y, 90, 90, 0.8 * light);
+  }
+  if (!mouse) return;
+  const r = (drag ? 150 : 110) + Math.min(1, speed / 1.2) * 110;
+  const [kx, ky] = on && across ? (dir[0] ? [1.5, 0.8] : [0.8, 1.5]) : [1, 1];
+  for (const p of trail) spotlight(p.x, p.y, r * 0.7 * kx, r * 0.7 * ky, 0.22 * (1 - (now - p.t) / 700) * light);
+  spotlight(mouse[0], mouse[1], r * kx, r * ky, light);
+}
+
+const say = (v) => (D.unit === "in" ? String(+v.toFixed(2)) : String(Math.round(v)));
+const words = () => {
+  const [w, h] = [rect.w, rect.h], z = sizes().find((s) => Math.abs(s.w - w) < 1e-4 && Math.abs(s.h - h) < 1e-4), r = ratioOf(w, h);
+  return { size: `${say(w)} × ${say(h)} ${D.unit}`, name: z && z.name !== `${say(w)} × ${say(h)}` ? z.name : undefined, ratio: r && `${r[0]}:${r[1]}`, px: `${Math.round(w * D.per)} × ${Math.round(h * D.per)} px` };
+};
+
+function frame(now) {
+  const dt = Math.min(100, now - last); last = now;
+  const dpr = devicePixelRatio || 1;
+  for (const c of [over, grid, fog, art]) {
+    const [w, h] = [Math.round(W() * dpr), Math.round(H() * dpr)];
+    if (c.width !== w || c.height !== h) [c.width, c.height] = [w, h];
+  }
+  for (const c of [g, gg, fg]) { c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W(), H()); }
+  drawArt();
+  const [x0, y0, x1, y1] = [sx(rect.x), sy(rect.y), sx(rect.x + rect.w), sy(rect.y + rect.h)];
+  // off the canvas: hidden, or while resizing, a hint of what is there to be let in
+  g.fillStyle = "#1b1b1b"; g.globalAlpha = on ? 0.8 : 1;
+  g.beginPath(); g.rect(0, 0, W(), H()); g.rect(x0, y0, x1 - x0, y1 - y0); g.fill("evenodd"); g.globalAlpha = 1;
+
+  speed *= Math.exp(-dt / 160); pulse *= Math.exp(-dt / 130);
+  trail = trail.filter((p) => now - p.t < 700);
+  // the stops are those of the handle held, or last near the pointer
+  const next = drag ? (drag.handle < 0 ? side : drag.handle) : near(false);
+  if (next >= 0 && next !== side) [side, swap] = [next, 0.15];
+  swap += (1 - swap) * (1 - Math.exp(-dt / 120));
+  const ease = 1 - Math.exp(-dt / 110);
+  light += ((mode() === "off" ? 0 : drag ? 1 : 0.75) - light) * ease;
+  base += ((mode() === "all" ? 1 : 0) - base) * ease;
+  if (light > 0.01) {
+    on ? drawGrid(side) : drawView();
+    drawFog(now, side);
+    gg.save(); gg.setTransform(1, 0, 0, 1, 0, 0); gg.globalCompositeOperation = "destination-in"; gg.drawImage(fog, 0, 0); gg.restore();
+    g.globalAlpha = on ? swap : 1; g.drawImage(grid, 0, 0, W(), H()); g.globalAlpha = 1;
+  }
+  if (on) {
+    const hit = drag && caught && (caught.kind === "size" || caught.kind === "shape");
+    if (pulse > 0.02) { g.strokeStyle = ACCENT; g.globalAlpha = pulse * 0.6; g.lineWidth = 1 + 8 * pulse; g.strokeRect(x0, y0, x1 - x0, y1 - y0); g.globalAlpha = 1; }
+    g.strokeStyle = ACCENT; g.lineWidth = hit ? 2 : 1; g.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    HANDLES.forEach((_, n) => {
+      const [x, y] = spot(n); g.fillStyle = drag?.handle === n ? ACCENT : "#1b1b1b"; g.lineWidth = 1.5;
+      g.beginPath(); g.rect(x - 4, y - 4, 8, 8); g.fill(); g.stroke();
+    });
+    if (drag && mouse) {
+      const t = words(), main = t.size, sub = [t.name, t.ratio, D.unit === "in" && t.px].filter(Boolean).join(" · ");
+      g.font = '600 13px "Segoe UI", sans-serif'; const w1 = g.measureText(main).width;
+      g.font = '11px "Segoe UI", sans-serif'; const w = Math.max(w1, g.measureText(sub).width) + 20, h = sub ? 42 : 26;
+      // on the canvas's side of the pointer: the next stops are on the other
+      const [dx, dy] = HANDLES[drag.handle] ?? [-1, -1], inX = dx > 0 ? -w - 22 : dx < 0 ? 22 : -w / 2, inY = dy > 0 ? -h - 22 : dy < 0 ? 22 : 22;
+      const x = Math.max(6, Math.min(W() - w - 6, mouse[0] + inX)), y = Math.max(6, Math.min(H() - h - 6, mouse[1] + inY));
+      g.fillStyle = "rgba(41,41,41,.96)"; g.strokeStyle = hit ? ACCENT : "#444"; g.lineWidth = 1;
+      g.beginPath(); g.roundRect(x, y, w, h, 5); g.fill(); g.stroke();
+      g.textBaseline = "middle"; g.fillStyle = hit ? ACCENT : INK; g.font = '600 13px "Segoe UI", sans-serif'; g.fillText(main, x + 10, y + 14);
+      g.fillStyle = "#a2a2a2"; g.font = '11px "Segoe UI", sans-serif'; g.fillText(sub, x + 10, y + 30);
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+// a small pattern without edges, standing in for CPPN layers
+const gl = art.getContext("webgl", { preserveDrawingBuffer: true });
+const program = gl.createProgram();
+for (const type of [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER]) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, type === gl.VERTEX_SHADER ? "attribute vec2 p;void main(){gl_Position=vec4(p,0,1);}" : `precision highp float;uniform vec4 v;uniform vec2 c;
+    vec4 th(vec4 x){return (exp(x)-exp(-x))/(exp(x)+exp(-x));}
+    void main(){vec2 q=(vec2(gl_FragCoord.x,v.y-gl_FragCoord.y)-v.xy*.5)/v.z+c;float r=length(q);
+      vec4 a=vec4(sin(1.7*q.x+q.y*.6),sin(q.y*1.3-q.x*.4),sin(2.6*r),cos(1.1*q.y-2.*q.x));
+      vec4 b=th(vec4(dot(a,vec4(1.2,-.8,.9,.3)),dot(a,vec4(-.5,1.4,.6,-1.)),dot(a,vec4(.9,.7,-1.3,.6)),dot(a,vec4(-1.1,.2,.5,1.2))));
+      vec4 d=sin(vec4(dot(b,vec4(2.,1.1,-1.4,.7)),dot(b,vec4(-1.2,2.1,.8,1.5)),dot(b,vec4(.6,-1.7,1.9,-1.1)),dot(b,vec4(1.5,.4,1.,-2.)))*1.3);
+      vec3 o=.5+.5*vec3(.9*d.x-.3*d.w,.5*d.x+.5*d.y-.2*d.z,.2*d.x+.7*d.z+.3*d.w);gl_FragColor=vec4(pow(clamp(o,0.,1.),vec3(1.25)),1.);}`);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s));
+  gl.attachShader(program, s);
+}
+gl.linkProgram(program); gl.useProgram(program);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.bindAttribLocation(program, 0, "p"); gl.vertexAttribPointer(gl.getAttribLocation(program, "p"), 2, gl.FLOAT, false, 0, 0);
+function drawArt() {
+  const dpr = devicePixelRatio || 1, k = D.start[1] / 5; // the pattern's own unit
+  gl.viewport(0, 0, art.width, art.height);
+  gl.uniform4f(gl.getUniformLocation(program, "v"), art.width, art.height, view.z * dpr * k, 0);
+  gl.uniform2f(gl.getUniformLocation(program, "c"), view.x / k, view.y / k);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+// ---- input
+
+function chrome() {
+  const t = words();
+  $("size").textContent = [t.size, t.name ?? t.ratio].filter(Boolean).join(" · ");
+  $("snap").setAttribute("aria-pressed", snaps());
+  for (const k of ["off", "near", "all"]) $("g-" + k).setAttribute("aria-pressed", mode() === k);
+  $("enter").setAttribute("aria-pressed", on);
+  for (const id of ["snap", "apply", "cancel"]) $(id).disabled = !on;
+  $("print").setAttribute("aria-pressed", kind === "print"); $("screen").setAttribute("aria-pressed", kind === "screen");
+  $("keys").innerHTML = on
+    ? "<span>Drag a side or corner · <kbd>Shift</kbd> keeps proportions · <kbd>Alt</kbd> from the centre · Drag inside moves · <kbd>Ctrl</kbd> snaps · <kbd>G</kbd> grid · <kbd>Enter</kbd> apply · <kbd>Esc</kbd> cancel · Wheel zooms</span>"
+    : "<span><kbd>Ctrl+Alt+C</kbd> Canvas size · <kbd>G</kbd> grid</span>";
+}
+function cursor() {
+  const i = drag ? drag.handle : near(true);
+  const inside = mouse && ux(mouse[0]) > rect.x && ux(mouse[0]) < rect.x + rect.w && uy(mouse[1]) > rect.y && uy(mouse[1]) < rect.y + rect.h;
+  over.style.cursor = !on ? "default" : i >= 0 ? (i > 3 ? (i % 2 ? "ew-resize" : "ns-resize") : i % 2 ? "nesw-resize" : "nwse-resize") : inside ? "move" : "default";
+  return inside;
+}
+const modsOf = (e) => { mods = { alt: e.altKey, keep: e.shiftKey, ctrl: e.ctrlKey }; };
+function finish(keep) { if (!keep) rect = { ...saved }; saved = { ...rect }; drag = caught = null; on = false; fit(); chrome(); cursor(); }
+
+over.addEventListener("pointermove", (e) => {
+  modsOf(e);
+  const p = [e.offsetX, e.offsetY], now = performance.now();
+  if (mouse) {
+    const d = Math.hypot(p[0] - mouse[0], p[1] - mouse[1]);
+    speed = Math.max(speed * 0.8, d / Math.max(8, now - (trail.at(-1)?.t ?? now - 16)));
+    trail.push({ x: mouse[0], y: mouse[1], t: now }); if (trail.length > 40) trail.shift();
+  }
+  mouse = p;
+  if (drag) pull();
+  cursor(); chrome();
+});
+over.addEventListener("pointerdown", (e) => {
+  if (!on || e.button) return;
+  mouse = [e.offsetX, e.offsetY]; modsOf(e);
+  const handle = near(true);
+  if (handle < 0 && !cursor()) return;
+  over.setPointerCapture(e.pointerId);
+  drag = { handle, from: { ...rect }, at: mouse }; caught = null;
+});
+const release = () => { drag = caught = null; cursor(); chrome(); };
+over.addEventListener("pointerup", release);
+over.addEventListener("pointercancel", release);
+over.addEventListener("pointerleave", () => { if (!drag) mouse = null; });
+over.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  if (drag) return; // the grid must not change under the hand
+  const [x, y] = [ux(e.offsetX), uy(e.offsetY)];
+  view.z *= Math.exp(-e.deltaY * 0.0012);
+  view.x = x - (e.offsetX - W() / 2) / view.z; view.y = y - (e.offsetY - H() / 2) / view.z;
+}, { passive: false });
+addEventListener("keydown", (e) => {
+  if (e.key === "Alt") e.preventDefault();
+  if (e.ctrlKey && e.altKey && e.code === "KeyC") { e.preventDefault(); on = true; }
+  else if (on && e.key === "Enter") { e.preventDefault(); return finish(true); }
+  else if (on && e.key === "Escape") return finish(false);
+  else if (e.code === "KeyG" && !e.ctrlKey && !e.repeat) show[on ? "box" : "view"] = GRID[(GRID.indexOf(mode()) + 1) % 3];
+  modsOf(e); if (drag) pull(); chrome();
+});
+addEventListener("keyup", (e) => { modsOf(e); if (drag) pull(); chrome(); });
+const press = (id, f) => $(id).addEventListener("click", (e) => { f(); e.currentTarget.blur(); chrome(); });
+press("enter", () => (on = true)); press("snap", () => (snap = !snap));
+for (const k of ["off", "near", "all"]) press("g-" + k, () => (show[on ? "box" : "view"] = k));
+press("apply", () => finish(true)); press("cancel", () => finish(false));
+press("print", () => { on = true; open("print"); }); press("screen", () => { on = true; open("screen"); });
+open("print"); requestAnimationFrame(frame);
+</script>
+</html>

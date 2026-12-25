@@ -3,7 +3,7 @@
 import { reachesOf, unitsOf, type Node, type ShownDoc, type Unit } from "../layers/stack";
 import { blendOf, isGroup } from "../layers/tree";
 import type { Affine, Doc, EffectSpec, Frame, Layer, Region, Transform } from "../protocol";
-import { canvasRect, fillsGaps, hidesBelow, isFresh, keepWhole, MIN_DENSITY_RATIO, paddedRegion, PADDING, showWhole, wantedRegion, type Cached, type View } from "../render/scheduler";
+import { canvasRect, fillsGaps, hidesBelow, isFresh, keepWhole, MAX_SIDE, MIN_DENSITY_RATIO, paddedRegion, PADDING, showWhole, wantedRegion, type Cached, type View } from "../render/scheduler";
 import { compose, covers, IDENTITY, imageOf, invert, layerLookup, layerSpace, localAffine, maskAffine, maskAfter, maskLookup, maskSpace, near, pictureAfter, placementNow, regionUv, toMat3, type Rendered } from "./affine";
 import { EffectFailed, EffectRunner, effectKey, planPasses } from "../effects/runner";
 import { effectsFollow, layerReach, shortSide } from "../effects/space";
@@ -38,6 +38,7 @@ type Level = { spare: (used: Target) => Target; done: (target: Target) => void }
 type GroupPicture = { tex: WebGLTexture; of: Signature; bytes: number; region?: Region; drawn?: Region };
 
 /** How much of the graphics card the pictures of groups may take from one frame to the next. */
+const CENTRE: readonly number[] = [0, 0];
 const GROUP_BYTES = 256 * 2 ** 20;
 type RGB = [number, number, number];
 export type Chrome = { well: RGB; checkA: RGB; checkB: RGB };
@@ -132,6 +133,7 @@ export class Compositor {
   /** The view being composited: where the screen-space live stroke sits. */
   private window: Window = { cx: 0, cy: 0, halfX: 1, halfY: 1 };
   private short = 2; // the canvas's short side (canvas units): effect sizes are shares of it
+  private origin: readonly number[] = CENTRE; // where patterns laid on the canvas start
   private readonly presentProgram: Program;
   private readonly floatTargets: boolean;
   private readonly white: WebGLTexture;
@@ -617,7 +619,7 @@ export class Compositor {
     const now = placementNow(layer, raster);
     const follows = effectsFollow(layer.effects, this.effectCatalogue, raster.transform, now);
     const placed = follows ? lookup : regionUv(raster.region);
-    const key = effectKey(layer, raster.serial, [strokes, this.short, follows ? null : now]);
+    const key = effectKey(layer, raster.serial, [strokes, this.short * (layer.effect_scale ?? 1), ...this.origin, follows ? null : now]);
     const cached = this.effected.get(layer.id);
     if (cached?.key === key) return { tex: cached.tex, lookup: placed };
 
@@ -633,7 +635,7 @@ export class Compositor {
       this.bindSource(this.sourceProgram, layer, raster, live, lookup);
       gl.uniformMatrix3fv(this.sourceProgram.loc("uGridUv"), false, toMat3(follows ? IDENTITY : compose(lookup, invert(placed))));
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      const out = this.effects.run(source.tex, width, height, layer.effects, raster.region, follows ? raster.transform : now, this.short);
+      const out = this.effects.run(source.tex, width, height, layer.effects, raster.region, follows ? raster.transform : now, this.short * (layer.effect_scale ?? 1), this.origin);
       if (out !== source.tex) this.effects.release(source.tex);
       this.dropEffected(layer.id);
       this.effected.set(layer.id, { key, tex: out });
@@ -767,7 +769,7 @@ export class Compositor {
     const [x0, y0, x1, y1] = [Math.max(c.x0, w.cx - halfX), Math.max(c.y0, w.cy - halfY), Math.min(c.x1, w.cx + halfX), Math.min(c.y1, w.cy + halfY)];
     if (x1 <= x0 || y1 <= y0) return null;
     const seen = { x0, y0, x1, y1, width: Math.max(1, Math.round(((x1 - x0) / (2 * halfX)) * width)), height: Math.max(1, Math.round(((y1 - y0) / (2 * halfY)) * height)) };
-    const drawn = spareRoom ? paddedRegion(seen, (PADDING * Math.max(x1 - x0, y1 - y0)) / shortSide(doc.canvas), doc) : seen;
+    const drawn = spareRoom ? paddedRegion(seen, (PADDING * Math.max(x1 - x0, y1 - y0)) / shortSide(doc.canvas), doc, MAX_SIDE, c) : seen;
     return { seen, drawn, region: paddedRegion(drawn, reach, doc) };
   }
 
@@ -800,7 +802,7 @@ export class Compositor {
     const { layer, key } = node;
     const { grid } = this;
     const passes = layer.effects_on ? planPasses(layer.effects, this.effectCatalogue, this.effects.failed).length : 0;
-    const holds = [this.short, this.effectCatalogue, this.effects.failed.size, doc.canvas.width_px / doc.canvas.height_px, ...node.kids.flatMap((u) => this.unitFrom(u, live))];
+    const holds = [this.short, ...this.origin, this.effectCatalogue, this.effects.failed.size, doc.canvas.width_px / doc.canvas.height_px, ...node.kids.flatMap((u) => this.unitFrom(u, live))];
     const old = this.groupPictures.get(key);
     const again = (picture: GroupPicture) => {
       this.groupPictures.delete(key);
@@ -816,7 +818,7 @@ export class Compositor {
     }
     const at = this.around(doc, layerReach(layer, this.effectCatalogue), live && grid.window === this.window);
     if (!at) return null;
-    const of = [...holds, JSON.stringify([layer.effects, layer.transform])];
+    const of = [...holds, JSON.stringify([layer.effects, layer.transform, layer.effect_scale])];
     if (old?.region && old.drawn && same(old.of, of) && serves(old.drawn, old.region, at.seen, at.region)) return again(old);
     const gl = this.gl;
     const { region } = at;
@@ -834,7 +836,7 @@ export class Compositor {
     this.grid = grid;
     let tex: WebGLTexture;
     try {
-      tex = this.effects.run(source.tex, width, height, layer.effects, region, layer.transform, this.short);
+      tex = this.effects.run(source.tex, width, height, layer.effects, region, layer.transform, this.short * (layer.effect_scale ?? 1), this.origin);
     } catch (e) {
       this.effects.release(source.tex);
       if (!(e instanceof EffectFailed)) throw e;
@@ -980,6 +982,7 @@ export class Compositor {
     this.window = view;
     this.grid = { window: view, width, height };
     this.short = shortSide(doc.canvas);
+    this.origin = doc.canvas.origin ?? CENTRE;
     const all = this.unitsShown(doc, live);
     const units = all.slice(this.topmostCover(all, doc)); // nothing under what hides it is drawn: it would not show
     this.effects.keepFree = doc.layers.some(isGroup) ? 8 : 4; // each level of groups takes two or three at once
@@ -990,7 +993,7 @@ export class Compositor {
     let keep = 0;
     let signatures: Signature[] = [];
     if (live) {
-      const frame: Signature = [view.cx, view.cy, view.halfX, view.halfY, this.short, this.effectCatalogue, this.effects.failed.size, this.maskOnly];
+      const frame: Signature = [view.cx, view.cy, view.halfX, view.halfY, this.short, ...this.origin, this.effectCatalogue, this.effects.failed.size, this.maskOnly];
       signatures = units.map((unit) => this.unitFrom(unit, true));
       const before = this.last && same(this.last.frame, frame) ? this.last.groups : [];
       if (!before.length) this.kept = null;
@@ -1070,7 +1073,7 @@ export class Compositor {
     const gl = this.gl;
     const [width, height] = [Math.max(1, this.canvas.width), Math.max(1, this.canvas.height)];
     const window: Window = { cx: view.cx, cy: view.cy, halfX: view.width / 2 / view.zoom, halfY: view.height / 2 / view.zoom };
-    const held = { targets: this.targets, readback: this.readback, last: this.last, kept: this.kept, onScreen: this.onScreen, size: this.size, window: this.window, short: this.short, overlay: this.overlay, maskOnly: this.maskOnly };
+    const held = { targets: this.targets, readback: this.readback, last: this.last, kept: this.kept, onScreen: this.onScreen, size: this.size, window: this.window, short: this.short, origin: this.origin, overlay: this.overlay, maskOnly: this.maskOnly };
     const bound = { fbo: gl.getParameter(gl.FRAMEBUFFER_BINDING) as WebGLFramebuffer | null, viewport: gl.getParameter(gl.VIEWPORT) as Int32Array, program: gl.getParameter(gl.CURRENT_PROGRAM) as WebGLProgram | null, unit: gl.getParameter(gl.ACTIVE_TEXTURE) as number };
     const effected = other ? [...this.effected] : [];
     if (other) this.effected.clear();

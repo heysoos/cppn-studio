@@ -100,6 +100,21 @@ def pictures(selection: dict | None) -> list[str]:
     return [p["asset"] for p in [selection, *selection.get("more", ())] if p["shape"] == "pixels"] if selection else []
 
 
+def placed(selection: dict, scale: float, x: float, y: float) -> dict:
+    """The selection with every point p of it moved to scale * p + (x, y), as the art is when the canvas is reframed."""
+
+    def one(part: dict) -> dict:
+        if "matrix" in part:
+            return {**part, "matrix": _compose([scale, 0.0, 0.0, scale, x, y], part["matrix"])}
+        x0, y0, x1, y1 = part["box"]
+        return {**part, "box": [scale * x0 + x, scale * y0 + y, scale * x1 + x, scale * y1 + y]}
+
+    out = one(selection)
+    if "more" in out:
+        out["more"] = [one(part) for part in out["more"]]
+    return out
+
+
 def _inside(part: dict, x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
     if "matrix" in part:  # back into the shape's own space
         a, b, c, d, e, f = part["matrix"]

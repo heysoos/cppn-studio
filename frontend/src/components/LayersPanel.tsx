@@ -8,7 +8,7 @@ import { chooseImages, onFrame, send } from "../net/socket";
 import { placeMenu } from "../place";
 import type { Command, Layer } from "../protocol";
 import { helpAttrs } from "../kit/help";
-import { canvasRect } from "../render/scheduler";
+import { pictureRegion } from "../render/scheduler";
 import { drawOwnLook, lookKey, rawPicture, type RawPicture } from "../render/ownLook";
 import { thumbAsk } from "../render/thumbs";
 import { isSoloing, soloShows, toggleSolo } from "../solo";
@@ -106,7 +106,7 @@ export function Thumb({ layer, view = "list", painting, onPick, attrs }: { layer
       setGot((n) => n + 1);
     });
     // wait for the big render to go first; thumbnails are the least urgent thing on screen
-    const timer = window.setTimeout(() => send({ type: "render", layer: layer.id, kind: "thumb", region: { ...canvasRect(doc), width, height }, req: ask.req, slot: ask.slot }), 300);
+    const timer = window.setTimeout(() => send({ type: "render", layer: layer.id, kind: "thumb", region: pictureRegion(doc, width, height), req: ask.req, slot: ask.slot }), 300);
     return () => {
       window.clearTimeout(timer);
       off();

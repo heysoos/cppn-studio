@@ -38,6 +38,12 @@ class Canvas:
     height_px: int
     dpi: float = 300.0
     background: str | None = None  # "#rrggbb", or None for transparent
+    # where effects laid on the canvas (Grain, Pixelate, Halftone, Dither) start their pattern, in document
+    # coordinates, once reframing has moved it with the art; None: the middle of the canvas
+    origin: list[float] | None = None
+    # [x0, y0, x1, y1] in document coordinates: how far past the canvas effects may read, once art was cropped
+    # away there (a Mirror still reflects it); None: to the canvas's edge
+    reach: list[float] | None = None
 
     @property
     def aspect(self) -> float:
@@ -119,6 +125,10 @@ class ImageInputSpec:
     # applied), live like a mask made from a layer. Never the layer reading it.
     layer: str = ""
     channels: str = "grey"  # "grey" (one input) | "rgb" (three) | "rgba" (four)
+    # The canvas it was fitted to, kept when the canvas is changed so that the art stays: [aspect, scale, x, y].
+    # An image is fitted to a canvas of that aspect; a layer's picture is read at scale * p + (x, y) for the
+    # point p of the layer's space. None: the canvas as it is, [its aspect, 1, 0, 0].
+    fit: list[float] | None = None
 
 
 @dataclass
@@ -314,6 +324,7 @@ class CPPNLayer:
     clip: bool = False  # clipped to the layer below: it shows only where that layer does (a clipping mask)
     effects: list[Effect] = field(default_factory=list)  # applied in order, after the layer is drawn
     effects_on: bool = True  # the whole stack on or off, keeping each effect's own eye
+    effect_scale: float = 1.0  # times each effect's size: what keeps it beside the art when the canvas is reframed
     group: str = ""  # the id of the group it is in; empty: none
     train: TrainSpec | None = None
     trained_steps: int = 0  # training steps behind the current weights; 0 = straight from the seed
@@ -341,6 +352,7 @@ class ImageLayer:
     clip: bool = False  # clipped to the layer below: it shows only where that layer does (a clipping mask)
     effects: list[Effect] = field(default_factory=list)  # applied in order, after the layer is drawn
     effects_on: bool = True  # the whole stack on or off, keeping each effect's own eye
+    effect_scale: float = 1.0  # times each effect's size: what keeps it beside the art when the canvas is reframed
     group: str = ""  # the id of the group it is in; empty: none
 
 
@@ -378,6 +390,7 @@ class FillLayer:
     clip: bool = False  # clipped to the layer below: it shows only where that layer does (a clipping mask)
     effects: list[Effect] = field(default_factory=list)  # applied in order, after the layer is drawn
     effects_on: bool = True  # the whole stack on or off, keeping each effect's own eye
+    effect_scale: float = 1.0  # times each effect's size: what keeps it beside the art when the canvas is reframed
     group: str = ""  # the id of the group it is in; empty: none
 
 
@@ -429,6 +442,7 @@ class TextLayer:
     clip: bool = False  # clipped to the layer below: it shows only where that layer does (a clipping mask)
     effects: list[Effect] = field(default_factory=list)  # applied in order, after the layer is drawn
     effects_on: bool = True  # the whole stack on or off, keeping each effect's own eye
+    effect_scale: float = 1.0  # times each effect's size: what keeps it beside the art when the canvas is reframed
     group: str = ""  # the id of the group it is in; empty: none
 
 
@@ -454,6 +468,7 @@ class GroupLayer:
     clip: bool = False  # clipped to the layer below: it shows only where that layer does (a clipping mask)
     effects: list[Effect] = field(default_factory=list)  # applied in order, to the group's finished picture
     effects_on: bool = True  # the whole stack on or off, keeping each effect's own eye
+    effect_scale: float = 1.0  # times each effect's size: what keeps it beside the art when the canvas is reframed
     group: str = ""  # the id of the group it is in; empty: none
 
 

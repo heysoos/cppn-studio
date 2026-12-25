@@ -199,7 +199,7 @@ export class EffectRunner {
    * with `release` when done with it. Changes the bound framebuffer, program, viewport and
    * texture units 0 and 1 (and 2 up for an effect with a lookup table); unit 0 is left active.
    */
-  run(input: WebGLTexture, width: number, height: number, stack: Effect[], region: Region, transform: Transform, short: number): WebGLTexture {
+  run(input: WebGLTexture, width: number, height: number, stack: Effect[], region: Region, transform: Transform, short: number, origin?: readonly number[]): WebGLTexture {
     const gl = this.gl;
     const grid = { ...region, width, height }; // a rough first picture has fewer pixels than its region asks for
     let current = null as Target | null; // null: still the input
@@ -208,7 +208,7 @@ export class EffectRunner {
     for (const effect of stack) {
       const spec = effect.enabled && !this.broken.has(effect.kind) ? this.catalogue[effect.kind] : undefined;
       if (!spec) continue;
-      const uniforms = resolveParams(spec, effect.params, grid, transform, short);
+      const uniforms = resolveParams(spec, effect.params, grid, transform, short, origin);
       const orig: Target | null = current;
       for (let i = 0; i < spec.passes.length; i++) {
         let pass: Pass | null;

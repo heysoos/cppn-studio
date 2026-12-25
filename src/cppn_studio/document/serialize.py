@@ -92,6 +92,10 @@ def _has_evenlab(data: dict) -> bool:
     return any("evenlab" in (net.get("output"), net.get("gradient_space")) for net in (layer.get("net") or {} for layer in data["layers"]))
 
 
+def _has_reframed(data: dict) -> bool:
+    return "origin" in data["canvas"] or "reach" in data["canvas"] or any("effect_scale" in layer for layer in data["layers"]) or any("fit" in i for layer in data["layers"] for i in (layer.get("net") or {}).get("image_inputs", ()))
+
+
 NEW_OPTIMISERS = ("muon", "madam", "langevin")
 OPTIMISER_DEFAULTS = {
     f.name: f.default
@@ -108,6 +112,7 @@ NEEDS_SCHEMA = (
     (15, _has_optimiser),  # 15: the optimisers Muon, Madam and Langevin, optimiser settings, weight constraints
     (16, _has_repeat_direction),  # 16: Repeat in one direction, or with tiles that are not square
     (17, _has_evenlab),  # 17: the Evenlab output, and palettes mixed in Evenlab
+    (18, _has_reframed),  # 18: what a reframed canvas keeps (Canvas.origin and .reach, a layer's effect_scale, ImageInputSpec.fit)
 )
 NEWEST_SCHEMA = max(SCHEMA_VERSION, *(schema for schema, _ in NEEDS_SCHEMA))
 
@@ -117,11 +122,19 @@ MIX_DEFAULTS = {f.name: f.default for f in dataclasses.fields(Objective) if f.na
 
 
 def _leave_out_empty(data: dict) -> None:
+    for name in ("origin", "reach"):
+        if data["canvas"][name] is None:
+            del data["canvas"][name]
+    for i in (i for layer in data["layers"] for i in (layer.get("net") or {}).get("image_inputs", ())):
+        if i["fit"] is None:
+            del i["fit"]
     for layer in data["layers"]:
         if "net" in layer and not layer["net"]["init_groups"]:
             del layer["net"]["init_groups"]
         if not layer["group"]:
             del layer["group"]
+        if layer["effect_scale"] == 1.0:
+            del layer["effect_scale"]
         for name, value in OPTIMISER_DEFAULTS.items():
             if layer.get("train") and layer["train"][name] == value:
                 del layer["train"][name]
@@ -544,6 +557,8 @@ def _validate_net(spec: NetworkSpec, z: list[float], fail) -> None:
             fail(f"an image input's channels must be one of {IMAGE_INPUT_CHANNELS}, got {i.channels!r}")
         if not i.layer and not i.asset:
             fail("an image input needs an image or a layer to be made from")
+        if i.fit is not None and (not isinstance(i.fit, (list, tuple)) or len(i.fit) != 4 or not _finite(*i.fit) or i.fit[0] <= 0 or i.fit[1] <= 0):
+            fail("an image input's fit must be [aspect, scale, x, y], with aspect and scale above 0")
     if not isinstance(spec.activations, list) or any(a not in LAYER_ACTIVATIONS for a in spec.activations):
         fail(f"each layer's activation must be one of {LAYER_ACTIVATIONS}")
     if len(spec.activations) > MAX_DEPTH:
@@ -812,6 +827,10 @@ def _validate_sources(doc: Document) -> None:
 
 def validate(doc: Document) -> None:
     """Raise DocumentError naming the layer and field of the first problem found."""
+    for name, count in (("origin", 2), ("reach", 4)):
+        value = getattr(doc.canvas, name)
+        if value is not None and (not isinstance(value, (list, tuple)) or len(value) != count or not _finite(*value)):
+            raise DocumentError(f"the canvas's {name} must be {count} finite numbers")
     if doc.canvas.width_px < 1 or doc.canvas.height_px < 1:
         raise DocumentError("canvas width and height must be at least 1 pixel")
     if not _finite(doc.canvas.dpi) or doc.canvas.dpi <= 0:

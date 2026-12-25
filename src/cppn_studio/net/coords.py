@@ -38,6 +38,15 @@ def canvas_region(canvas: Canvas, width: int | None = None, height: int | None =
     )
 
 
+def read_region(canvas: Canvas) -> Region:
+    """What effects may read: the canvas, and what was cropped off it (Canvas.reach). Its size in pixels is the canvas's."""
+    c = canvas_region(canvas)
+    if canvas.reach is None:
+        return c
+    x0, y0, x1, y1 = canvas.reach
+    return Region(min(c.x0, x0), min(c.y0, y0), max(c.x1, x1), max(c.y1, y1), c.width, c.height)
+
+
 def pixel_size(region: Region) -> float:
     return (region.x1 - region.x0) / region.width
 

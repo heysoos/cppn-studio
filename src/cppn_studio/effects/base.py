@@ -87,6 +87,7 @@ class Space:
     region: Region
     transform: Transform
     short: float = 2.0
+    origin: tuple[float, float] = (0.0, 0.0)  # where patterns laid on the document start (Canvas.origin)
 
     def px(self, size: float) -> float:
         """A size (a share of the canvas's short side) to pixels."""
@@ -105,6 +106,11 @@ class Space:
     def angle(self, a: float) -> float:
         """A layer-space orientation to the pixel grid's (rows increase with y, so no flip)."""
         return a + self.transform.rotation
+
+
+def space_on(region: Region, layer, canvas: Canvas) -> Space:
+    """The space of a layer's effects, drawn over `region` of `canvas`."""
+    return Space(region, layer.transform, short_side(canvas) * layer.effect_scale, tuple(canvas.origin or (0.0, 0.0)))
 
 
 def reach_of(reach, params: dict) -> float:
@@ -217,7 +223,7 @@ def resolve(spec: EffectSpec, params: dict, space: Space) -> dict:
 
     Sizes become pixels, angles pixel-grid orientations, points (col, row); a choice becomes its
     index, a colour "#rrggbb" a float triple, a flag a bool; curves are passed on (a copy). `doc_origin`
-    is always added: the document's (0, 0) as (col, row) of the region's pixels.
+    is always added: where the document's patterns start, its (0, 0) unless the canvas was reframed, as (col, row) of the region's pixels.
     """
     out: dict = {}
     for p in spec.params:
@@ -242,5 +248,6 @@ def resolve(spec: EffectSpec, params: dict, space: Space) -> dict:
     # Where the document's origin falls in the region's pixels, for effects whose pattern sits on the
     # document (Grain, Pixelate, Halftone, Dither): panning or zooming then moves the pattern with the picture.
     r = space.region
-    out["doc_origin"] = (-r.x0 * r.width / (r.x1 - r.x0), -r.y0 * r.height / (r.y1 - r.y0))
+    (ox, oy) = space.origin
+    out["doc_origin"] = ((ox - r.x0) * r.width / (r.x1 - r.x0), (oy - r.y0) * r.height / (r.y1 - r.y0))
     return out

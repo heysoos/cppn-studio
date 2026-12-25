@@ -18,6 +18,20 @@ export function canvasRect(doc: Doc): Rect {
   return { x0: -aspect, y0: -1, x1: aspect, y1: 1 };
 }
 
+/** What effects may read: the canvas, and what was cropped off it. The twin of the engine's coords.read_region. */
+export function readRect(doc: Doc): Rect {
+  const c = canvasRect(doc);
+  const r = doc.canvas.reach;
+  return r ? { x0: Math.min(c.x0, r[0]), y0: Math.min(c.y0, r[1]), x1: Math.max(c.x1, r[2]), y1: Math.max(c.y1, r[3]) } : c;
+}
+
+/** The region of a small picture of a layer: the whole canvas in `width` by `height` pixels, and with it, at the same
+ *  pixel size, what was cropped off it, which the layer's effects may read (ownLook cuts it away again). */
+export function pictureRegion(doc: Doc, width: number, height: number): Region {
+  const region = { ...canvasRect(doc), width, height };
+  return doc.canvas.reach ? paddedRegion(region, Infinity, doc) : region;
+}
+
 export function visibleRect(view: View): Rect {
   const hw = view.width / 2 / view.zoom;
   const hh = view.height / 2 / view.zoom;
@@ -51,14 +65,14 @@ export function wantedRegion(doc: Doc, view: View): Region | null {
 /**
  * `region` grown by `reach` (shares of the canvas's short side, the layer's scale included) on each side, for effects
  * that read around each pixel: the twin of the engine's compositor.padded. The pixel size stays
- * the region's, and a side stops at the canvas edge; an infinite reach grows out to the canvas
- * edge. If the long side would pass `maxSide` pixels the resolution is lowered instead.
+ * the region's, and a side stops at the edge of `within`, what effects may read; an infinite reach
+ * grows out to that edge. If the long side would pass `maxSide` pixels the resolution is lowered instead.
  */
-export function paddedRegion(region: Region, reach: number, doc: Doc, maxSide = MAX_SIDE): Region {
+export function paddedRegion(region: Region, reach: number, doc: Doc, maxSide = MAX_SIDE, within = readRect(doc)): Region {
   if (!(reach > 0)) return region;
   const dx = (region.x1 - region.x0) / region.width;
   const dy = (region.y1 - region.y0) / region.height;
-  const c = canvasRect(doc);
+  const c = within;
   const eps = 1e-6;
   const room = (inside: number, step: number) => Math.max(0, Math.floor(inside / step + eps)); // whole pixels to the canvas edge
   const avail = [room(region.x0 - c.x0, dx), room(region.y0 - c.y0, dy), room(c.x1 - region.x1, dx), room(c.y1 - region.y1, dy)];

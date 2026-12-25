@@ -23,7 +23,7 @@ export type MaskChannel = "alpha" | "luma" | "r" | "g" | "b";
 export type Mask = { asset: string; transform: Transform; invert: boolean; linked: boolean; channel: MaskChannel; fill?: number; layer?: string };
 export type ImageChannels = "grey" | "rgb" | "rgba";
 /** `asset` is empty when the input is made from a layer (its id in `layer`). */
-export type ImageInput = { asset: string; gain: number; layer?: string; channels?: ImageChannels };
+export type ImageInput = { asset: string; gain: number; layer?: string; channels?: ImageChannels; fit?: number[] | null };
 export type GradientStop = [number, string];
 
 export type NetworkSpec = {
@@ -108,6 +108,8 @@ type LayerBase = {
   /** Effects on the layer's pixels, applied in order, and the layer's fx switch for all of them. */
   effects: Effect[];
   effects_on: boolean;
+  /** Times each effect's size: holds it to the art when the canvas is reframed. 1 when left out. */
+  effect_scale?: number;
   /** The id of the group it is in; missing when in none. */
   group?: string;
 };
@@ -425,7 +427,9 @@ export type TextLayer = LayerBase & TextProps & { kind: "text"; /** Renamed by h
 export type GroupLayer = LayerBase & { kind: "group"; /** In the Layers panel: saved, not an undo step. */ folded: boolean };
 export type Layer = CPPNLayer | ImageLayer | TextLayer | GroupLayer;
 
-export type Canvas = { width_px: number; height_px: number; dpi: number; background: string | null };
+/** `origin`: where patterns laid on the canvas start; `reach`: how far past it effects may read, once art was cropped
+ *  away there. Both in document coordinates, there only once the canvas was reframed. */
+export type Canvas = { width_px: number; height_px: number; dpi: number; background: string | null; origin?: number[] | null; reach?: number[] | null };
 /** `selection` is the marquee's: part of the document so that changing it is an undo step. */
 export type Doc = { canvas: Canvas; layers: Layer[]; selection?: Selection | null };
 export type Region = { x0: number; y0: number; x1: number; y1: number; width: number; height: number };

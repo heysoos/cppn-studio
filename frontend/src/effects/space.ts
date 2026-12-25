@@ -44,13 +44,15 @@ export function shortSide(canvas: { width_px: number; height_px: number }): numb
   return 2 * Math.min(canvas.width_px / canvas.height_px, 1);
 }
 
-/** Fill defaults, clamp to ranges and convert by unit; uniforms are named `p_<name>`. `short` is the canvas's short side (see shortSide). */
+/** Fill defaults, clamp to ranges and convert by unit; uniforms are named `p_<name>`. `short` is the canvas's short side (see shortSide),
+ *  times the layer's effect_scale; `origin` where patterns laid on the document start (Canvas.origin). */
 export function resolveParams(
   spec: EffectSpec,
   params: Record<string, Value>,
   region: Region,
   transform: Transform,
   short: number,
+  origin: readonly number[] = [0, 0],
 ): Uniforms {
   const dx = (region.x1 - region.x0) / region.width;
   const dy = (region.y1 - region.y0) / region.height;
@@ -82,8 +84,8 @@ export function resolveParams(
     }
     out[`p_${p.name}`] = r;
   }
-  // where the document's (0, 0) falls in the region's pixels: Grain, Pixelate, Halftone and Dither lay their pattern on it
-  out.p_doc_origin = [-region.x0 / dx, -region.y0 / dy];
+  // where the document's patterns start, its (0, 0) unless the canvas was reframed, falls in the region's pixels: Grain, Pixelate, Halftone and Dither lay their pattern on it
+  out.p_doc_origin = [(origin[0] - region.x0) / dx, (origin[1] - region.y0) / dy];
   return out;
 }
 
@@ -134,5 +136,5 @@ export function stackReach(effects: Effect[], catalogue: Record<string, EffectSp
 
 /** How far (shares of the canvas's short side) a layer's active effects read from, its scale included: what its renders are padded by. */
 export function layerReach(layer: Layer, catalogue: Record<string, EffectSpec>): number {
-  return layer.effects_on ? stackReach(layer.effects, catalogue) * sizeOf(layer.transform) : 0;
+  return layer.effects_on ? stackReach(layer.effects, catalogue) * sizeOf(layer.transform) * (layer.effect_scale ?? 1) : 0;
 }

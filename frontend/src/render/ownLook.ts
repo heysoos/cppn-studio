@@ -21,7 +21,7 @@ export interface RawPicture {
 }
 
 /** What a picture of a layer is drawn with, besides its pixels. */
-export type Look = Pick<Layer, "effects" | "effects_on" | "transform">;
+export type Look = Pick<Layer, "effects" | "effects_on" | "transform" | "effect_scale">;
 
 export function rawPicture(frame: Frame): RawPicture {
   const { width, height, region, transform } = frame.header;
@@ -45,11 +45,28 @@ function wholeCanvas(raw: RawPicture): Region {
   return { ...rect, width: raw.width, height: raw.height };
 }
 
-/** The pixels with (the first `upTo` of) the layer's effects, as the canvas shows them. */
+/** The canvas's part of a picture, in its pixels: all of it, but for one that takes in what was cropped off the canvas. */
+export function lookBox(raw: RawPicture): { left: number; top: number; width: number; height: number } {
+  const doc = useApp.getState().doc;
+  const { region: r } = raw;
+  if (!doc?.canvas.reach || !r) return { left: 0, top: 0, width: raw.width, height: raw.height };
+  const c = canvasRect(doc);
+  const [kx, ky] = [raw.width / (r.x1 - r.x0), raw.height / (r.y1 - r.y0)];
+  const at = (v: number, most: number) => Math.min(most, Math.max(0, Math.round(v)));
+  const [left, top] = [at((c.x0 - r.x0) * kx, raw.width - 1), at((c.y0 - r.y0) * ky, raw.height - 1)];
+  return { left, top, width: Math.max(1, at((c.x1 - r.x0) * kx, raw.width) - left), height: Math.max(1, at((c.y1 - r.y0) * ky, raw.height) - top) };
+}
+
+/** The pixels of the canvas (see lookBox) with (the first `upTo` of) the layer's effects, as the canvas shows them. */
 export function ownLook(raw: RawPicture, look: Look, upTo?: number): Uint8ClampedArray<ArrayBuffer> {
   const stack = stackFor(look, upTo);
-  if (!stack.length) return raw.pixels;
-  return runEffects(raw.pixels, raw.width, raw.height, stack, raw.region ?? wholeCanvas(raw), raw.transform ?? look.transform, short(raw)) ?? raw.pixels;
+  const canvas = useApp.getState().doc?.canvas;
+  const pixels = stack.length ? (runEffects(raw.pixels, raw.width, raw.height, stack, raw.region ?? wholeCanvas(raw), raw.transform ?? look.transform, short(raw) * (look.effect_scale ?? 1), undefined, canvas?.origin ?? undefined) ?? raw.pixels) : raw.pixels;
+  const { left, top, width, height } = lookBox(raw);
+  if (width === raw.width && height === raw.height) return pixels;
+  const out = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) out.set(pixels.subarray(((y + top) * raw.width + left) * 4, ((y + top) * raw.width + left + width) * 4), y * width * 4);
+  return out;
 }
 
 // Pictures waiting for the next animation frame, the latest request for each: a slider drag asks
@@ -65,9 +82,10 @@ function flush(): void {
 }
 
 function drawNow(canvas: HTMLCanvasElement, raw: RawPicture, look: Look, upTo?: number): void {
-  if (canvas.width !== raw.width) canvas.width = raw.width;
-  if (canvas.height !== raw.height) canvas.height = raw.height;
-  canvas.getContext("2d")!.putImageData(new ImageData(ownLook(raw, look, upTo), raw.width, raw.height), 0, 0);
+  const { width, height } = lookBox(raw);
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+  canvas.getContext("2d")!.putImageData(new ImageData(ownLook(raw, look, upTo), width, height), 0, 0);
 }
 
 /** Draw a layer's picture as the canvas shows it, at the next animation frame: several asks for
@@ -88,5 +106,5 @@ export function drawOwnLook(canvas: HTMLCanvasElement | null | undefined, raw: R
  * own (`placed`: it has a `transform`), as ownLook then uses that one.
  */
 export function lookKey(look: Look, upTo = Infinity, placed = false): string {
-  return JSON.stringify([stackFor(look, upTo), placed ? null : look.transform]);
+  return JSON.stringify([stackFor(look, upTo), placed ? null : look.transform, look.effect_scale]);
 }

@@ -21,9 +21,9 @@ from ..device import memory_limit
 from ..document.groups import Order, alone, in_target, read_closure, reads
 from ..document.model import CPPNLayer, Document, Objective
 from ..composite.compositor import composite_region, effected, groups, padded
-from ..effects.base import Space, sample_at, short_side
+from ..effects.base import sample_at, space_on
 from ..effects.registry import active_effects, effects as effect_modules, split_warps, stack_reach, warp_points
-from ..net.coords import Region, canvas_region, pixel_size, region_grid, to_layer_space
+from ..net.coords import Region, canvas_region, read_region, pixel_size, region_grid, to_layer_space
 from ..net.cppn import CPPNNet, fourier_window
 from ..net import weights as wview
 from ..render.layer import RenderContext, build_inputs, render_mask, to_rgba
@@ -115,7 +115,7 @@ def layer_points(layer: CPPNLayer, canvas, xy: torch.Tensor, region: Region) -> 
     reads are. `region` is the grid the points belong to: its pixels are the ones the warps see."""
     warps = split_effects(layer)[0]
     if warps:
-        xy = warp_points(xy, warps, Space(region, layer.transform, short_side(canvas)), canvas_region(canvas))
+        xy = warp_points(xy, warps, space_on(region, layer, canvas), read_region(canvas))
     return to_layer_space(xy, layer.transform)
 
 
@@ -134,7 +134,7 @@ def shared_reads(layer: CPPNLayer, canvas, grid: Region, device) -> dict | None:
     if not warps:
         return None
     source, _ = padded(grid, math.inf, canvas)
-    xy = warp_points(region_grid(grid, device), warps, Space(grid, layer.transform, short_side(canvas)), canvas_region(canvas))
+    xy = warp_points(region_grid(grid, device), warps, space_on(grid, layer, canvas), read_region(canvas))
     dx, dy = (source.x1 - source.x0) / source.width, (source.y1 - source.y0) / source.height
     cols, rows = (xy[..., 0] - source.x0) / dx, (xy[..., 1] - source.y0) / dy
     c0 = torch.floor(cols - 0.5).long().clamp(0, source.width - 1)
@@ -159,7 +159,7 @@ def through_effects(rgba: torch.Tensor, layer: CPPNLayer, region: Region, crop: 
     if not through(layer):
         return rgba
     resample = None if reads is None else (lambda pre: sample_at(pre, reads["cols"], reads["rows"]))
-    out = effected(rgba, layer, split_effects(layer)[1], Space(region, layer.transform, short_side(canvas)), training=True, resample=resample)
+    out = effected(rgba, layer, split_effects(layer)[1], space_on(region, layer, canvas), training=True, resample=resample)
     left, top, right, bottom = crop
     return out[top : out.shape[0] - bottom, left : out.shape[1] - right]
 
@@ -170,7 +170,7 @@ def grid_for(layer: CPPNLayer, canvas, region: Region) -> tuple[Region, tuple[in
     The warps add no reach: their reads are the points the grid is drawn at."""
     if not needs_grid(layer):
         return region, (0, 0, 0, 0)
-    return padded(region, stack_reach(split_effects(layer)[1]) * layer.transform.scale, canvas)
+    return padded(region, stack_reach(split_effects(layer)[1]) * layer.transform.scale * layer.effect_scale, canvas)
 
 
 def learning_rate(spec, step: int, start_step: int) -> float:
