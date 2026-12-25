@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { heldKeys, isTextEntry, keepsArrowKeys } from "../input/keys";
+import { heldKeys, isTextEntry, keepsArrowKeys, noSpaces } from "../input/keys";
 
 describe("keys", () => {
   it("leaves typing keys to text fields and arrow keys to sliders", () => {
@@ -11,6 +11,15 @@ describe("keys", () => {
     expect(keepsArrowKeys({ tag: "INPUT", type: "range" })).toBe(true);
     expect(keepsArrowKeys({ tag: "SELECT" })).toBe(true);
     expect(keepsArrowKeys({ tag: "BUTTON" })).toBe(false);
+  });
+});
+
+describe("Space over the canvas", () => {
+  it("is no use to a number field, but is typed in any other", () => {
+    expect(noSpaces({ tag: "INPUT", type: "text", inputMode: "decimal" })).toBe(true);
+    expect(noSpaces({ tag: "INPUT", type: "text" })).toBe(false);
+    expect(noSpaces({ tag: "TEXTAREA" })).toBe(false);
+    expect(noSpaces({ tag: "BUTTON" })).toBe(false);
   });
 });
 

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { dropPointerFocus, keepsPointerFocus } from "./focus";
 import type { Focused } from "./keys";
 
-type Fake = { tag: string; type?: string; role?: string; keeps?: boolean; quiet?: boolean; blurred: number; blur(): void; contains(other: unknown): boolean };
+type Fake = { tag: string; type?: string; role?: string; keeps?: boolean; canvas?: boolean; quiet?: boolean; blurred: number; blur(): void; contains(other: unknown): boolean };
 const el = (tag: string, more: Partial<Fake> = {}): Fake => {
   const made: Fake = { tag, blurred: 0, ...more, blur: () => {}, contains: (other) => other === made };
   made.blur = () => {
@@ -14,9 +14,9 @@ const el = (tag: string, more: Partial<Fake> = {}): Fake => {
   return made;
 };
 const doc: { activeElement: Fake | null } = { activeElement: null };
-const read = (e: unknown): (Focused & { keeps?: boolean }) | null => {
+const read = (e: unknown): (Focused & { keeps?: boolean; canvas?: boolean }) | null => {
   const f = e as Fake;
-  return { tag: f.tag, type: f.type, role: f.role, keeps: f.keeps };
+  return { tag: f.tag, type: f.type, role: f.role, keeps: f.keeps, canvas: f.canvas };
 };
 const quiet = (e: unknown) => {
   (e as Fake).quiet = true;
@@ -57,6 +57,24 @@ describe("focus after a click", () => {
       const it = el("DIV", { role });
       click(it);
       expect(it.blurred).toBe(1);
+    }
+  });
+
+  it("leaves a text field when the canvas is pressed, which takes no focus itself", () => {
+    const { click } = setup();
+    const field = el("INPUT", { type: "text" });
+    click(field);
+    click(el("CANVAS", { canvas: true }), false);
+    expect(field.blurred).toBe(1);
+    expect(doc.activeElement).toBeNull();
+  });
+
+  it("leaves the text being typed on the canvas alone, and a field when a panel is pressed", () => {
+    const { click } = setup();
+    for (const [field, pressed] of [[el("TEXTAREA", { canvas: true }), el("CANVAS", { canvas: true })], [el("INPUT", { type: "text" }), el("DIV")]]) {
+      click(field);
+      click(pressed, false);
+      expect(field.blurred).toBe(0);
     }
   });
 

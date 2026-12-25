@@ -1,5 +1,5 @@
 // Which keys belong to the focused control rather than to the app's shortcuts.
-export type Focused = { tag: string; type?: string; editable?: boolean; role?: string };
+export type Focused = { tag: string; type?: string; editable?: boolean; role?: string; inputMode?: string };
 
 const NOT_TEXT = new Set(["range", "checkbox", "radio", "color", "button", "submit", "file"]);
 
@@ -10,6 +10,11 @@ export function isTextEntry(el: Focused): boolean {
   return el.tag === "INPUT" && !NOT_TEXT.has(el.type ?? "text");
 }
 
+/** A field for a number: Space is nothing to type there, so over the canvas it pans. */
+export function noSpaces(el: Focused): boolean {
+  return isTextEntry(el) && (el.inputMode === "decimal" || el.inputMode === "numeric");
+}
+
 /** Arrow keys step this control, so they must not also nudge the layer. */
 export function keepsArrowKeys(el: Focused): boolean {
   return isTextEntry(el) || el.tag === "SELECT" || el.role === "slider" || (el.tag === "INPUT" && (el.type === "range" || el.type === "radio"));
@@ -17,7 +22,7 @@ export function keepsArrowKeys(el: Focused): boolean {
 
 export function describe(target: EventTarget | null): Focused | null {
   if (typeof HTMLElement === "undefined" || !(target instanceof HTMLElement)) return null;
-  return { tag: target.tagName, type: target instanceof HTMLInputElement ? target.type : undefined, editable: target.isContentEditable, role: target.getAttribute("role") ?? undefined };
+  return { tag: target.tagName, type: target instanceof HTMLInputElement ? target.type : undefined, editable: target.isContentEditable, role: target.getAttribute("role") ?? undefined, inputMode: target.inputMode || undefined };
 }
 
 const CLOSERS = new Set(["Enter", "Escape"]); // the keys that close a window

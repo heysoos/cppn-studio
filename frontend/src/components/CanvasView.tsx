@@ -4,7 +4,7 @@ import { isSoloing, soloDoc, beforeEffect } from "../solo";
 import { shownDoc } from "../targetView";
 import { useEffect, useRef } from "react";
 import { Compositor, parseHex, type Chrome, type Mark } from "../gl/compositor";
-import { describe as describeTarget, isTextEntry } from "../input/keys";
+import { describe as describeTarget, isTextEntry, noSpaces } from "../input/keys";
 import { onFrame, onMessage, send } from "../net/socket";
 import type { Command, Doc, Frame, Layer, Region } from "../protocol";
 import { fitView, paddedRegion, passServes, plan, RequestLedger, wantedRegion, type View } from "../render/scheduler";
@@ -621,10 +621,11 @@ export function CanvasView() {
     observer.observe(wrap);
     resize();
 
+    let spaceHeld = false; // Space held: a drag pans, whatever the tool
     let altDown = false; // Alt held: the Move tool would drag a copy
     const showToolCursor = () => {
       const { tool, eyedropper, transforming } = useApp.getState();
-      wrap.style.cursor = toolCursor(tool, !!eyedropper, !transforming && (altDown || !!drag?.copies));
+      wrap.style.cursor = drag?.kind === "pan" ? "grabbing" : spaceHeld ? "grab" : toolCursor(tool, !!eyedropper, !transforming && (altDown || !!drag?.copies));
     };
     // the gesture the drag under way holds (see holdGesture): released however the drag ends
     let endHold: (() => void) | null = null;
@@ -812,7 +813,6 @@ export function CanvasView() {
     type Pointer = { clientX: number; clientY: number };
     let drag: Drag | null = null;
     const movesLayers = (d: Drag | null): d is Drag & Moving => !!d?.held;
-    let spaceHeld = false;
     const endDrag = () => {
       drag = null;
       release();
@@ -957,6 +957,7 @@ export function CanvasView() {
       }
       if (panning || !layer || !target) {
         drag = { kind: "pan", startX: event.clientX, startY: event.clientY, start: { ...state.viewport }, gesture: "", middle: event.button === 1, moved: false };
+        showToolCursor();
       } else if (state.tool === "marquee") {
         const at = toDoc(event);
         const base = state.selection;
@@ -1196,10 +1197,10 @@ export function CanvasView() {
       if (drag.kind === "pan" && drag.middle && !drag.moved) useApp.getState().requestFit(); // a middle click, not a drag
       altDown = event.altKey;
       uncapture(event);
-      const moved = movesLayers(drag);
+      const [moved, panned] = [movesLayers(drag), drag.kind === "pan"];
       drag = null;
       release();
-      if (moved && !useApp.getState().transforming) showToolCursor();
+      if (panned || (moved && !useApp.getState().transforming)) showToolCursor();
     };
 
     const onWheel = (event: WheelEvent) => {
@@ -1214,11 +1215,25 @@ export function CanvasView() {
       state.setViewport({ zoom, cx: x - (x - state.viewport.cx) * k, cy: y - (y - state.viewport.cy) * k });
     };
 
+    const holdSpace = (held: boolean) => {
+      if (held === spaceHeld) return; // a held key repeats
+      spaceHeld = held;
+      if (!drag) showToolCursor();
+    };
     const onKey = (event: KeyboardEvent) => {
       const focused = describeTarget(event.target);
       if (event.code !== "Space" || (focused && isTextEntry(focused))) return;
-      spaceHeld = event.type === "keydown";
       event.preventDefault(); // otherwise releasing Space clicks whichever button was used last
+      holdSpace(event.type === "keydown");
+    };
+    // A number field keeps its keys to itself. Space is none of them while the pointer is over the canvas:
+    // the field is left (its value is committed) and Space goes on to pan.
+    const onFieldSpace = (event: KeyboardEvent) => {
+      const focused = describeTarget(event.target);
+      if (event.code !== "Space" || !focused || !noSpaces(focused) || !wrap.matches(":hover")) return;
+      (event.target as HTMLElement).blur();
+      event.preventDefault();
+      holdSpace(true);
     };
     // Before the shortcuts get a key: what it does to layers being dragged.
     const onDragKey = (event: KeyboardEvent) => {
@@ -1276,6 +1291,7 @@ export function CanvasView() {
     wrap.addEventListener("wheel", onWheel, { passive: false });
     window.addEventListener("keydown", onDragKey, true);
     window.addEventListener("keyup", onDragKey, true);
+    window.addEventListener("keydown", onFieldSpace, true);
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", onKey);
     window.addEventListener("blur", onBlur);
@@ -1325,6 +1341,7 @@ export function CanvasView() {
       wrap.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onDragKey, true);
       window.removeEventListener("keyup", onDragKey, true);
+      window.removeEventListener("keydown", onFieldSpace, true);
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onKey);
       window.removeEventListener("blur", onBlur);
