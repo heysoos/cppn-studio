@@ -41,7 +41,7 @@ def test_the_wheel_carries_the_apps_own_files(wheel):
 def test_the_project_says_what_it_is():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     assert project["readme"] == "README.md"
-    assert project["license-files"] == ["LICENSE"]
+    assert project["license-files"] == ["LICENSE", "THIRD_PARTY_LICENSES.txt"]
     assert project["authors"]
     assert {"Source", "Issues", "Changelog"} <= set(project["urls"])
     torch = next(d for d in project["dependencies"] if d.startswith("torch"))
