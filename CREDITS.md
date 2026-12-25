@@ -1,6 +1,6 @@
 # Credits
 
-CPPN Studio is a result of putting together a bunch of the different ways I've played with, experimented, and had fun with CPPNs over the years, following the tutorials and works of so many others. Below are just a few of the material that got me curious about these systems. The full licences of what the app includes are in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
+CPPN Studio is a result of putting together a bunch of the different ways I've played with, experimented, and had fun with CPPNs over the years, following the tutorials and works of so many others. Below are just some of the material that got me curious about these systems. The full licences of what the app includes are in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
 
 Someone missing? Please [open an issue](https://github.com/heysoos/cppn-studio/issues).
 
