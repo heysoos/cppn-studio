@@ -1,13 +1,12 @@
 # Credits
 
-CPPN Studio stands on other people's work. These are the ideas behind it and the open work it is built on. The full
-licences of what the app includes are in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
+CPPN Studio is a result of putting together a bunch of the different ways I've played with, experimented, and had fun with CPPNs over the years, following the tutorials and works of so many others. Below are just a few of the material that got me curious about these systems. The full licences of what the app includes are in [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
 
 Someone missing? Please [open an issue](https://github.com/heysoos/cppn-studio/issues).
 
 ## Inspiration
 
-Two were huge for understanding what these networks can do:
+Two main sources that were huge for first understanding and then freely prototyping what these networks can do are:
 
 - **David Ha (hardmaru)**: [Generating Abstract Patterns with
   TensorFlow](https://blog.otoro.net/2016/03/25/generating-abstract-patterns-with-tensorflow/), 2016, and its
@@ -15,7 +14,7 @@ Two were huge for understanding what these networks can do:
 - **Xavier Snelgrove and Matthew Tesfaldet**: [Interactive CPPNs in GLSL](https://github.com/wxs/cppn-to-glsl), 2018.
   Trained CPPNs running live as shaders.
 
-And the work around them:
+And of course a lot of the technical surrounding and preceding work around them:
 
 - **Kenneth O. Stanley**, who introduced CPPNs: [Compositional pattern producing networks: A novel abstraction of
   development](https://doi.org/10.1007/s10710-007-9028-8), 2007.
