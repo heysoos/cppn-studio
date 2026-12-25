@@ -45,7 +45,9 @@ an effect is written in the frontend unless it needs a control of its own. The b
 `Param` is `name`, `kind` (`amount`, `choice`, `flag`, `colour`, `point` or `curves`), `label`, `help`,
 `default`, and for amounts `min`, `max`, `unit` and an optional `step` (snaps to multiples from
 `min`; 1 for a whole number, as Mirror's segments). A `choice` lists `choices`. `icon` names the
-UI icon on the setting's row when its kind and name don't pick one. The spec's `preview` holds
+UI icon on the setting's row when its kind and name don't pick one. `like` names another param whose
+value this one has until it is set (Repeat's height: its width), and `when`, (a choice param, the choices
+it counts for), hides it for the others. The spec's `preview` holds
 settings for the picker's tile, strong enough to show the effect at thumbnail size.
 
 A `curves` param (Tone curve's) is {channel: {`exposure`, `contrast`, `levels`, `points`}} for

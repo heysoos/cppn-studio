@@ -250,6 +250,8 @@ def test_parity_warps_off_centre(ctx):
     _check(ctx, "polar", space, {"centre": [0.3, -0.2], "radius": 0.4, "angle": 0.9})
     _check(ctx, "repeat", space, {"centre": [0.3, -0.2], "size": 0.3, "angle": 0.4})
     _check(ctx, "repeat", space, {"centre": [0.3, -0.2], "size": 0.3, "angle": 0.4, "mirror": True})
+    for direction in ("Both", "Horizontal", "Vertical"):
+        _check(ctx, "repeat", space, {"centre": [0.3, -0.2], "size": 0.3, "height": 0.15, "angle": 0.4, "direction": direction})
 
 
 def test_parity_painterly_wide(ctx):

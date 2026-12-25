@@ -4,6 +4,7 @@
 import { curveOn, curvesTable, CURVE_LUT_SIZE } from "../gl/curves";
 import type { Curves, Effect, EffectParam, EffectReach, EffectSpec, Layer, Region, Transform } from "../protocol";
 import { sizeOf } from "../gl/affine";
+import { paramValue } from "./catalogue";
 
 /** A lookup table for a sampler uniform: RGBA floats, `width` x `height`; the same `key`, the same table. */
 export type Lut = { data: Float32Array; width: number; height: number; key: string };
@@ -57,7 +58,7 @@ export function resolveParams(
   const s = Math.sin(transform.rotation);
   const out: Uniforms = {};
   for (const p of spec.params) {
-    const v = (params[p.name] ?? p.default) as Value;
+    const v = paramValue(spec.params, p, params);
     let r: number | number[];
     if (p.kind === "curves") {
       Object.assign(out, curvesUniforms(p.name, v));
@@ -123,7 +124,7 @@ export function stackReach(effects: Effect[], catalogue: Record<string, EffectSp
     if (!e.enabled || !spec) continue;
     const params: Record<string, number> = {};
     for (const p of spec.params) {
-      const v = e.params[p.name] ?? p.default;
+      const v = paramValue(spec.params, p, e.params);
       params[p.name] = p.kind === "amount" ? clampAmount(p, Number(v)) : Number(v);
     }
     total += reachOf(spec.reach, params);

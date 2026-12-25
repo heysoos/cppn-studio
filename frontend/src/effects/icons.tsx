@@ -47,6 +47,8 @@ const PATHS = {
   brightness: '<circle cx="8" cy="8" r="2.6"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/>',
   wave: '<path d="M1.5 8c1.6-4.5 3.4-4.5 4.4 0s2.9 4.5 4.3 0 2.8-4.5 4.3 0"/>',
   grid: '<rect x="2" y="2" width="12" height="12" rx="1"/><path d="M2 8h12M8 2v12"/>',
+  width: '<path d="M2 4v8M14 4v8M2 8h12M4.5 5.5 2 8l2.5 2.5M11.5 5.5 14 8l-2.5 2.5"/>',
+  height: '<path d="M4 2h8M4 14h8M8 2v12M5.5 4.5 8 2l2.5 2.5M5.5 11.5 8 14l2.5-2.5"/>',
   wedges: '<circle cx="8" cy="8" r="6"/><path d="M8 2v12M2.8 5l10.4 6M2.8 11l10.4-6"/>',
   arrow: '<path d="M3 8h10M10 5l3 3-3 3"/>',
   hand: '<path d="M5.5 8V3.5a1 1 0 0 1 2 0V7"/><path d="M7.5 7V2.8a1 1 0 0 1 2 0V7"/><path d="M9.5 7V3.6a1 1 0 0 1 2 0V9c0 3-1.5 5-4 5S4 13 3 11l-1-2a1 1 0 0 1 1.7-1L5.5 10"/>',

@@ -31,7 +31,7 @@ from ..assets.store import AssetStore, decode_image
 from ..color import parse_hex, parse_hex_alpha
 from ..device import limit_memory, release
 from ..composite.compositor import composite_region, effected, layer_rgba, thumbnail
-from ..effects.base import Space, check_params, short_side
+from ..effects.base import Space, check_params, short_side, value_of
 from ..document import groups as layer_groups
 from ..document.model import (
     Canvas,
@@ -245,8 +245,8 @@ def _same_picture(a: dict, b: dict) -> bool:
         mod = effect_registry.effects().get(e["kind"])
         if mod is None or {**e, "params": None} != {**f, "params": None}:
             return False
-        defaults = {p.name: list(p.default) if isinstance(p.default, tuple) else p.default for p in mod.SPEC.params}
-        if {**defaults, **e["params"]} != {**defaults, **f["params"]}:
+        filled = [{**x["params"], **{p.name: list(v) if isinstance(v := value_of(mod.SPEC, x["params"], p), tuple) else v for p in mod.SPEC.params}} for x in (e, f)]
+        if filled[0] != filled[1]:
             return False
     return True
 

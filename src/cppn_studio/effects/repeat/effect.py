@@ -1,4 +1,4 @@
-"""Repeat: one square of the picture tiled over the whole layer, every other tile flipped if asked."""
+"""Repeat: one tile of the picture repeated over the whole layer, in one direction or both, every other one flipped if asked."""
 
 from __future__ import annotations
 
@@ -12,21 +12,32 @@ SPEC = EffectSpec(
     kind="repeat",
     label="Repeat",
     group="Distort",
-    help="Tiles one square of the picture, the one round the centre, over the whole layer.",
+    help="Repeats the part of the picture round the centre, sideways, up and down, or both.",
     params=(
-        Param("centre", "point", "Centre", "The middle of the square that is repeated.", (0.0, 0.0), unit="point"),
+        Param("centre", "point", "Centre", "The middle of the part that is repeated.", (0.0, 0.0), unit="point"),
         Param(
-            "size",
+            "direction",
+            "choice",
+            "Direction",
+            "Horizontal repeats side by side, Vertical one above another; the other way the picture stays whole.",
+            "Both",
+            choices=("Both", "Horizontal", "Vertical"),
+        ),
+        Param("size", "amount", "Width", "How wide each tile is. 50% makes two across.", 0.5, 0.02, 2.0, unit="size", icon="width", when=("direction", ("Both", "Horizontal"))),
+        Param(
+            "height",
             "amount",
-            "Size",
-            "How wide each tile is. 50% makes two across.",
+            "Height",
+            "How tall each tile is. It is the same as the width until you change it.",
             0.5,
             0.02,
             2.0,
             unit="size",
-            icon="grid",
+            icon="height",
+            like="size",
+            when=("direction", ("Both", "Vertical")),
         ),
-        Param("angle", "amount", "Angle", "Turns the grid of tiles.", 0.0, 0.0, 6.2832, unit="angle"),
+        Param("angle", "amount", "Angle", "Turns the direction the tiles run in; the picture in them stays upright.", 0.0, 0.0, 6.2832, unit="angle"),
         Param("mirror", "flag", "Mirror", "Flips every other tile, so neighbouring tiles meet without a seam.", False),
     ),
     training="exact",
@@ -50,12 +61,16 @@ def _fold(d: torch.Tensor, size: float, mirror: bool) -> torch.Tensor:
 def warp(xs: torch.Tensor, ys: torch.Tensor, p: dict) -> tuple[torch.Tensor, torch.Tensor]:
     """Where each output position (col, row) reads the picture from."""
     cx, cy = p["centre"]
-    size = max(float(p["size"]), 1e-6)
+    width, height = max(float(p["size"]), 1e-6), max(float(p["height"]), 1e-6)
+    both, horizontal, vertical = (int(p["direction"]) == i for i in range(3))
     mirror = bool(p["mirror"])
     c, s = math.cos(float(p["angle"])), math.sin(float(p["angle"]))
     dx, dy = xs - cx, ys - cy
-    u = _fold(dx * c + dy * s, size, mirror)
-    v = _fold(-dx * s + dy * c, size, mirror)
+    u, v = dx * c + dy * s, -dx * s + dy * c
+    if both or horizontal:
+        u = _fold(u, width, mirror)
+    if both or vertical:
+        v = _fold(v, height, mirror)
     return cx + u * c - v * s, cy + u * s + v * c
 
 

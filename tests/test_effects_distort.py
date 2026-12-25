@@ -1,11 +1,14 @@
 """The Distort group: Twirl, Mirror, Ripple, Polar and Repeat."""
 
+import json
 import math
 
 import pytest
 import torch
 
-from cppn_studio.document.model import Transform
+from cppn_studio.app.session import _same_picture
+from cppn_studio.document.model import Canvas, Document, Effect, FillLayer, Transform
+from cppn_studio.document.serialize import doc_from_json, doc_to_json
 from cppn_studio.effects import registry
 from cppn_studio.effects.base import Space, pixel_centres, resolve, sample_at
 
@@ -219,3 +222,53 @@ def test_repeat_one_tile_over_everything_is_close_to_identity_in_the_middle():
     x = noise()
     out = run("repeat", {"size": 2.0}, x)  # one tile of the whole short side, centred
     assert (out[10:38, 10:54] - x[10:38, 10:54]).abs().max() < 1e-5
+
+
+@pytest.mark.parametrize("direction, moves, stays", [("Horizontal", 0, 1), ("Vertical", 1, 0)])
+def test_repeat_in_one_direction_leaves_the_other_whole(direction, moves, stays):
+    mod = registry.effects()["repeat"]
+    p = resolve(mod.SPEC, {"size": 0.3, "height": 0.2, "direction": direction}, space_for())
+    at = [torch.tensor([1.3, 33.7, 61.2]), torch.tensor([2.1, 17.9, 46.4])]
+    out = mod.warp(*at, p)
+    assert torch.allclose(out[stays], at[stays], atol=1e-4)
+    tile = p["size"] if direction == "Horizontal" else p["height"]
+    assert ((out[moves] - p["centre"][moves]).abs() <= tile / 2 + 1e-4).all()
+
+
+def test_repeat_tiles_can_be_wide_and_short():
+    mod = registry.effects()["repeat"]
+    p = resolve(mod.SPEC, {"size": 0.8, "height": 0.2}, space_for())
+    assert p["height"] == pytest.approx(p["size"] / 4)
+    xs, ys = torch.tensor([10.3, 20.7, 33.1]), torch.tensor([5.2, 17.9, 40.4])
+    a, b = mod.warp(xs, ys, p), mod.warp(xs + p["size"], ys + 3 * p["height"], p)
+    assert torch.allclose(a[0], b[0], atol=1e-3) and torch.allclose(a[1], b[1], atol=1e-3)
+
+
+def test_repeat_is_square_until_its_height_is_set():
+    """So one from before Height looks as it did."""
+    mod = registry.effects()["repeat"]
+    p = resolve(mod.SPEC, {"size": 0.3}, space_for())
+    assert p["height"] == p["size"]
+    big = registry.rebase_params(Effect(id="r", kind="repeat", params={"size": 0.3}), Transform(scale=2.0))
+    assert big.params["size"] == big.params["height"] == pytest.approx(0.6)  # scaled once, not twice
+
+
+def test_only_a_repeat_with_a_direction_or_a_height_needs_the_new_version():
+    def written(params):
+        layer = FillLayer(id="f", name="F", effects=[Effect(id="r", kind="repeat", params=params)])
+        text = doc_to_json(Document(canvas=Canvas(64, 48), layers=[layer]))
+        assert doc_from_json(text).layers[0].effects[0].params == params
+        return json.loads(text)["schema"]
+
+    for params in ({}, {"size": 0.3}, {"size": 0.3, "height": 0.3}, {"height": 0.5}, {"direction": "Both"}):
+        assert written(params) < 16, params
+    for params in ({"size": 0.3, "height": 0.5}, {"height": 0.1}, {"size": 0.3, "direction": "Vertical"}):
+        assert written(params) == 16, params
+
+
+def test_setting_a_repeats_height_is_a_change_of_picture():
+    def doc(params):
+        return {"layers": [{"effects": [{"id": "r", "kind": "repeat", "enabled": True, "params": params}]}]}
+
+    assert _same_picture(doc({"size": 0.3}), doc({"size": 0.3, "height": 0.3}))
+    assert not _same_picture(doc({"size": 0.3}), doc({"size": 0.3, "height": 0.5}))

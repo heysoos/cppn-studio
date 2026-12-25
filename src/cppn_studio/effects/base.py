@@ -54,6 +54,8 @@ class Param:
     unit: Literal["size", "angle", "turn", "point", None] = None
     step: float | None = None  # amounts snap to multiples of this from min (1 for a whole number)
     icon: str | None = None  # the UI icon on the setting's row, when its kind and name do not pick a fitting one
+    like: str | None = None  # until it is set it has this other param's value, not `default` (Repeat's height: its width)
+    when: tuple[str, tuple[str, ...]] | None = None  # (a choice param, the choices it counts for): the UI hides it for the others
 
 
 @dataclass(frozen=True)
@@ -195,6 +197,15 @@ def check_param(p: Param, v):
     raise ValueError(f"{p.name} has an unknown kind {p.kind!r}")
 
 
+def value_of(spec: EffectSpec, params: dict, p: Param):
+    """A param's value as stored, or what it has while it is not set."""
+    if p.name in params:
+        return params[p.name]
+    if p.like:
+        return value_of(spec, params, next(q for q in spec.params if q.name == p.like))
+    return p.default
+
+
 def check_params(spec: EffectSpec, params: dict) -> dict:
     """The params with every known one checked by check_param; names the spec lacks are kept as they are."""
     by_name = {p.name: p for p in spec.params}
@@ -210,7 +221,7 @@ def resolve(spec: EffectSpec, params: dict, space: Space) -> dict:
     """
     out: dict = {}
     for p in spec.params:
-        v = params.get(p.name, p.default)
+        v = value_of(spec, params, p)
         if p.kind == "amount":
             v = clamp_amount(p, v)
             if p.unit == "size":

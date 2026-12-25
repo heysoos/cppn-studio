@@ -58,6 +58,7 @@ CASES = {
     "polar": ("polar", {"centre": [0.07, -0.03], "radius": 0.8, "angle": 0.3}),
     "repeat": ("repeat", {"centre": [0.06, 0.03], "size": 0.5, "angle": 0.2}),
     "repeat mirrored": ("repeat", {"centre": [0.06, 0.03], "size": 0.4, "mirror": True}),
+    "repeat vertical": ("repeat", {"centre": [0.06, 0.03], "height": 0.2, "direction": "Vertical"}),
 }
 
 

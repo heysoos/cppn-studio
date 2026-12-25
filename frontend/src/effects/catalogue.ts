@@ -1,5 +1,5 @@
 // An effect's settings, as the engine describes them, turned into the UI's setting specs.
-import type { EffectParam, EffectSpec } from "../protocol";
+import type { Effect, EffectParam, EffectSpec } from "../protocol";
 import { amount, choice, flag, type AmountSpec, type SettingSpec } from "../settings/spec";
 
 /** How a number reads: a size as a percentage of the canvas's short side, an angle or a turn in degrees. */
@@ -7,6 +7,23 @@ function shownAs(p: EffectParam): Partial<AmountSpec> {
   if (p.unit === "size") return { displayScale: 100, suffix: "%", digits: 2 };
   if (p.unit === "angle" || p.unit === "turn") return { displayScale: 180 / Math.PI, suffix: "°", digits: 0 };
   return {};
+}
+
+/** What a param has while it is not set: its default, or the value of the param it is `like`. */
+export function paramDefault(params: EffectParam[], p: EffectParam, set: Effect["params"]): Effect["params"][string] {
+  const other = p.like && params.find((q) => q.name === p.like);
+  return other ? paramValue(params, other, set) : p.default;
+}
+
+/** A param's value. The twin of the engine's effects/base.py `value_of`. */
+export function paramValue(params: EffectParam[], p: EffectParam, set: Effect["params"]): Effect["params"][string] {
+  return set[p.name] ?? paramDefault(params, p, set);
+}
+
+/** Whether a param counts, for the choice it leans on. */
+export function paramShown(params: EffectParam[], p: EffectParam, set: Effect["params"]): boolean {
+  const choice = p.when && params.find((q) => q.name === p.when![0]);
+  return !choice || p.when![1].includes(paramValue(params, choice, set) as string);
 }
 
 /** One setting's spec; null for colours and points, which the Effects tab draws with controls of their own. */

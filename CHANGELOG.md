@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- **Repeat goes one way or both** (Effects tab): **Direction** is Both, Horizontal or Vertical, so a line of
+  text can be stacked down the canvas whole. Tiles have a **Width** and a **Height** of their own instead of one
+  Size. Older projects look the same; one that uses a direction or tiles that are not square needs this version.
+
 ## 0.3.3
 
 Projects from older versions open as before. A project with a goal that uses Gradient or Laplacian, or Pixels

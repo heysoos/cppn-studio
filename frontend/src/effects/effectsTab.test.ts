@@ -4,6 +4,7 @@ import { applyLocal } from "../state/applyCmd";
 import { useApp } from "../state/store";
 import type { RawPicture } from "../render/ownLook";
 import { chainRows, cutsOut, dropTo, duplicateCommand, removeCommand, isOutside, padToPoint, paramIcon, pickerLook, pickerPicture, pointToPad, stepKeyDown, tabLabel, trainingBadge, upToStep } from "./EffectsTab";
+import { paramShown, paramValue } from "./catalogue";
 
 const fx = (id: string, enabled = true, params: Effect["params"] = { radius: 0.02 }): Effect => ({ id, kind: "blur", enabled, params });
 const layer = (effects: Effect[]): Layer => ({ id: "L", kind: "image", effects, effects_on: true }) as unknown as Layer;
@@ -232,5 +233,25 @@ describe("isOutside", () => {
     expect(isOutside(inside, "in" as unknown as EventTarget)).toBe(false);
     expect(isOutside(inside, "out" as unknown as EventTarget)).toBe(true);
     expect(isOutside(null, "out" as unknown as EventTarget)).toBe(false);
+  });
+});
+
+describe("settings that lean on another", () => {
+  const p = (over: Partial<EffectParam>): EffectParam => ({ name: "size", kind: "amount", label: "Width", help: "", default: 0.5, min: 0, max: 2, choices: [], unit: "size", ...over });
+  const size = p({});
+  const height = p({ name: "height", label: "Height", like: "size", when: ["direction", ["Both", "Vertical"]] });
+  const direction = p({ name: "direction", kind: "choice", default: "Both", choices: ["Both", "Horizontal", "Vertical"], unit: null });
+  const params = [direction, size, height];
+
+  it("takes the other's value until it is set", () => {
+    expect(paramValue(params, height, {})).toBe(0.5);
+    expect(paramValue(params, height, { size: 0.3 })).toBe(0.3);
+    expect(paramValue(params, height, { size: 0.3, height: 0.1 })).toBe(0.1);
+  });
+
+  it("is left out while the other's choice does not use it", () => {
+    expect(paramShown(params, height, {})).toBe(true);
+    expect(paramShown(params, height, { direction: "Horizontal" })).toBe(false);
+    expect(paramShown(params, size, { direction: "Horizontal" })).toBe(true);
   });
 });

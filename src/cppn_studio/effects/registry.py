@@ -14,7 +14,7 @@ import torch
 
 from ..document.model import Effect, Transform
 from ..net.coords import Region
-from .base import GLSL_PRELUDE, GROUPS, Space, clamp_amount, reach_of, resolve
+from .base import GLSL_PRELUDE, GROUPS, Space, clamp_amount, reach_of, resolve, value_of
 
 _DIR = Path(__file__).parent
 
@@ -58,7 +58,7 @@ def rebase_params(effect: Effect, transform: Transform) -> Effect:
     params = dict(effect.params)
     c, s = math.cos(transform.rotation), math.sin(transform.rotation)
     for p in mod.SPEC.params:
-        v = params.get(p.name, p.default)
+        v = value_of(mod.SPEC, effect.params, p)
         if p.kind == "amount" and p.unit == "size":
             params[p.name] = clamp_amount(p, float(v) * transform.scale)
         elif p.kind == "amount" and p.unit == "angle":
@@ -151,7 +151,7 @@ def stack_reach(effects_list) -> float:
         params = {
             p.name: clamp_amount(p, v) if p.kind == "amount" else v
             for p in mod.SPEC.params
-            for v in [e.params.get(p.name, p.default)]
+            for v in [value_of(mod.SPEC, e.params, p)]
         }
         total += reach_of(mod.REACH, params)
     return total if not math.isnan(total) else math.inf
@@ -168,6 +168,7 @@ def catalogue() -> list[dict]:
         for p in s.params:
             q = asdict(p)
             q["choices"] = list(p.choices)
+            q["when"] = [p.when[0], list(p.when[1])] if p.when else None
             q["default"] = list(p.default) if isinstance(p.default, tuple) else p.default
             params.append(q)
         out.append(

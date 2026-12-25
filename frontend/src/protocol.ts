@@ -128,6 +128,10 @@ export type EffectParam = {
   step?: number | null;
   /** The icon on the setting's row, when its kind and name do not pick a fitting one. */
   icon?: string | null;
+  /** Until it is set it has this other param's value, not `default`. */
+  like?: string | null;
+  /** [a choice param, the choices it counts for]: hidden for the others. */
+  when?: [string, string[]] | null;
 };
 /** What the engine says about one kind of effect (the catalogue in its meta message). */
 export type EffectSpec = {

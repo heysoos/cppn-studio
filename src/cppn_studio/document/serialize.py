@@ -79,6 +79,15 @@ def _has_optimiser(data: dict) -> bool:
     return any(train.get("optimizer") in NEW_OPTIMISERS or any(name in train for name in OPTIMISER_DEFAULTS) for train in ((layer.get("train") or {}) for layer in data["layers"]))
 
 
+def _has_repeat_direction(data: dict) -> bool:
+    for effect in (e for layer in data["layers"] for e in layer["effects"] if e["kind"] == "repeat" and isinstance(e["params"], dict)):
+        p = effect["params"]
+        width = p.get("size", 0.5)
+        if p.get("direction", "Both") != "Both" or p.get("height", width) != width:
+            return True
+    return False
+
+
 NEW_OPTIMISERS = ("muon", "madam", "langevin")
 OPTIMISER_DEFAULTS = {
     f.name: f.default
@@ -93,6 +102,7 @@ NEEDS_SCHEMA = (
     (13, _has_map_goal),  # 13: training goals of kind "map" (and their settings, map_from and the rest)
     (14, _has_mix),  # 14: an image goal's mix of pixels, gradient and Laplacian (mix_pixels and the rest)
     (15, _has_optimiser),  # 15: the optimisers Muon, Madam and Langevin, optimiser settings, weight constraints
+    (16, _has_repeat_direction),  # 16: Repeat in one direction, or with tiles that are not square
 )
 NEWEST_SCHEMA = max(SCHEMA_VERSION, *(schema for schema, _ in NEEDS_SCHEMA))
 

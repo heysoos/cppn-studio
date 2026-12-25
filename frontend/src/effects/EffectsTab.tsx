@@ -20,7 +20,7 @@ import { useUi } from "../actions";
 import { ColourAlphaChart } from "./ColourAlphaChart";
 import { SurrogateCard } from "./SurrogateCard";
 import { pins, usePins } from "./effectList";
-import { settingFor } from "./catalogue";
+import { paramDefault, paramShown, paramValue, settingFor } from "./catalogue";
 import { EffectIcon, Icon, isIconName, type IconName } from "./icons";
 
 const STEP_PX = 70; // a step tile and the arrow after it
@@ -616,7 +616,7 @@ function EffectSettings({ layer, raw, effect, index, spec }: { layer: Layer; raw
   const send = useApp((s) => s.send);
   const aspect = useApp((s) => (s.doc ? s.doc.canvas.width_px / s.doc.canvas.height_px : 1));
   const setParam = (name: string, value: Effect["params"][string], gesture?: string) => sendCmd({ op: "set_effect", id: layer.id, effect: effect.id, props: { params: { [name]: value } } }, gesture);
-  const value = (p: EffectParam) => effect.params[p.name] ?? p.default;
+  const value = (p: EffectParam) => paramValue(spec.params, p, effect.params);
   const n = index + 1;
   const paramControl = (p: EffectParam): ReactNode => {
     if (spec.kind === "hue_saturation" && (p.name === "hue" || p.name === "saturation")) {
@@ -629,7 +629,7 @@ function EffectSettings({ layer, raw, effect, index, spec }: { layer: Layer; raw
       );
     }
     if (p.kind === "curves") return <CurvesParam raw={raw} layer={layer} upTo={upToStep(layer, index - 1)} curves={value(p) as Curves} onChange={(v, g) => setParam(p.name, v, g)} />;
-    const setting = settingFor(p);
+    const setting = settingFor({ ...p, default: paramDefault(spec.params, p, effect.params) });
     if (setting?.kind === "amount")
       return (
         <Held>
@@ -688,7 +688,7 @@ function EffectSettings({ layer, raw, effect, index, spec }: { layer: Layer; raw
           onChange={(params, g) => sendCmd({ op: "set_effect", id: layer.id, effect: effect.id, props: { params } }, g)}
         />
       )}
-      {spec.params.map((p) => {
+      {spec.params.filter((p) => paramShown(spec.params, p, effect.params)).map((p) => {
         const control = paramControl(p);
         return (
           control && (
