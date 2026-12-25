@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CurveEditor, LevelsRow } from "../components/CurveEditor";
 import { HueWheel } from "../components/HueWheel";
+import { fxMarkerProps } from "../components/LayersPanel";
 import { histogram } from "../gl/curves";
 import { helpAttrs, Setting } from "../kit";
 import { useWidth } from "../kit/useWidth";
@@ -254,7 +255,6 @@ export function EffectsTab({ layer }: { layer: Layer }) {
         </button>
       </div>
       {picking && <Picker layer={layer} raw={raw} onClose={() => setPicking(false)} />}
-      {!layer.effects_on && effects.length > 0 && <p className="caption fx-off-note">This layer's effects are switched off (the fx mark in the Layers list). They are kept, but the canvas does not show them.</p>}
       <div className="fx-chain-wrap" data-off={(!layer.effects_on && effects.length > 0) || undefined}>
         <Chain layer={layer} raw={raw} sel={sel} onAdd={() => setPicking(true)} />
       </div>
@@ -398,6 +398,19 @@ function Picker({ layer, raw, onClose }: { layer: Layer; raw: RawPicture | null;
   );
 }
 
+/** Turns all of the layer's effects off and on, each step keeping its own eye: the fx mark of the Layers list, where the steps are. */
+export function AllEffectsSwitch({ layer }: { layer: Layer }) {
+  const sendCmd = useApp((s) => s.sendCmd);
+  const n = layer.effects.length;
+  if (!n) return null;
+  return (
+    <button type="button" className="fx-all-switch" aria-label="All of this layer's effects" aria-pressed={layer.effects_on} {...fxMarkerProps(layer, sendCmd)}>
+      <Icon name={layer.effects_on ? "eye" : "eyeoff"} />
+      {layer.effects_on ? `${layer.effects.filter((e) => e.enabled).length} of ${n} on` : "All off"}
+    </button>
+  );
+}
+
 type Drag = { from: number; slot: number | null };
 
 function Chain({ layer, raw, sel, onAdd }: { layer: Layer; raw: RawPicture | null; sel: number; onAdd: () => void }) {
@@ -470,15 +483,12 @@ function Chain({ layer, raw, sel, onAdd }: { layer: Layer; raw: RawPicture | nul
     );
   };
 
-  const on = effects.filter((e) => e.enabled).length;
   return (
     <div ref={ref} className="fx-chain-box">
       <div className="kit-label fx-label" {...helpAttrs("Order applied", "Steps apply in number order, left to right and row by row; the last is the result.")}>
         <Icon name="fx" size={12} />
         Order applied
-        <span>
-          {on} of {n} on
-        </span>
+        <AllEffectsSwitch layer={layer} />
       </div>
       <div className="fx-chain" style={{ "--fx-cols": perRow } as React.CSSProperties} data-scrolls={chainRows(cells, perRow).length > 3 || undefined}>
         {chainRows(cells, perRow).map((row) => (

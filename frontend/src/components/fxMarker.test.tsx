@@ -1,6 +1,8 @@
 // The fx marker in the layer list: click turns a layer's effects on or off, right-click resets them to on.
 import { describe, expect, it } from "vitest";
 import type { Command, Layer } from "../protocol";
+import { renderToStaticMarkup } from "react-dom/server";
+import { AllEffectsSwitch } from "../effects/EffectsTab";
 import { fxMarkerProps } from "./LayersPanel";
 
 const event = () => ({ preventDefault: () => {}, stopPropagation: () => {} }) as never;
@@ -26,5 +28,22 @@ describe("the fx marker", () => {
     expect(props["data-help"]).toBeTruthy();
     expect(String(props["data-help-keys"])).toMatch(/right-click/i);
     expect(props.title).toBeUndefined();
+  });
+});
+
+describe("the switch for all of a layer's effects in the Effects tab", () => {
+  const layer = (effects_on: boolean) => ({ id: "a", effects_on, effects: [{ id: "1", kind: "blur", enabled: true, params: {} }, { id: "2", kind: "blur", enabled: false, params: {} }] }) as unknown as Layer;
+
+  it("says how many steps are on, or that all are off", () => {
+    const on = renderToStaticMarkup(<AllEffectsSwitch layer={layer(true)} />);
+    expect(on).toContain("1 of 2 on");
+    expect(on).toContain('aria-pressed="true"');
+    const off = renderToStaticMarkup(<AllEffectsSwitch layer={layer(false)} />);
+    expect(off).toContain("All off");
+    expect(off).toContain('aria-pressed="false"');
+  });
+
+  it("is not there without effects", () => {
+    expect(renderToStaticMarkup(<AllEffectsSwitch layer={{ ...layer(true), effects: [] }} />)).toBe("");
   });
 });

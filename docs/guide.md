@@ -202,8 +202,8 @@ any time.
   canvas's short side (shown as %), so an effect looks the same at any zoom or export size. Angles
   are in degrees; a centre is a pad (drag it, right-click resets). Twirl's centre and
   Mirror's line are handles on the canvas; they move with the layer.
-- Layers with effects carry an **fx** mark in the Layers list. Click it to turn all of that layer's
-  effects off and on; they are kept.
+- The eye at the top right of the steps (*3 of 5 on*) turns all of the layer's effects off and on; each
+  step keeps its own eye. The **fx** mark on the layer's row in the Layers list does the same.
 - **Train through** (the dumbbell with a small fx tag) makes training compare the layer as the
   canvas shows it, after its effects, with its goals. It is on by default;
   switch it off to train the plain layer. An effect training does not see exactly is marked: **≈**
