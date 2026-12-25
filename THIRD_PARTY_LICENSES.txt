@@ -92,7 +92,7 @@ SOFTWARE.
 ================================================================================
 Archivo
 https://github.com/Omnibus-Type/Archivo
-The interface's font, by Omnibus-Type.
+The interface's font, by Omnibus-Type, from the npm package @fontsource-variable/archivo
 ================================================================================
 
 Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo) Archivo-Italic[wdth,wght].ttf: Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
