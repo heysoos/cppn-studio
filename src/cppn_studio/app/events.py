@@ -63,7 +63,8 @@ NET_LABELS = {
     "seed": "Seed",
 }
 
-GOAL_NAMES = {"image": "Image", "style": "Style", "spectral": "Spectral", "text": "Text", "anchor": "Keep the look"}
+GOAL_NAMES = {"image": "Image", "style": "Style", "spectral": "Spectral", "text": "Text", "anchor": "Keep the look",
+              "range": "Range", "smooth": "Smooth", "l1": "L1", "l2": "L2", "neurons": "Whole neurons", "wiring": "Wiring"}
 IMAGE_SOURCES = {"vignette": "Vignette", "original": "Original look", "layers": "Target layers", "layer": "Layer"}
 
 KINDS = ("train", "goal", "network", "layer", "target", "canvas")

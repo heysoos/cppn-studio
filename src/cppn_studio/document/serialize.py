@@ -96,6 +96,10 @@ def _has_reframed(data: dict) -> bool:
     return "origin" in data["canvas"] or "reach" in data["canvas"] or any("effect_scale" in layer for layer in data["layers"]) or any("fit" in i for layer in data["layers"] for i in (layer.get("net") or {}).get("image_inputs", ()))
 
 
+def _has_regulariser(data: dict) -> bool:
+    return any(goal["kind"] in REGULARISERS for layer in data["layers"] for goal in (layer.get("train") or {}).get("objectives", ()))
+
+
 NEW_OPTIMISERS = ("muon", "madam", "langevin")
 OPTIMISER_DEFAULTS = {
     f.name: f.default
@@ -113,6 +117,7 @@ NEEDS_SCHEMA = (
     (16, _has_repeat_direction),  # 16: Repeat in one direction, or with tiles that are not square
     (17, _has_evenlab),  # 17: the Evenlab output, and palettes mixed in Evenlab
     (18, _has_reframed),  # 18: what a reframed canvas keeps (Canvas.origin and .reach, a layer's effect_scale, ImageInputSpec.fit)
+    (19, _has_regulariser),  # 19: goals that act on the network (REGULARISERS)
 )
 NEWEST_SCHEMA = max(SCHEMA_VERSION, *(schema for schema, _ in NEEDS_SCHEMA))
 
@@ -163,7 +168,8 @@ OUTPUTS = ("rgb", "mono", "hsv", "oklab", "evenlab")
 GRADIENT_SPACES = ("rgb", "oklab", "evenlab")
 MASK_CHANNELS = ("alpha", "luma", "r", "g", "b")
 IMAGE_INPUT_CHANNELS = ("grey", "rgb", "rgba")
-OBJECTIVE_KINDS = ("image", "style", "spectral", "anchor", "map")
+REGULARISERS = ("range", "smooth", "l1", "l2", "neurons", "wiring")  # as in train/regularise.py
+OBJECTIVE_KINDS = ("image", "style", "spectral", "anchor", "map", *REGULARISERS)
 MAP_FEATURES = ("brightness", "colour", "saturation", "a", "edges", "detail", "r", "g", "b")
 OBJECTIVE_SOURCES = {
     "image": ("image", "layers", "layer", "original", "vignette"),

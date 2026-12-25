@@ -185,7 +185,9 @@ class Objective:
     """One term of a training loss. Fields that do not apply to its kind are ignored."""
 
     id: str
-    kind: str  # "image" | "style" | "spectral" | "anchor" (stay near the original weights)
+    # "image" | "style" | "spectral" | "map" | "anchor" (stay near the original weights), or one that acts on the
+    # network alone (train/regularise.py): "range" | "smooth" | "l1" | "l2" | "neurons" | "wiring"
+    kind: str
     weight: float = 1.0
     enabled: bool = True
     # What an image, style or spectral objective compares against: an "image" file (`asset`), the

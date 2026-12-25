@@ -251,6 +251,59 @@ export const FalloffIcon = () => (
   </Icon>
 );
 
+/** Range: an activation's S, kept between its flat ends. */
+export const RangeIcon = () => (
+  <Icon>
+    <path d="M5 12C7.500 12 8.500 4 11 4" />
+    <path d="M1.500 12H5M11 4h3.500" opacity="0.4" strokeDasharray="1.5 1.5" />
+    <path d="M5 2v12M11 2v12" opacity="0.6" />
+  </Icon>
+);
+/** Smooth: a jagged line over a gentle one. */
+export const SmoothIcon = () => (
+  <Icon>
+    <path d="M1.500 5.500 3.500 2.500l2 3.500 2-3.500 2 3.500 2-3.500 2 3" opacity="0.45" />
+    <path d="M1.500 12C4.500 7.500 6.500 9 8 10.500s3.500 3 6.500-1" />
+  </Icon>
+);
+/** L1: few weights, the rest gone. */
+export const L1Icon = () => (
+  <Icon>
+    <path d="M2 13.500h12" opacity="0.45" />
+    <path d="M4 13.500V3M11 13.500V6" strokeWidth="2" />
+    <path d="M6.500 13h.01M8.500 13h.01M13 13h.01" strokeWidth="1.6" />
+  </Icon>
+);
+/** L2: many weights, all small. */
+export const L2Icon = () => (
+  <Icon>
+    <path d="M2 13.500h12" opacity="0.45" />
+    <path d="M3.500 13.500V9M6.500 13.500V7.500M9.500 13.500v-5M12.500 13.500V9.500" strokeWidth="2" />
+  </Icon>
+);
+/** Whole neurons: a column of them, some gone quiet. */
+export const NeuronsIcon = () => (
+  <Icon>
+    <circle cx="4.500" cy="5" r="2.200" fill="currentColor" />
+    <circle cx="11.500" cy="5" r="2.200" strokeDasharray="1.3 1.3" opacity="0.6" />
+    <circle cx="4.500" cy="11.500" r="2.200" strokeDasharray="1.3 1.3" opacity="0.6" />
+    <circle cx="11.500" cy="11.500" r="2.200" fill="currentColor" />
+  </Icon>
+);
+/** Wiring: neurons joined straight across, the long way faint. */
+export const WiringIcon = () => (
+  <Icon>
+    <path d="M4.500 3.500h7M4.500 8h7M4.500 12.500h7" />
+    <path d="M4.300 4.300l7.400 7.400" opacity="0.4" strokeDasharray="1.5 1.5" />
+    <circle cx="3" cy="3.500" r="1.300" />
+    <circle cx="3" cy="8" r="1.300" />
+    <circle cx="3" cy="12.500" r="1.300" />
+    <circle cx="13" cy="3.500" r="1.300" />
+    <circle cx="13" cy="8" r="1.300" />
+    <circle cx="13" cy="12.500" r="1.300" />
+  </Icon>
+);
+
 export const FadeIcon = () => (
   <Icon>
     <circle cx="8" cy="8" r="3" />

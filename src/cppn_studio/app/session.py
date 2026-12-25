@@ -54,7 +54,7 @@ from ..document.model import (
 )
 from ..effects import registry as effect_registry
 from ..document.colour import apply_adjust_props
-from ..document.serialize import DocumentError, doc_from_json, doc_to_json, fold_freeze_readout, referenced_assets, validate
+from ..document.serialize import REGULARISERS, DocumentError, doc_from_json, doc_to_json, fold_freeze_readout, referenced_assets, validate
 from ..factory import new_cppn_layer, new_image_layer
 from ..net.cppn import CPPNNet, NetRegistry, build_network, load_matching, load_overlap, reroll_signature, seeded_z, shape_signature
 from ..net import weights as wview
@@ -1018,6 +1018,8 @@ class Session(TextOps, SelectionOps, MergeOps, GroupOps):
         o = next((o for o in objectives if o.id == objective_id), None)
         if o is None:
             raise CommandError("this layer has no such objective")
+        if o.kind in REGULARISERS:
+            raise CommandError("this goal acts on the network: it has no picture")
         falloff = o.kind == "spectral" and o.spectrum == "slope"
         if o.kind != "image":  # the picture compared against, nothing asked of the transparency
             plain = True

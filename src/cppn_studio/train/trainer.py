@@ -31,6 +31,7 @@ from . import edges as E
 from . import constrain, optimisers
 from . import losses as L
 from . import maps as M
+from . import regularise as R
 from . import sampling as S
 
 MAX_HISTORY = 2000
@@ -237,6 +238,7 @@ class Trainer:
         self._looks: tuple = (None, {})  # a document, and what _looks_key found for it
         self._vgg = None
         self._slice: dict = {}  # what the current slice trains on: document, layer, grid
+        self._pairs: tuple | None = None  # (key, the grid's points that touch), for Smooth
         self._grid: tuple | None = None  # (key, layer-space coords, network inputs, shared_reads), kept while the key holds
         self._focus: tuple | None = None  # (key, (region, crop)): the grid fitted to the targets' area
         self._cloud: tuple | None = None  # (key, what scattered points are drawn from and compared with)
@@ -1055,6 +1057,8 @@ class Trainer:
         """`target` is given when the pixels are scattered points and not the slice's grid."""
         if o.kind == "anchor":
             return L.weight_distance(net, self._original_weights())
+        if o.kind in R.WEIGHT_KINDS:
+            return R.UNIT[o.kind] * R.of_weights(o.kind, net)
         rgb = rgba[..., :3]
         h, w = rgb.shape[:2]
         if target is None:
@@ -1125,8 +1129,9 @@ class Trainer:
 
     # -------------------------------------------------------------------- run
 
-    def _made(self, net, z, layer: CPPNLayer, block: dict, part: slice | None = None) -> torch.Tensor:
-        """What the network makes of a block of a step's pixels, or of a part of it: (N, 4).
+    def _made(self, net, z, layer: CPPNLayer, block: dict, part: slice | None = None, watch: list | None = None) -> torch.Tensor:
+        """What the network makes of a block of a step's pixels, or of a part of it: (N, 4). `watch`: a list
+        that gets what its neurons did there (CPPNNet.forward).
         A block is {"lxy": positions in the layer's space, or "inputs": the network's inputs
         already built, and "px": the size of a pixel}."""
         if block["inputs"] is not None:
@@ -1134,7 +1139,14 @@ class Trainer:
         else:
             lxy = block["lxy"] if part is None else block["lxy"][part]
             inputs = build_inputs(layer.net, lxy, self.ctx, self._slice["aspect"], block["px"])
-        return to_rgba(net(inputs, z), layer.net)
+        return to_rgba(net(inputs, z) if watch is None else net(inputs, z, watch=watch), layer.net)
+
+    def _neighbours(self, grid_key, reads: dict | None, grid: Region) -> list:
+        """The pairs of the grid's points that touch, for Smooth: kept while the grid is the same."""
+        if self._pairs is None or self._pairs[0] != grid_key:
+            at = grid if reads is None else reads["source"]
+            self._pairs = (grid_key, R.neighbours(None if reads is None else reads["cells"], at.height, at.width, self.ctx.device))
+        return self._pairs[1]
 
     def run(self, doc: Document, budget_s: float, until_step: int | None = None, between=None, waiting=None) -> dict:
         """Train for about `budget_s` seconds, or until the run has taken `until_step` steps.
@@ -1171,7 +1183,8 @@ class Trainer:
             self.notices.append("Effects that read neighbours train on the full grid.")
         scattered = [o for o in pictures if sampling == "scatter" and pointwise(o)]
         patched = pictures if sampling == "patches" else []  # these are also compared on close-up patches
-        on_grid = [o for o in objectives if o not in scattered]
+        neural = {o.kind for o in objectives if o.kind in R.NEURON_KINDS}  # Range and Smooth: read off the neurons, not the picture
+        on_grid = [o for o in objectives if o not in scattered and o.kind not in R.NEURON_KINDS]
         if not patched:
             self.look = None
         if not scattered:
@@ -1228,8 +1241,8 @@ class Trainer:
             z0 = torch.tensor(layer.z, dtype=torch.float32, device=ctx.device)
             with torch.no_grad():
                 weight = render_mask(layer, canvas, region, ctx) if spec.mask_aware else None
-            draws_a_picture = any(o.kind != "anchor" for o in on_grid)
-            spare, per_point = room(ctx.device), point_bytes(layer.net)
+            draws_a_picture = any(draws(o) for o in on_grid)
+            spare, per_point = room(ctx.device), point_bytes(layer.net) + neuron_bytes(layer.net, objectives)
             floor = step_floor(doc, layer, spec.resolution)
             if floor > spare:  # not even in chunks: say so now, rather than crawl in borrowed memory
                 self._out_of_memory(doc, layer, floor, spare)
@@ -1254,8 +1267,9 @@ class Trainer:
                         blocks["patches"] = {"lxy": layer_points(layer, canvas, cut[0].reshape(-1, 2), whole), "inputs": None, "px": patch_px}
                 # without the whole canvas, the patched goals look only at the patches, if there are any
                 this_grid = on_grid if spec.whole_canvas or cut is None else [o for o in on_grid if o not in patched]
-                grid_picture = any(o.kind != "anchor" for o in this_grid)
-                if grid_picture:
+                grid_picture = any(draws(o) for o in this_grid)
+                # Smooth compares neighbours, which only the grid has; Range reads every point there is
+                if grid_picture or "smooth" in neural or (neural and not blocks):
                     if spec.coord_noise > 0:
                         blocks["grid"] = {"lxy": flat + spec.coord_noise * px * torch.randn_like(flat), "inputs": None, "px": px}
                     else:
@@ -1263,16 +1277,31 @@ class Trainer:
                 sizes = {name: (b["inputs"] if b["inputs"] is not None else b["lxy"]).shape[0] for name, b in blocks.items()}
                 chunk = chunk_points(layer.net)
                 split = sum(sizes.values()) > chunk and MARGIN * sum(sizes.values()) * per_point + whole_picture > spare
+                seen = {name: [] for name in blocks if "range" in neural or (neural and name == "grid")}
+                parts, short = None, 2.0 * min(aspect, 1.0) / pixel_size(canvas_grid)
                 if split:
                     # Too much to hold at once. First what the network makes, without keeping what
                     # the backward pass needs; the losses then say how each pixel should change;
                     # further down the network is asked again chunk by chunk, to pass that on.
+                    if "smooth" in neural:
+                        parts = R.SmoothInParts(self._neighbours(grid_key, reads, canvas_grid), sizes["grid"], short)
+                    reach = {name: parts.reach if parts is not None and name == "grid" else 0 for name in blocks}
+                    made, ranged = {}, 0.0
                     with torch.no_grad():
-                        made = {name: torch.cat([self._made(net, z, layer, b, slice(i, i + chunk)) for i in range(0, sizes[name], chunk)]) for name, b in blocks.items()}
+                        for name, b in blocks.items():
+                            outs = []
+                            for i in range(0, sizes[name], chunk):
+                                watch, own = [] if name in seen else None, min(chunk, sizes[name] - i)
+                                outs.append(self._made(net, z, layer, b, slice(i, i + chunk + reach[name]), watch)[:own])
+                                if "range" in neural:
+                                    ranged = ranged + R.range_sum(R.first(watch, own), net.spec)
+                                if parts is not None and name == "grid":
+                                    parts.add(watch, i, own)
+                            made[name] = torch.cat(outs)
                     for out in made.values():
                         out.requires_grad_(True)
                 else:
-                    made = {name: self._made(net, z, layer, b) for name, b in blocks.items()}
+                    made = {name: self._made(net, z, layer, b, watch=seen.get(name)) for name, b in blocks.items()}
 
                 values = {}
                 if scattered:
@@ -1294,9 +1323,23 @@ class Trainer:
                     close = self._close_up(cloud, cut, through_effects(made["patches"].unsqueeze(1), layer, whole, canvas=canvas).squeeze(1), patched, net)
                     for o in patched:
                         values[o.id] = 0.5 * (values[o.id] + close[o.id]) if o.id in values else close[o.id]
+                everywhere = sum(sizes.values())
+                read_off = {}  # what Range and Smooth come to: without gradients in a split step, which adds them chunk by chunk
+                if "range" in neural:
+                    read_off["range"] = R.UNIT["range"] * ((ranged if split else sum(R.range_sum(w, net.spec) for w in seen.values())) / everywhere)
+                if "smooth" in neural:
+                    at = canvas_grid if reads is None else reads["source"]
+                    pairs = None if split or reads is None else self._neighbours(grid_key, reads, canvas_grid)
+                    read_off["smooth"] = R.UNIT["smooth"] * (parts.value() if split else R.smooth(seen["grid"], at.height, at.width, pairs, short))
+                pull = dict.fromkeys(neural, 0.0)
+                for o in objectives:
+                    if o.kind in read_off:
+                        values[o.id] = read_off[o.kind]
+                        pull[o.kind] += o.weight
                 total = sum(o.weight * values[o.id] for o in objectives)
                 opt.zero_grad(set_to_none=True)
-                total.backward()
+                if total.requires_grad:
+                    total.backward()
                 # the one place a step waits for the graphics card: every number it reports, read together
                 read = torch.stack([total.detach(), *(v.detach() for v in values.values())]).tolist()
                 if not math.isfinite(read[0]):
@@ -1306,11 +1349,19 @@ class Trainer:
                     gave_way = False
                     for name, b in blocks.items():
                         wanted = made[name].grad  # how the losses want each of this block's pixels to change
-                        for i in range(0, sizes[name], chunk) if wanted is not None else ():
+                        smoothed = parts is not None and name == "grid"
+                        for i in range(0, sizes[name], chunk) if wanted is not None or smoothed or "range" in neural else ():
                             if between is not None and between():
                                 gave_way = True
                                 break
-                            self._made(net, z, layer, b, slice(i, i + chunk)).backward(wanted[i : i + chunk])
+                            watch, own = [] if name in seen else None, min(chunk, sizes[name] - i)
+                            out = self._made(net, z, layer, b, slice(i, i + chunk + reach[name]), watch)[:own]
+                            ends = [] if wanted is None else [(out, wanted[i : i + own])]
+                            if "range" in neural:
+                                ends.append((pull["range"] * R.UNIT["range"] / everywhere * R.range_sum(R.first(watch, own), net.spec), None))
+                            if smoothed:
+                                ends.append((pull["smooth"] * R.UNIT["smooth"] * parts.push(watch, i, own), None))
+                            torch.autograd.backward([e for e, _ in ends], [g for _, g in ends])
                         if gave_way:
                             break
                     if gave_way:  # something more urgent turned up: the step is dropped, the network untouched
@@ -1586,6 +1637,17 @@ SSIM_BYTES = 320
 EDGE_BYTES = 320  # the gradient and Laplacian terms together
 
 
+def draws(o: Objective) -> bool:
+    """Whether a goal compares pictures: the others act on the network itself."""
+    return o.kind != "anchor" and o.kind not in R.KINDS
+
+
+def neuron_bytes(spec, objectives) -> int:
+    """What one pixel of a step keeps besides point_bytes, for the goals that read the neurons there."""
+    kinds = {o.kind for o in objectives}
+    return ((8 if "range" in kinds else 0) + (24 if "smooth" in kinds else 0)) * sum(spec.widths)
+
+
 def picture_bytes(objectives) -> int:
     """Bytes a pixel of the grid holds for these objectives' losses: these cannot be chunked."""
     total = 0
@@ -1609,12 +1671,14 @@ def step_floor(doc: Document, layer: CPPNLayer, resolution: int) -> int:
     w, h = grid_size(resolution, doc.canvas.width_px / doc.canvas.height_px)
     scattered = [o for o in objectives if o.kind == "image" and sampling_of(layer) == "scatter" and pointwise(o)]
     on_grid = [o for o in objectives if o not in scattered]
-    draws = any(o.kind != "anchor" for o in on_grid)
-    points = (w * h if draws else 0) + ((spec.points or w * h) if scattered else 0)
+    pictured, kinds = any(draws(o) for o in on_grid), {o.kind for o in objectives}
+    grid = pictured or "smooth" in kinds or ("range" in kinds and not scattered)
+    points = (w * h if grid else 0) + ((spec.points or w * h) if scattered else 0)
     if sampling_of(layer) == "patches" and any(o.kind == "image" for o in objectives):
         points += spec.patches * spec.patch_size**2
-    pictures = picture_bytes(on_grid) * w * h if draws else 0
-    return int(MARGIN * min(points, chunk_points(layer.net)) * point_bytes(layer.net) + pictures)
+    pictures = picture_bytes(on_grid) * w * h if pictured else 0
+    per_point = point_bytes(layer.net) + neuron_bytes(layer.net, objectives)
+    return int(MARGIN * min(points, chunk_points(layer.net)) * per_point + pictures)
 
 
 def fits_resolution(doc: Document, layer: CPPNLayer, spare: int) -> int | None:

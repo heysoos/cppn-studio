@@ -19,6 +19,7 @@ seed gives the same image on any device.
 from __future__ import annotations
 
 import math
+from typing import NamedTuple
 
 import torch
 import torch.nn.functional as F
@@ -140,6 +141,15 @@ def _init_signature(spec: NetworkSpec) -> tuple:
     return (spec.init, spec.init_weight, spec.init_bias, spec.init_nu, spec.init_k, *groups)
 
 
+class Seen(NamedTuple):
+    """One layer at a block of points: its activation ("wave" for a multiplicative network's, "out" for the
+    outputs), what went into the activation and what came out (None for the outputs), (N, width)."""
+
+    name: str
+    pre: torch.Tensor
+    post: torch.Tensor | None
+
+
 class CPPNNet(nn.Module):
     def __init__(self, spec: NetworkSpec):
         super().__init__()
@@ -184,22 +194,29 @@ class CPPNNet(nn.Module):
         fns = {"sigmoid": torch.sigmoid, "tanh": torch.tanh, "raw": lambda x: x}
         return torch.stack([fns[k](r[:, i]) for i, k in enumerate(kinds)], dim=1)
 
-    def forward(self, inputs: torch.Tensor, z: torch.Tensor) -> torch.Tensor:
+    def forward(self, inputs: torch.Tensor, z: torch.Tensor, watch: list | None = None) -> torch.Tensor:
         """inputs (N, n_inputs), z (z_dim,) -> (N, out_channels): in (0, 1), except hue and a
-        looped gradient (any number) and OKLab's or Evenlab's a and b (-1 to 1)."""
+        looped gradient (any number) and OKLab's or Evenlab's a and b (-1 to 1). `watch`: a list that gets
+        what each layer with an activation takes in and gives out, then what the outputs take in, as Seen."""
         zs = self.spec.z_scale * z
         if self.sine:
             h = torch.cat([inputs, zs.expand(inputs.shape[0], -1)], dim=1)
-            h = torch.sin(self.first_omega0 * self.first(h))
-            for lin in self.hidden:
-                h = torch.sin(self.hidden_omega0 * lin(h))
-            return self._finish(self.readout(h))
+            for omega, lin in [(self.first_omega0, self.first), *((self.hidden_omega0, lin) for lin in self.hidden)]:
+                u = omega * lin(h)
+                h = torch.sin(u)
+                if watch is not None:
+                    watch.append(Seen("sin", u, h))
+            return self._finish(self._read_out(F.linear(h, self.readout.weight, self.readout.bias), watch))
         if self.mfn:
             v = torch.cat([inputs, zs.expand(inputs.shape[0], -1)], dim=1)
-            h = torch.sin(self.filters[0](v))
-            for lin, f in zip(self.hidden, self.filters[1:]):
-                h = lin(h) * torch.sin(f(v))
-            return self._finish(self.readout(h))
+            h = u = torch.sin(self.filters[0](v))
+            for lin, f in [(None, None), *zip(self.hidden, self.filters[1:])]:
+                if lin is not None:
+                    u = lin(h)
+                    h = u * torch.sin(f(v))
+                if watch is not None:
+                    watch.append(Seen("wave", u, h))
+            return self._finish(self._read_out(F.linear(h, self.readout.weight, self.readout.bias), watch))
 
         # `u` through (weight, bias) is the layer being worked out, before its activation. A layer
         # without one (the input sum, by default) is folded into the next: two matrices multiplied
@@ -214,9 +231,18 @@ class CPPNNet(nn.Module):
                 bias = F.linear(bias, lin.weight, lin.bias)
                 weight = lin.weight @ weight
             else:
-                u = _ACTS[name](F.linear(u, weight, bias))
+                pre = F.linear(u, weight, bias)
+                u = _ACTS[name](pre)
+                if watch is not None and name != "none":
+                    watch.append(Seen(name, pre, u))
                 weight, bias = lin.weight, lin.bias
-        return self._finish(F.linear(u, weight, bias))
+        return self._finish(self._read_out(F.linear(u, weight, bias), watch))
+
+    @staticmethod
+    def _read_out(r: torch.Tensor, watch: list | None) -> torch.Tensor:
+        if watch is not None:
+            watch.append(Seen("out", r, None))
+        return r
 
     def _waves(self, inputs: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """`features` before each wave's size, and those sizes: for the next matrix to take in, as the

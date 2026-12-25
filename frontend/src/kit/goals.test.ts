@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { afterRemove, selectedGoal } from "./goals";
-import { describeObjective, goalItem, goalName, METHODS, OTHER_GOALS, SOURCES, type GoalMethod, type GoalSource } from "../settings/objectives";
+import { aimsAtFile, describeObjective, goalBadge, goalItem, goalName, isRegulariser, METHODS, OTHER_GOALS, REGULARISER_GOALS, SOURCES, type GoalMethod, type GoalSource } from "../settings/objectives";
 import { newObjective } from "../protocol";
 
 describe("goal tiles", () => {
@@ -66,6 +66,21 @@ describe("+ Goal: a source, then a method", () => {
     expect(describeObjective(goalItem("image", "pixels").make({ asset: "a" })).anchor).toBe(false);
   });
 
+  it("the regularisers act on the weights, are no anchors and start at strength 1", () => {
+    const made = REGULARISER_GOALS.map((g) => g.make());
+    expect(made.map((o) => o.kind)).toEqual(["range", "smooth", "l1", "l2", "neurons", "wiring"]);
+    expect(REGULARISER_GOALS.map((g) => g.label)).toEqual(["Range", "Smooth", "L1", "L2", "Whole neurons", "Wiring"]);
+    for (const o of made) {
+      expect(isRegulariser(o)).toBe(true);
+      expect(o.weight).toBe(1);
+      expect(describeObjective(o)).toMatchObject({ category: "weights", anchor: false, name: goalName(o) });
+      expect(goalBadge(o)).toBe(null);
+      expect(aimsAtFile(o)).toBe(false);
+    }
+    expect(REGULARISER_GOALS.map((g) => goalName(g.make()))).toEqual(REGULARISER_GOALS.map((g) => g.label));
+    expect(isRegulariser(newObjective("anchor", null))).toBe(false);
+  });
+
   it("a spectrum toward a falloff, with no image, is called Falloff", () => {
     expect(goalName(newObjective("spectral", null))).toBe("Falloff");
   });
@@ -73,7 +88,6 @@ describe("+ Goal: a source, then a method", () => {
 
 describe("goal kind badges", () => {
   it("each goal shows the icon it was picked by in the + Goal menu", async () => {
-    const { goalBadge } = await import("../settings/objectives");
     const o = (kind: Parameters<typeof newObjective>[0], source: Parameters<typeof newObjective>[2] = "image", asset: string | null = "x") => newObjective(kind, asset, source);
     expect(goalBadge(o("image"))).toBe("image");
     expect(goalBadge(o("image", "layers"))).toBe("layers");

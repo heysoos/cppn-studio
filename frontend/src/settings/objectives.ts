@@ -2,7 +2,7 @@
 // its tile's bar and its dot by its settings; "anchor" marks a goal that
 // pulls toward where the layer started. A new kind of loss is one entry in KINDS, and a new kind
 // of comparison one entry in CATEGORIES (plus a --c-cat-* token in themes/tokens.css).
-import { newObjective, type MapFeature, type Objective } from "../protocol";
+import { newObjective, REGULARISERS, type MapFeature, type Objective, type RegulariserKind } from "../protocol";
 import { amount, choice, flag } from "./spec";
 
 export type Category = "pixels" | "texture" | "weights";
@@ -42,7 +42,16 @@ const KINDS: Record<Kind, { category: Category; help: string; anchorHelp?: strin
     help: "One quality of this layer follows one quality of the target. The rest of its look stays free.",
     anchorHelp: "One quality of this layer follows one quality of its own picture from before training.",
   },
+  range: { category: "weights", help: "Keeps neurons off the flat ends of their activation, where they stop learning." },
+  smooth: { category: "weights", help: "Makes each neuron change gently across the picture, so patterns get softer inside the network." },
+  l1: { category: "weights", help: "Pulls every weight toward 0 by the same amount: small ones vanish, large ones stay." },
+  l2: { category: "weights", help: "Pulls every weight toward 0, large ones hardest: many small weights, none large." },
+  neurons: { category: "weights", help: "Pulls each neuron's weights down together, so weak neurons go quiet and few do the work." },
+  wiring: { category: "weights", help: "Weights cost more the further apart their neurons sit, so neighbours connect to neighbours." },
 };
+
+/** Whether a goal acts on the network alone: it has no target, no picture and no chart. */
+export const isRegulariser = <T extends Pick<Objective, "kind">>(o: T): o is T & { kind: RegulariserKind } => (REGULARISERS as readonly string[]).includes(o.kind);
 
 export type ObjectiveLook = { category: Category; colour: string; anchor: boolean; name: string; help: string };
 
@@ -233,9 +242,12 @@ export const METHODS: Record<GoalMethod, { label: string; kind: "image" | "style
   map: { label: "Map", kind: "map", help: "One quality follows another: its brightness as this layer's detail." },
 };
 
+const REGULARISER_NAMES: Record<RegulariserKind, string> = { range: "Range", smooth: "Smooth", l1: "L1", l2: "L2", neurons: "Whole neurons", wiring: "Wiring" };
+
 /** A goal's name: its source, and its method unless that is pixels. */
 export function goalName(o: Pick<Objective, "kind" | "source" | "spectrum">): string {
   if (o.kind === "anchor") return "Weight anchor";
+  if (isRegulariser(o)) return REGULARISER_NAMES[o.kind];
   if (o.source === "vignette") return "Vignette";
   if (o.kind === "spectral" && o.source === "image" && o.spectrum !== "image") return "Falloff";
   const source = SOURCES[o.source as GoalSource];
@@ -249,6 +261,7 @@ export type GoalBadge = GoalSource | "style" | "detail" | "map" | "vignette" | "
  * compares by style or detail shows its method; one that compares pixels, its source. */
 export function goalBadge(o: Pick<Objective, "kind" | "source" | "spectrum">): GoalBadge | null {
   if (o.kind === "anchor") return "anchor";
+  if (isRegulariser(o)) return null; // its picture is its icon
   if (o.source === "vignette") return "vignette";
   if (o.kind === "spectral") return o.source === "image" && o.spectrum !== "image" ? "falloff" : "detail";
   if (o.kind === "style" || o.kind === "map") return o.kind;
@@ -275,7 +288,10 @@ export const OTHER_GOALS: AddItem[] = [
   { label: "Weight anchor", help: "Hold the network near its starting weights: the further they move, the more it costs.", make: () => ({ ...newObjective("anchor", null), weight: 10 }) },
 ];
 
+/** Goals that shape how the network does it, whatever it draws. Strength 1 is the engine's UNIT (train/regularise.py). */
+export const REGULARISER_GOALS: AddItem[] = REGULARISERS.map((kind) => ({ label: REGULARISER_NAMES[kind], help: KINDS[kind].help, make: () => newObjective(kind, null) }));
+
 /** Whether a goal's target is an image file, placed on the canvas by its Placement. */
 export function aimsAtFile(o: Pick<Objective, "kind" | "source" | "spectrum" | "asset">): boolean {
-  return o.source === "image" && !!o.asset && o.kind !== "anchor" && (o.kind !== "spectral" || o.spectrum === "image");
+  return o.source === "image" && !!o.asset && o.kind !== "anchor" && !isRegulariser(o) && (o.kind !== "spectral" || o.spectrum === "image");
 }

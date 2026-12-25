@@ -132,11 +132,12 @@ where the layer started). Both come from `frontend/src/settings/objectives.ts`:
 | -------- | ----------------- | --------------------------------------------- | ---------------------------------- |
 | Pixels   | `--c-cat-pixels`  | two pictures place by place                   | image, target layers, vignette     |
 | Texture  | `--c-cat-texture` | statistics with positions thrown away         | style (Gram), spectrum             |
-| Weights  | `--c-cat-weights` | the network itself                            | weight anchor (L2-SP)              |
+| Weights  | `--c-cat-weights` | the network itself                            | weight anchor (L2-SP), regularisers |
 
 The category colours the bar on the goal's tile and the dot by its settings. The + Goal menu
 asks two things: what to match (`SOURCES`: Image, Targets, Layer, Original) and how (`METHODS`:
-Pixels, Style, Detail), plus the goals that match nothing (`OTHER_GOALS`: Vignette, Weight anchor).
+Pixels, Style, Detail), plus the goals that match nothing (`OTHER_GOALS`: Vignette, Weight anchor) and those that act on the
+network alone (`REGULARISER_GOALS`): these have an icon in place of a target's picture, and no charts.
 A goal's name is its source, then its method unless that is pixels: *Image*, *Target style*,
 *Original detail*. Names are plain nouns, never "a", "an" or "its". Anchors (the Original source
 and Weight anchor) carry the anchor icon. A new loss is one entry in `KINDS` and one in `METHODS`; a

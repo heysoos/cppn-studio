@@ -157,8 +157,8 @@ def _evaluations(s, layer, monkeypatch):
     asked = []
     real = T.Trainer._made
 
-    def made(self, net, z, l, block, part=None):
-        out = real(self, net, z, l, block, part)
+    def made(self, net, z, l, block, part=None, watch=None):
+        out = real(self, net, z, l, block, part, watch)
         asked.append(out.shape[0])
         return out
 

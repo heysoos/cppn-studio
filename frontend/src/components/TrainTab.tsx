@@ -5,14 +5,14 @@ import type { CSSProperties, PointerEvent as RPointerEvent, ReactNode, RefObject
 import { useEffect, useRef, useState } from "react";
 import { chooseImage, send } from "../net/socket";
 import { othersThan } from "../layers/tree";
-import { DEFAULT_TRAIN, trainOf, type CPPNLayer, type HistoryRow, type MapFeature, type Objective, type TrainEvent, type TrainSpec } from "../protocol";
+import { DEFAULT_TRAIN, trainOf, type CPPNLayer, type HistoryRow, type MapFeature, type Objective, type RegulariserKind, type TrainEvent, type TrainSpec } from "../protocol";
 import { shownLosses } from "../kit/lastLosses";
 import { EVENT_KINDS, eventMarks, markHelp, rateSteps, type EventMark } from "../kit/events";
 import { CHART_FULL, lossAxis, panView, pinnedHeight, shownSteps, wheelZooms, zoomView, type ChartView } from "../kit/chartView";
 import { channelChoices, toggleChannel, trainedChannels } from "../channels";
 import { useApp } from "../state/store";
 import { Button, IconButton, NumberField, Pair, Section, Segmented, Select, Slider, Toggle } from "./controls";
-import { DetailIcon, FadeIcon, FalloffIcon, ImageIcon, LayerIcon, MapIcon, OriginalIcon, PixelsIcon, RailGoalsIcon, RailLearningIcon, RailOptimiserIcon, RailSamplingIcon, RailWarmupIcon, StyleIcon, TargetIcon, TrashIcon } from "./icons";
+import { DetailIcon, FadeIcon, FalloffIcon, ImageIcon, L1Icon, L2Icon, LayerIcon, MapIcon, NeuronsIcon, OriginalIcon, PixelsIcon, RailGoalsIcon, RailLearningIcon, RailOptimiserIcon, RailSamplingIcon, RailWarmupIcon, RangeIcon, SmoothIcon, StyleIcon, TargetIcon, TrashIcon, WiringIcon } from "./icons";
 import { Rail } from "./Rail";
 import { useWidth } from "../kit/useWidth";
 import { lrPlan, type LrInput } from "../kit/lr";
@@ -32,12 +32,13 @@ import { afterRemove, selectedGoal } from "../kit/goals";
 import { AnchorIcon, Bars, Block, CheckedPicture, Choice, FadeProfile, helpAttrs, IconRow, Setting } from "../kit";
 import { TRAIN } from "../settings/train";
 import { needsGrid } from "../effects/catalogue";
-import { aimsAtFile, asksForSomething, CATEGORIES, describeObjective, goalBadge, goalItem, goalName, MAP_FEATURES, METHODS, mixAmount, mixLine, mixOf, OBJECTIVE, OTHER_GOALS, readsEdges, SOURCES, weightBar, type AddItem, type GoalBadge, type GoalMethod, type GoalSource } from "../settings/objectives";
+import { aimsAtFile, asksForSomething, CATEGORIES, describeObjective, goalBadge, goalItem, goalName, isRegulariser, MAP_FEATURES, METHODS, mixAmount, mixLine, mixOf, OBJECTIVE, OTHER_GOALS, readsEdges, REGULARISER_GOALS, SOURCES, weightBar, type AddItem, type GoalBadge, type GoalMethod, type GoalSource } from "../settings/objectives";
 
 const title = goalName;
 
 const SOURCE_ICONS: Record<GoalSource, () => JSX.Element> = { image: ImageIcon, layers: TargetIcon, layer: LayerIcon, original: OriginalIcon };
 export const OTHER_ICONS = [FadeIcon, FalloffIcon, () => <AnchorIcon />];
+export const REGULARISER_ICONS: Record<RegulariserKind, () => JSX.Element> = { range: RangeIcon, smooth: SmoothIcon, l1: L1Icon, l2: L2Icon, neurons: NeuronsIcon, wiring: WiringIcon };
 const METHOD_ICONS: Record<GoalMethod, () => JSX.Element> = { pixels: PixelsIcon, style: StyleIcon, detail: DetailIcon, map: MapIcon };
 // a goal tile's corner badge; the anchor has its own mark on the other corner
 const BADGE_ICONS: Record<Exclude<GoalBadge, "anchor">, () => JSX.Element> = { ...SOURCE_ICONS, style: StyleIcon, detail: DetailIcon, map: MapIcon, vignette: FadeIcon, falloff: FalloffIcon };
@@ -809,7 +810,7 @@ function GoalTiles({ objectives, layerId, chosen, onChoose, onRemove, onAdd, dis
               e.preventDefault();
               onRemove(o.id);
             }}
-            {...helpAttrs(title(o), `${CATEGORIES[look.category].label}. ${look.help}`, `Bar: its ${look.anchor ? "strength" : "weight"} · Click shows its settings · Right-click removes it`)}
+            {...helpAttrs(title(o), `${CATEGORIES[look.category].label}. ${look.help}`, `Bar: its ${look.anchor || isRegulariser(o) ? "strength" : "weight"} · Click shows its settings · Right-click removes it`)}
           >
             <span className="kit-goal-pic">
               <GoalThumb o={o} layerId={layerId} />
@@ -859,14 +860,38 @@ function GoalTiles({ objectives, layerId, chosen, onChoose, onRemove, onAdd, dis
               );
             })}
           </div>
+          <span className="kit-add-head" {...helpAttrs("Regularisers", "They shape how the network makes its picture, not what it shows. Add them beside a goal that has a target.")}>
+            Regularisers
+          </span>
+          <div className="kit-add-tiles kit-add-regularisers">
+            {REGULARISER_GOALS.map((item) => {
+              const Icon = REGULARISER_ICONS[item.make().kind as RegulariserKind];
+              return (
+                <button key={item.label} type="button" role="menuitem" className="kit-add-tile" onClick={() => pick(item)} {...helpAttrs(item.label, item.help)}>
+                  <Icon />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>
   );
 }
 
-/** The small picture on a goal's tile: what it trains toward. */
+/** The small picture on a goal's tile: what it trains toward, or a regulariser's icon. */
 function GoalThumb({ o, layerId }: { o: Objective; layerId: string }) {
+  if (!isRegulariser(o)) return <TargetThumb o={o} layerId={layerId} />;
+  const Icon = REGULARISER_ICONS[o.kind];
+  return (
+    <i className="kit-goal-thumb kit-goal-thumb-icon">
+      <Icon />
+    </i>
+  );
+}
+
+function TargetThumb({ o, layerId }: { o: Objective; layerId: string }) {
   const src = useAimSrc(layerId, o, 96, "plain");
   if (o.source === "vignette") return <i className="kit-goal-thumb" style={{ background: `radial-gradient(ellipse closest-side, var(--c-stays) ${Math.round(o.size * (1 - o.softness) * 100)}%, var(--c-fades) ${Math.round(o.size * 100)}%)` }} />;
   const file = aimsAtFile(o);
@@ -902,13 +927,14 @@ function GoalSettings({ objective: o, index, value, layerId, hasAlpha, onChange,
     if (asset) onChange({ asset: asset.id });
   };
   const anchored = look.anchor;
+  const regulariser = isRegulariser(o); // acts on the network: no target, picture or chart to show
   return (
     <div className="kit-goal-settings" data-link={`obj:${o.id}`} data-off={!o.enabled || undefined}>
       <div className="kit-goal-head" data-anchor={anchored || undefined} {...helpAttrs(title(o), `${CATEGORIES[look.category].label}. ${look.help}`)}>
         <i className="kit-dot" style={{ background: look.colour }} />
         <span className="kit-card-title">{title(o)}</span>
         {anchored && <AnchorIcon />}
-        <span className="kit-goal-loss" {...helpAttrs("Loss", "How far this goal is from its aim now: lower is closer. The coloured mark is its line on the chart above.")}>
+        <span className="kit-goal-loss" {...helpAttrs("Loss", regulariser ? "What the network costs by this goal now, before Strength. The coloured mark is its line on the chart above." : "How far this goal is from its aim now: lower is closer. The coloured mark is its line on the chart above.")}>
           <i className="kit-series" style={{ background: `var(--c-series-${(index % SERIES) + 1})` }} />
           loss {fmt(value)}
         </span>
@@ -918,7 +944,7 @@ function GoalSettings({ objective: o, index, value, layerId, hasAlpha, onChange,
         </IconButton>
       </div>
       <div className="objective-body">
-        {fromFile ? <Placement objective={o} onReplace={replace} size={size} /> : (o.kind !== "image" || o.source !== "image") && <GoalPicture layerId={layerId} objective={o} size={size} />}
+        {fromFile ? <Placement objective={o} onReplace={replace} size={size} /> : !regulariser && (o.kind !== "image" || o.source !== "image") && <GoalPicture layerId={layerId} objective={o} size={size} />}
         <div className="objective-fields">
           {o.kind !== "anchor" && (o.source === "layer" || o.source === "original") && (
             <div {...helpAttrs("Aim at", "The picture this goal compares with: this layer's own from before training, or another layer as it looks now.")}>
@@ -960,7 +986,7 @@ function GoalSettings({ objective: o, index, value, layerId, hasAlpha, onChange,
               <Setting spec={OBJECTIVE.softness} value={o.softness} onChange={(softness, g) => onChange({ softness }, g)} />
             </>
           )}
-          <Setting spec={OBJECTIVE.weight} label={anchored ? "Strength" : "Weight"} value={o.weight} onChange={(weight, g) => onChange({ weight }, g)} />
+          <Setting spec={OBJECTIVE.weight} label={anchored || regulariser ? "Strength" : "Weight"} value={o.weight} onChange={(weight, g) => onChange({ weight }, g)} />
           {o.kind === "image" && <ChannelChips channels={o.channels} hasAlpha={hasAlpha} onChange={(channels) => onChange({ channels })} />}
           {o.kind === "image" && o.source !== "vignette" && trainedChannels(o.channels, hasAlpha).includes("a") && (
             <>
@@ -1042,7 +1068,7 @@ function GoalSettings({ objective: o, index, value, layerId, hasAlpha, onChange,
             </>
           )}
           {fromFile && <Setting spec={OBJECTIVE.fit} value={o.fit} onChange={(fit) => onChange({ fit })} />}
-          {o.kind !== "map" && <GoalChart layerId={layerId} objective={o} onChange={onChange} size={size} onSize={setSize} />}
+          {o.kind !== "map" && !regulariser && <GoalChart layerId={layerId} objective={o} onChange={onChange} size={size} onSize={setSize} />}
         </div>
       </div>
     </div>

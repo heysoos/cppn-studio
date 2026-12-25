@@ -160,10 +160,13 @@ export type EffectSpec = {
 };
 export type EffectReach = 0 | "inf" | { param: string; factor: number; plus?: string };
 export type Effect = { id: string; kind: string; enabled: boolean; params: Record<string, number | string | boolean | number[] | Curves> };
+/** Goals that act on the network and not on its picture (train/regularise.py). */
+export const REGULARISERS = ["range", "smooth", "l1", "l2", "neurons", "wiring"] as const;
+export type RegulariserKind = (typeof REGULARISERS)[number];
 export type Objective = {
   id: string;
   /** "anchor" holds the weights near the layer's original ones. */
-  kind: "image" | "style" | "spectral" | "anchor" | "map";
+  kind: "image" | "style" | "spectral" | "anchor" | "map" | RegulariserKind;
   weight: number;
   enabled: boolean;
   /** What it compares against: an image file, the layers marked as target, one layer, the layer's own original look, or a vignette. */
