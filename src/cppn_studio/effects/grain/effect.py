@@ -28,7 +28,7 @@ _M = 0xFFFFFFFF
 
 
 def hash_unit(ix: torch.Tensor, iy: torch.Tensor, salt: int) -> torch.Tensor:
-    """A number in [0, 1) for each integer cell (ix, iy): a 32-bit integer hash, exactly what effect.glsl computes."""
+    """A number in [0, 1) for each integer cell (ix, iy): a 32-bit integer hash (Chris Wellons' lowbias32), exactly what effect.glsl computes."""
     x = ((ix * 73856093) ^ (iy * 19349663) ^ salt) & _M
     x = x ^ (x >> 16)
     x = (x * 0x7FEB352D) & _M

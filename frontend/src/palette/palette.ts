@@ -54,7 +54,8 @@ export function paletteCss(p: Palette, steps = 32): string {
 const even = (hexes: string[]): GradientStop[] => hexes.map((h, i) => [i / (hexes.length - 1), "#" + h]);
 const placed = (stops: [number, string][]): GradientStop[] => stops.map(([p, h]) => [p, "#" + h]);
 
-/** c(t) = a + b·cos(2π(c·t + d)) per channel, sampled to `n` stops. Whole-number c loops. */
+/** Inigo Quilez's cosine palettes (iquilezles.org/articles/palettes): c(t) = a + b·cos(2π(c·t + d)) per
+ * channel, sampled to `n` stops. Whole-number c loops. */
 export function cosineStops(a: RGB, b: RGB, c: RGB, d: RGB, n = 8): GradientStop[] {
   return Array.from({ length: n }, (_, i) => {
     const t = i / n;
@@ -79,6 +80,7 @@ export const RAMPS: Preset[] = [
 
 const HALF: RGB = [0.5, 0.5, 0.5];
 export const COSINES: Preset[] = [
+  // Rainbow to Coral are the values in Quilez's article
   { name: "Rainbow", loop: true, stops: cosineStops(HALF, HALF, [1, 1, 1], [0, 0.33, 0.67]) },
   { name: "Spectral", loop: true, stops: cosineStops(HALF, HALF, [1, 1, 1], [0, 0.1, 0.2]) },
   { name: "Peach", loop: true, stops: cosineStops(HALF, HALF, [1, 1, 1], [0.3, 0.2, 0.2]) },

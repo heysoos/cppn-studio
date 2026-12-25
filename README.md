@@ -65,8 +65,14 @@ CPPN layers trained toward image targets, with the loss of each goal over the ru
 
 Twenty-one networks from the web version, plus shape presets and any you save yourself.
 
+## Credits
+
+CPPN Studio builds on the work of many people, from Kenneth Stanley's CPPNs to @XorDev's Evenlab colours:
+see the [credits](https://github.com/heysoos/cppn-studio/blob/main/CREDITS.md).
+
 ## License
 
 Free to use, change and share, and what you make with it is yours to sell. Selling the app
 itself, or software built from it, is not allowed. MIT with the Commons Clause: see
-[LICENSE](https://github.com/heysoos/cppn-studio/blob/main/LICENSE).
+[LICENSE](https://github.com/heysoos/cppn-studio/blob/main/LICENSE). Fonts and code by others keep their own:
+[third-party licenses](https://github.com/heysoos/cppn-studio/blob/main/THIRD_PARTY_LICENSES.txt).

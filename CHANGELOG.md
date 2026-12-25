@@ -9,6 +9,8 @@ Evenlab needs this version; all others still open in 0.3.3.
   is equally bright in every hue. It is an **Output** beside OKLab (Network tab), a way to **Mix** a palette's colours
   (softer and greyer than OKLab), and a set of **Lightness**, **Saturation** and **Hue** sliders in the colour window: turning
   the hue there keeps the contrast.
+- **[Credits](CREDITS.md)** for the people whose ideas and code the app uses, and the full licences of the font, libraries
+  and colours it includes, which earlier versions left out.
 
 ## 0.3.3
 

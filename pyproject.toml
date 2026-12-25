@@ -7,7 +7,7 @@ name = "cppn-studio"
 dynamic = ["version"]
 description = "Layered CPPN art: generate, train, composite and export at any resolution."
 readme = "README.md"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "THIRD_PARTY_LICENSES.txt"]
 authors = [{ name = "Heysoos" }]
 keywords = ["cppn", "generative art", "neural network", "pytorch", "art"]
 classifiers = [

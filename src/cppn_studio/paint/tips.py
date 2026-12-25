@@ -86,6 +86,7 @@ def tip_from_json(data: dict) -> Tip:
 
 
 def hash32(a: int, b: int, c: int) -> int:
+    """xxHash's primes, then Chris Wellons' lowbias32."""
     h = (a * 0x9E3779B1 + b * 0x85EBCA77 + c * 0xC2B2AE3D) & _M
     h ^= h >> 16
     h = (h * 0x7FEB352D) & _M

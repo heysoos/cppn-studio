@@ -1,4 +1,5 @@
-// Evenlab 0.1 by @XorDev (meetevenlab.vercel.app): MIT License, Copyright (c) 2026 The Evenlab authors.
+// Evenlab 0.1 by @XorDev (meetevenlab.vercel.app): MIT License, Copyright (c) 2026 The Evenlab authors
+// (in full in THIRD_PARTY_LICENSES.txt).
 // A colour space like OKLab whose lightness is CIE L* / 100, so one lightness is one contrast in every hue.
 // The engine's twin is render/colour_space.py. Also the colour window's lightness / saturation / hue in it.
 import { clamp01, fitToRgb, hexToRgb, rgbToHex, toLinear, type RGB } from "./colour";

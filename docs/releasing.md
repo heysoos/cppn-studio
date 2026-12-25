@@ -1,7 +1,7 @@
 # Releasing
 
 A checklist, kept short. When a release teaches something new, change a line here rather than
-adding a section. `tests/test_version.py` and `tests/test_release.py` catch the items marked ✓.
+adding a section. `tests/test_version.py`, `test_release.py` and `test_licences.py` catch the items marked ✓.
 
 ## Version (MAJOR.MINOR.PATCH)
 
@@ -27,6 +27,8 @@ user can now do, not how. Lead with whether old projects still open.
   no version number ✓. `scripts/readme_screenshot.py` remakes `docs/images/app.png` (build the UI
   first); look at it before committing
 - [ ] `docs/install.md`: anything new about installing
+- [ ] `CREDITS.md`: whose ideas are new since the last release; `THIRD_PARTY_LICENSES.txt`: new libraries in the
+  UI ✓, and new fonts or code by others
 
 ## Ship
 
