@@ -77,8 +77,9 @@ cd frontend; npm run build                         type-check and build the UI i
 - Releases: follow `docs/releasing.md` (version in three files, `CHANGELOG.md`, docs, tag; the workflow publishes to PyPI), and
   update it when a release teaches something new. Dependencies live in `pyproject.toml`; run
   `uv lock` after changing them.
-- Anything of someone else's (a method, formula, palette, font, library, code) gets its line in `CREDITS.md` in
-  the same commit, checked at its source; if we ship it, its full licence goes in `THIRD_PARTY_LICENSES.txt`.
+- `CREDITS.md` holds core inspirations and the open work a feature is built on, not every textbook method: a new one
+  gets its line in the same commit, checked at its source, and the user approves inspirations. Code, fonts or data of
+  others that we ship: the full licence goes in `THIRD_PARTY_LICENSES.txt`.
 - Never commit or modify `target_images/` or `saves/` (the user's own files).
 - The user runs the native app; it only picks up changes after a UI rebuild and a restart.
 - UI changes are driven and screenshotted in the real UI in every state before they're called

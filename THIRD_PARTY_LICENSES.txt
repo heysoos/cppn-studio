@@ -1,8 +1,8 @@
 Third-party licences
 
 CPPN Studio includes the work below. Each part stays under its own licence, given here in full.
-CPPN Studio's own licence is in LICENSE. CREDITS.md thanks these people and everyone else whose
-ideas the app uses. Python libraries (PyTorch, NumPy and so on) are installed separately, each with
+CPPN Studio's own licence is in LICENSE. CREDITS.md names the work that inspired it and that
+it is built on. Python libraries (PyTorch, NumPy and so on) are installed separately, each with
 its own licence.
 
 ================================================================================

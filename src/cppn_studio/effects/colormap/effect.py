@@ -6,7 +6,7 @@ import torch
 
 from ..base import EffectSpec, Param
 
-# nine stops each, evenly spaced, from the matplotlib maps of the same names (their authors: CREDITS.md)
+# nine stops each, evenly spaced, from the matplotlib maps of the same names
 MAPS = {
     "viridis": "#440154 #472d7b #3b528b #2c728e #21918c #28ae80 #5ec962 #addc30 #fde725",
     "magma": "#000004 #1c1044 #4f127b #812581 #b5367a #e55064 #fb8761 #fec287 #fcfdbf",

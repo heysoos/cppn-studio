@@ -67,8 +67,8 @@ Twenty-one networks from the web version, plus shape presets and any you save yo
 
 ## Credits
 
-CPPN Studio builds on the work of many people, from Kenneth Stanley's CPPNs to @XorDev's Evenlab colours:
-see the [credits](https://github.com/heysoos/cppn-studio/blob/main/CREDITS.md).
+CPPN Studio builds on the work of many people, from Kenneth Stanley's CPPNs and David Ha's
+abstract patterns to @XorDev's Evenlab colours: see the [credits](https://github.com/heysoos/cppn-studio/blob/main/CREDITS.md).
 
 ## License
 
