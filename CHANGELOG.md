@@ -1,16 +1,10 @@
 # Changes
 
-## Unreleased
-
-- **Repeat goes one way or both** (Effects tab): **Direction** is Both, Horizontal or Vertical, so a line of
-  text can be stacked down the canvas whole. Tiles have a **Width** and a **Height** of their own instead of one
-  Size. Older projects look the same; one that uses a direction or tiles that are not square needs this version.
-
 ## 0.3.3
 
 Projects from older versions open as before. A project with a goal that uses Gradient or Laplacian, or Pixels
-at anything but 1, needs 0.3.3, and so does one that uses a new optimiser, a changed momentum or a weight
-constraint; all others still open in 0.3.2.
+at anything but 1, needs 0.3.3, and so does one that uses a new optimiser, a changed momentum, a weight
+constraint, or a Repeat in one direction or with tiles that are not square; all others still open in 0.3.2.
 
 - **Three new optimisers**, in an **Optimiser** section of their own (Train tab). **Muon** gives crisp, flat shapes with hard
   edges; **Madam** multiplies weights, so none changes sign: overlapping, faceted planes, most of all from a sparse start;
@@ -23,6 +17,9 @@ constraint; all others still open in 0.3.2.
   target's values, its edges and its finest lines each count, and **Edge size** how wide the edges are read, with a
   picture of them. With Pixels at 0 the layer draws the target in colours of its own. A slider at 0 costs nothing.
 - An image goal's **Compare** setting is now called **Match**.
+- **Repeat goes one way or both** (Effects tab): **Direction** is Both, Horizontal or Vertical, so a line of
+  text can be stacked down the canvas whole. Tiles have a **Width** and a **Height** of their own instead of one
+  Size. Older projects look the same.
 - **Removing a network layer after training no longer blanks the window** when ∇ Gradients is open under
   the canvas. The same went for undoing with the mouse over a neuron that the undo took away.
 - **A part of the window that crashes no longer takes the rest with it**: a note with **Try again** takes
