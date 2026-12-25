@@ -145,6 +145,7 @@ export function NetworkTab({ layer }: { layer: CPPNLayer }) {
   const outputPictures: Record<NetworkSpec["output"], string> = {
     rgb: RGB_PICTURE + ", var(--c-well)",
     oklab: "radial-gradient(closest-side, var(--c-ink-faint), transparent), var(--g-oklab-wheel)",
+    evenlab: "radial-gradient(closest-side, var(--c-ink-faint), transparent), var(--g-evenlab-wheel)",
     hsv: "radial-gradient(closest-side, var(--c-ink-faint), transparent), var(--g-hue-wheel)",
     mono: paletteCss(paletteOf(net), 16),
   };
@@ -235,7 +236,7 @@ export function NetworkTab({ layer }: { layer: CPPNLayer }) {
           content: (
             <Section fixed title="Output" actions={<LockButton lockKey={`${id}/output`} what="Colour output" />}>
               <div data-link="out">
-                <Setting spec={NETWORK.output} bare value={net.output} columns={4} options={NETWORK.output.options.map((o) => ({ ...o, picture: outputPictures[o.value], link: "out" }))} onChange={setOutput} />
+                <Setting spec={NETWORK.output} bare value={net.output} columns={3} options={NETWORK.output.options.map((o) => ({ ...o, picture: outputPictures[o.value], link: "out" }))} onChange={setOutput} />
               </div>
               <div className="kit-block">
                 <div className="kit-label">Alpha</div>

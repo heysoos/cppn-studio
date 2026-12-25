@@ -100,6 +100,7 @@ export const NETWORK = {
       { value: "rgb", label: "RGB", help: "Three outputs: red, green and blue." },
       { value: "hsv", label: "HSV", help: "Hue, saturation and value: colours wrap around the wheel." },
       { value: "oklab", label: "OKLab", help: "Lightness, and two colour axes: even-looking colours that stay vivid without clipping." },
+      { value: "evenlab", label: "Evenlab", help: "Lightness, and two colour axes: one lightness is equally bright in every hue." },
       { value: "mono", label: "Palette", help: "One output read through a palette you choose: presets, harmonies, cosine waves or colours from a picture." },
     ],
   }),
@@ -116,12 +117,13 @@ export const NETWORK = {
   }),
   gradient_space: choice<NetworkSpec["gradient_space"]>({
     label: "Mix in",
-    help: "How colours between stops blend. OKLab keeps them even and clean; RGB is the plain blend.",
+    help: "How colours between stops blend. OKLab keeps them even and clean; Evenlab is softer and greyer; RGB is the plain blend.",
     look: "chips",
     default: "rgb",
     options: [
       { value: "rgb", label: "RGB" },
       { value: "oklab", label: "OKLab" },
+      { value: "evenlab", label: "Evenlab" },
     ],
   }),
 };

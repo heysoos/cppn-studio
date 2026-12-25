@@ -145,13 +145,13 @@ class NetworkSpec:
     coord_scale: float = 2.0
     z_dim: int = 16
     z_scale: float = 1.0
-    # The colour model of the network's outputs: "rgb" | "hsv" | "oklab" | "mono" (one output through
+    # The colour model of the network's outputs: "rgb" | "hsv" | "oklab" | "evenlab" | "mono" (one output through
     # `gradient`). `alpha` adds a last output, transparency, to any of them.
     output: str = "rgb"
     alpha: bool = False
     gradient: list[tuple[float, str]] = field(default_factory=lambda: [(0.0, "#000000"), (1.0, "#ffffff")])
     gradient_loop: bool = False  # "mono": the output wraps round and the stops form a loop
-    gradient_space: str = "rgb"  # "mono": colours between stops are mixed in "rgb" | "oklab"
+    gradient_space: str = "rgb"  # "mono": colours between stops are mixed in "rgb" | "oklab" | "evenlab"
     # tanh networks only: how the starting weights are drawn from the seed (net/cppn.py). "classic"
     # is the original draw; the rest spread each weight by init_weight / sqrt(fan-in) and each bias
     # by init_bias, as "normal" | "orthogonal" | "student_t" (init_nu degrees of freedom) | "sparse"

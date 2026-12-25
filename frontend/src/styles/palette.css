@@ -53,8 +53,7 @@
 }
 .pal-two {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
 }
 .pal-note {
   margin-left: 4px;
@@ -102,7 +101,7 @@
 .pw-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 240px;
-  height: min(400px, calc(100vh - 130px));
+  height: min(425px, calc(100vh - 130px));
 }
 .pw-tabs {
   display: flex;
@@ -350,10 +349,6 @@
 }
 .pal-picked .swatch {
   display: inline-block;
-}
-.pw-prev .pal-two {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0;
 }
 
 /* the palette edits the canvas live: dim it only a little, so its colours read true */

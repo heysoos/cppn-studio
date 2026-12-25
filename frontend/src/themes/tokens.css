@@ -43,6 +43,8 @@
   /* The colour wheel, for hue pictures. */
   /* OKLab: even-looking hues, a lighter middle where the wheel is brightest */
   --g-oklab-wheel: conic-gradient(from 90deg, #f2578e, #d98a2b, #9aa81c, #2fb37a, #2aa8c9, #7a7ff0, #c25fd6, #f2578e);
+  /* Evenlab: every hue as bright as the others */
+  --g-evenlab-wheel: conic-gradient(from 90deg, #ff6fa7, #fe794e, #c19d00, #52b539, #00b59c, #00afd1, #789dff, #d57eee, #ff6fa7);
   --g-hue-wheel: conic-gradient(from 90deg, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
   /* Under the Hue setting: what red becomes from -180° to +180°. Under Saturation: grey to vivid. */
   --g-hue-strip: linear-gradient(90deg, #0ff, #00f, #f0f, #f00, #ff0, #0f0, #0ff);

@@ -17,8 +17,10 @@ describe("the colour window", () => {
     expect(html).toMatch(/Hex/);
     expect(html).toContain('aria-label="Recent"');
   });
-  it("folds the H/S/V sliders away", () => {
+  it("folds the HSV and Evenlab sliders away", () => {
     expect(html).toContain("HSV");
+    expect(html).toContain("Evenlab");
+    expect(html).not.toContain('aria-label="Lightness"');
     expect(html).not.toContain('aria-label="Saturation"');
   });
   it("says Enter: apply · Esc: cancel", () => {

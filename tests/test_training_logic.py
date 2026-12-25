@@ -165,7 +165,7 @@ def test_each_init_scheme_trains(tmp_path, init):
     assert r.spec is not None and r.session.doc.layers[0].net.init == init
 
 
-@pytest.mark.parametrize("output", ["rgb", "hsv", "oklab", "mono"])
+@pytest.mark.parametrize("output", ["rgb", "hsv", "oklab", "evenlab", "mono"])
 def test_each_colour_model_trains_and_its_output_goes_through_the_loss(tmp_path, output):
     r = Run(tmp_path, net={"output": output}).check()
     seen = r.seen[0]

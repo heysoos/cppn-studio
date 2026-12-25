@@ -7,7 +7,7 @@ import type { InitScheme, NetworkSpec } from "../protocol";
 type Net = Pick<NetworkSpec, "widths" | "inputs" | "image_inputs" | "z_dim" | "fourier" | "fourier_dim" | "output" | "alpha" | "seed">;
 export type Draw = { init?: InitScheme; init_weight?: number; init_bias?: number; init_nu?: number; init_k?: number };
 
-const OUTPUTS = { rgb: 3, hsv: 3, oklab: 3, mono: 1 } as const;
+const OUTPUTS = { rgb: 3, hsv: 3, oklab: 3, evenlab: 3, mono: 1 } as const;
 const CHANNELS: Record<string, number> = { grey: 1, rgb: 3, rgba: 4 };
 export const TANH_GAIN = 5 / 3;
 export const READOUT_GAIN = 2;

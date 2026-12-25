@@ -43,7 +43,7 @@ const TAB_ICONS: Record<Tab, () => JSX.Element> = { Presets: RampIcon, Harmony: 
 
 export const paletteOf = (net: NetworkSpec): Palette => ({ stops: net.gradient, loop: net.gradient_loop, space: net.gradient_space });
 
-/** Stop / Loop and RGB / OKLab, each chip showing this palette that way. */
+/** Stop / Loop and RGB / OKLab / Evenlab, each chip showing this palette that way. */
 export function WrapMix({ pal, onChange }: { pal: Palette; onChange: (p: Props) => void }) {
   return (
     <div className="pal-two">
@@ -65,11 +65,13 @@ export function WrapMix({ pal, onChange }: { pal: Palette; onChange: (p: Props) 
         <div className="kit-label">Mix</div>
         <Choice
           label="Mix"
-          help="How colours between stops blend. OKLab keeps the middle of a blend even and clean; RGB is the plain blend."
+          look="tiles"
+          help="How colours between stops blend. OKLab keeps them even and clean; Evenlab is softer and greyer; RGB is the plain blend."
           value={pal.space}
           options={[
             { value: "rgb", label: "RGB", picture: paletteCss({ ...pal, space: "rgb" }, 12) },
             { value: "oklab", label: "OKLab", picture: paletteCss({ ...pal, space: "oklab" }, 12) },
+            { value: "evenlab", label: "Evenlab", picture: paletteCss({ ...pal, space: "evenlab" }, 12) },
           ]}
           onPick={(v) => onChange({ gradient_space: v })}
           onReset={() => onChange({ gradient_space: "rgb" })}

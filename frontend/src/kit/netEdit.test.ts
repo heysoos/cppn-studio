@@ -5,7 +5,8 @@ describe("the diagram's edits", () => {
   it("clicking the output steps through the output choices in order", () => {
     expect(nextOutput("rgb")).toBe("hsv");
     expect(nextOutput("hsv")).toBe("oklab");
-    expect(nextOutput("oklab")).toBe("mono");
+    expect(nextOutput("oklab")).toBe("evenlab");
+    expect(nextOutput("evenlab")).toBe("mono");
     expect(nextOutput("mono")).toBe("rgb");
   });
 

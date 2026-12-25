@@ -7,6 +7,7 @@ describe("palette window helpers", () => {
     expect(outputChannels("rgb", false).map((c) => c.letter)).toEqual(["R", "G", "B"]);
     expect(outputChannels("hsv", true).map((c) => c.letter)).toEqual(["H", "S", "V", "α"]);
     expect(outputChannels("oklab", false).map((c) => c.letter)).toEqual(["L", "a", "b"]);
+    expect(outputChannels("evenlab", false).map((c) => c.letter)).toEqual(["L", "a", "b"]);
     expect(outputChannels("mono", true).map((c) => c.letter)).toEqual(["t", "α"]);
   });
 

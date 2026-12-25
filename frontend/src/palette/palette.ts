@@ -2,8 +2,9 @@
 // _gradient_colours), and the ways of making stops: presets, harmonies, cosine waves, picked colours.
 import type { GradientStop } from "../protocol";
 import { clamp01, hexToRgb, labToRgb, lchToRgb, rgbToHex, rgbToLab, type RGB } from "./colour";
+import { evenlabToRgb, rgbToEvenlab } from "./evenlab";
 
-export type Palette = { stops: GradientStop[]; loop: boolean; space: "rgb" | "oklab" };
+export type Palette = { stops: GradientStop[]; loop: boolean; space: "rgb" | "oklab" | "evenlab" };
 
 /** The stops as the engine lays them out: sorted, and with `loop` squeezed to leave room to blend back. */
 export function layout(stops: GradientStop[], loop: boolean): { pos: number[]; cols: string[] } {
@@ -34,10 +35,11 @@ export function sample(p: Palette, t: number): RGB {
   const w = clamp01((t - pos[i - 1]) / Math.max(1e-12, pos[i] - pos[i - 1]));
   const a = hexToRgb(cols[i - 1]);
   const b = hexToRgb(cols[i]);
-  if (p.space === "oklab") {
-    const la = rgbToLab(a);
-    const lb = rgbToLab(b);
-    return labToRgb(la.map((v, k) => v + (lb[k] - v) * w) as RGB);
+  if (p.space !== "rgb") {
+    const [into, back] = p.space === "oklab" ? [rgbToLab, labToRgb] : [rgbToEvenlab, evenlabToRgb];
+    const la = into(a);
+    const lb = into(b);
+    return back(la.map((v, k) => v + (lb[k] - v) * w) as RGB);
   }
   return a.map((v, k) => v + (b[k] - v) * w) as RGB;
 }

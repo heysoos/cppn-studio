@@ -88,6 +88,10 @@ def _has_repeat_direction(data: dict) -> bool:
     return False
 
 
+def _has_evenlab(data: dict) -> bool:
+    return any("evenlab" in (net.get("output"), net.get("gradient_space")) for net in (layer.get("net") or {} for layer in data["layers"]))
+
+
 NEW_OPTIMISERS = ("muon", "madam", "langevin")
 OPTIMISER_DEFAULTS = {
     f.name: f.default
@@ -103,6 +107,7 @@ NEEDS_SCHEMA = (
     (14, _has_mix),  # 14: an image goal's mix of pixels, gradient and Laplacian (mix_pixels and the rest)
     (15, _has_optimiser),  # 15: the optimisers Muon, Madam and Langevin, optimiser settings, weight constraints
     (16, _has_repeat_direction),  # 16: Repeat in one direction, or with tiles that are not square
+    (17, _has_evenlab),  # 17: the Evenlab output, and palettes mixed in Evenlab
 )
 NEWEST_SCHEMA = max(SCHEMA_VERSION, *(schema for schema, _ in NEEDS_SCHEMA))
 
@@ -141,8 +146,8 @@ MAX_SPREAD = 1e6
 NU_RANGE = (0.01, 1e6)
 MAX_K = 1_000_000
 LAYER_ACTIVATIONS = ("none", "tanh", "sin", "cos", "abs", "sigmoid", "gauss", "gabor", "finer")
-OUTPUTS = ("rgb", "mono", "hsv", "oklab")
-GRADIENT_SPACES = ("rgb", "oklab")
+OUTPUTS = ("rgb", "mono", "hsv", "oklab", "evenlab")
+GRADIENT_SPACES = ("rgb", "oklab", "evenlab")
 MASK_CHANNELS = ("alpha", "luma", "r", "g", "b")
 IMAGE_INPUT_CHANNELS = ("grey", "rgb", "rgba")
 OBJECTIVE_KINDS = ("image", "style", "spectral", "anchor", "map")

@@ -40,6 +40,15 @@ describe("a visit to the colour picker", () => {
     v.put(120, 0.7, 0);
     expect([v.hsv, sent]).toEqual([[120, 0.7, 0], []]);
   });
+  it("keeps Evenlab's hue and saturation on white, and its values while they make the colour", () => {
+    const { v, sent } = visit("#ffffff");
+    v.putLsh([1, 0.6, 210]);
+    expect([v.lsh, sent]).toEqual([[1, 0.6, 210], []]);
+    v.putLsh([0.5, 0.6, 210]);
+    expect([v.lsh, sent.length]).toEqual([[0.5, 0.6, 210], 1]);
+    v.put(0, 0, 0.5); // grey, from the square
+    expect(v.lsh[2]).toBe(210);
+  });
   it("a cancel restores what was there, not a value that looks like it", () => {
     let restored = 0;
     const { v, sent } = visit("#aa3300", () => restored++);

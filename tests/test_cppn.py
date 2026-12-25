@@ -29,7 +29,7 @@ def test_n_inputs_counts_expressions_and_images():
     assert n_inputs(spec) == 4 + 1
 
 
-@pytest.mark.parametrize("output, alpha, c", [("rgb", False, 3), ("hsv", False, 3), ("mono", False, 1), ("rgb", True, 4), ("oklab", True, 4), ("mono", True, 2)])
+@pytest.mark.parametrize("output, alpha, c", [("rgb", False, 3), ("hsv", False, 3), ("mono", False, 1), ("rgb", True, 4), ("oklab", True, 4), ("evenlab", True, 4), ("mono", True, 2)])
 def test_output_shape_and_range(device, output, alpha, c):
     spec = NetworkSpec(**SMALL, output=output, alpha=alpha)
     assert out_channels(spec) == c

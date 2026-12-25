@@ -4,7 +4,7 @@
 export type RGB = [number, number, number];
 
 export const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
-const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+export const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 const toGamma = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
 
 export function rgbToLab(rgb: RGB): RGB {
@@ -31,9 +31,12 @@ function labToLinear([L, a, b]: RGB): RGB {
 }
 
 /** OKLab to sRGB. A colour outside sRGB loses colourfulness until it fits, keeping its hue and lightness. */
-export function labToRgb(lab: RGB): RGB {
+export const labToRgb = (lab: RGB): RGB => fitToRgb(lab, labToLinear);
+
+/** The same for any space of lightness and two colour axes that `toLin` turns into linear sRGB. */
+export function fitToRgb(lab: RGB, toLin: (lab: RGB) => RGB): RGB {
   const L = clamp01(lab[0]);
-  const fits = (k: number) => labToLinear([L, lab[1] * k, lab[2] * k]).every((v) => v >= -1e-4 && v <= 1 + 1e-4);
+  const fits = (k: number) => toLin([L, lab[1] * k, lab[2] * k]).every((v) => v >= -1e-4 && v <= 1 + 1e-4);
   let k = 1;
   if (!fits(1)) {
     let lo = 0;
@@ -45,7 +48,7 @@ export function labToRgb(lab: RGB): RGB {
     }
     k = lo;
   }
-  return labToLinear([L, lab[1] * k, lab[2] * k]).map((v) => clamp01(toGamma(clamp01(v)))) as RGB;
+  return toLin([L, lab[1] * k, lab[2] * k]).map((v) => clamp01(toGamma(clamp01(v)))) as RGB;
 }
 
 /** Lightness 0..1, chroma (about 0..0.35) and hue in degrees. */

@@ -1,4 +1,4 @@
-"""Colour model (rgb / hsv / oklab / gradient) and alpha are two independent settings."""
+"""Colour model (rgb / hsv / oklab / evenlab / gradient) and alpha are two independent settings."""
 
 import dataclasses
 import json
@@ -18,7 +18,7 @@ from cppn_studio.render import colour_space as cs
 from cppn_studio.render.layer import _gradient_colours, _hsv_to_rgb, build_inputs, render_layer, to_rgba
 
 CANVAS = Canvas(120, 80)
-MODELS = ("rgb", "hsv", "oklab", "mono")
+MODELS = ("rgb", "hsv", "oklab", "evenlab", "mono")
 STOPS = [(0.0, "#102030"), (0.4, "#e0a030"), (1.0, "#30c0a0")]
 
 
@@ -44,7 +44,7 @@ def test_every_model_with_or_without_alpha_renders_valid_straight_rgba(ctx, outp
 
 
 # the loop and colour-space options only apply to the gradient output
-GRADIENT_OPTIONS = [(o, loop, sp) for o in MODELS for loop in (False, True) for sp in ("rgb", "oklab") if o == "mono" or (not loop and sp == "rgb")]
+GRADIENT_OPTIONS = [(o, loop, sp) for o in MODELS for loop in (False, True) for sp in ("rgb", "oklab", "evenlab") if o == "mono" or (not loop and sp == "rgb")]
 
 
 @pytest.mark.parametrize("alpha", [False, True])
@@ -200,6 +200,57 @@ def test_oklab_output_is_in_range_and_has_colour(ctx):
     assert (out[..., :3].max(-1).values - out[..., :3].min(-1).values).mean() > 0.05  # not grey
 
 
+# ---- Evenlab ----
+
+
+def test_evenlab_agrees_with_its_authors_numbers():
+    """#d92b4b is L .482, C .36 on meetevenlab.vercel.app, and L is CIE L* / 100."""
+    rgb = torch.tensor([[0xD9, 0x2B, 0x4B], [0x80, 0x80, 0x80], [255, 255, 255], [0, 0, 0]]) / 255.0
+    lab = cs.linear_to_evenlab(cs.srgb_to_linear(rgb))
+    assert float(lab[0, 0]) == pytest.approx(0.482, abs=1e-3)
+    assert float(lab[0, 1:].norm()) == pytest.approx(0.36, abs=2e-3)
+    assert lab[1:, 0].tolist() == pytest.approx([0.5359, 1.0, 0.0], abs=1e-3)
+    assert lab[1:, 1:].abs().max() < 1e-4
+
+
+def test_evenlab_round_trip():
+    rgb = torch.cat([torch.rand(500, 3), torch.rand(200, 3) * 0.03])  # the dark ones are on the straight part of the curve
+    back = cs.evenlab_to_linear(cs.linear_to_evenlab(cs.srgb_to_linear(rgb)))
+    assert (cs.linear_to_srgb(back) - rgb).abs().max() < 1e-4
+
+
+def test_one_evenlab_lightness_is_one_luminance_in_every_hue_clipped_or_not():
+    h = torch.linspace(0, 2 * np.pi, 100)
+    for c in (0.1, 0.6):
+        rgb = cs.gamut_clip(torch.stack([torch.full_like(h, 0.5), c * h.cos(), c * h.sin()], dim=1), cs.evenlab_to_linear)
+        y = rgb @ torch.tensor([0.2126, 0.7152, 0.0722])
+        assert rgb.min() >= 0 and rgb.max() <= 1 and (y.max() - y.min()) < 1e-3
+
+
+def test_the_evenlab_output_can_make_every_screen_colour():
+    corners = torch.cartesian_prod(*[torch.tensor([0.0, 1.0])] * 3)
+    assert cs.linear_to_evenlab(corners)[:, 1:].abs().max() < cs.EVENLAB_AB_RANGE
+
+
+def test_an_evenlab_gradient_hits_its_stops_and_mixes_its_own_way():
+    stops = [(0.0, "#ff0000"), (1.0, "#0000ff")]
+    t = torch.tensor([0.0, 0.5, 1.0])
+    rgb, ok, even = (_gradient_colours(t, stops, False, space) for space in ("rgb", "oklab", "evenlab"))
+    assert torch.allclose(even[[0, 2]], rgb[[0, 2]], atol=2e-3)
+    assert min((even[1] - rgb[1]).abs().max(), (even[1] - ok[1]).abs().max()) > 0.03
+
+
+@pytest.mark.parametrize("props", [{"output": "evenlab"}, {"output": "mono", "gradient_space": "evenlab"}])
+def test_only_a_project_that_uses_evenlab_asks_for_its_schema(props):
+    from cppn_studio.document.model import Document
+
+    plain = Document(CANVAS, [_layer("oklab")])
+    assert json.loads(doc_to_json(plain))["schema"] < 17
+    doc = Document(CANVAS, [_layer(**{"output": "rgb", **props})])
+    text = doc_to_json(doc)
+    assert json.loads(text)["schema"] == 17 and doc_from_json(text).layers[0].net == doc.layers[0].net
+
+
 # ---- gradient ----
 
 
@@ -309,14 +360,15 @@ def test_a_bad_gradient_colour_error_names_the_accepted_forms(tmp_path, device):
         s.apply({"op": "set_net", "id": lid, "props": {"gradient": [[0, "black"], [1, "#fff"]]}})
 
 
-def test_oklab_lightness_output_reads_like_an_rgb_grey():
-    """A neutral OKLab output of v is the grey RGB shows for v: a fresh network, its outputs about
-    0.5, is mid grey in both, not darker in OKLab."""
+@pytest.mark.parametrize("output", ["oklab", "evenlab"])
+def test_a_lightness_output_reads_like_an_rgb_grey(output):
+    """A neutral OKLab or Evenlab output of v is the grey RGB shows for v: a fresh network, its outputs about
+    0.5, is mid grey in both, not darker."""
     from cppn_studio.render.layer import to_rgba
 
     for v in (0.0, 0.25, 0.5, 0.8, 1.0):
         raw = torch.tensor([[v, 0.0, 0.0]])
-        rgb = to_rgba(raw, _layer("oklab").net)[0, :3]
+        rgb = to_rgba(raw, _layer(output).net)[0, :3]
         assert torch.allclose(rgb, torch.full((3,), v), atol=2e-3), (v, rgb)
 
 

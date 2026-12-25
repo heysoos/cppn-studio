@@ -26,7 +26,7 @@ from torch import nn
 
 from ..document.model import CPPNLayer, NetworkSpec
 
-_COLOUR_CHANNELS = {"rgb": 3, "hsv": 3, "oklab": 3, "mono": 1}
+_COLOUR_CHANNELS = {"rgb": 3, "hsv": 3, "oklab": 3, "evenlab": 3, "mono": 1}
 
 # How the Fourier waves are drawn. classic: the original product of two normals, cos and sin on
 # different waves (kept so old seeds look the same). gaussian: B ~ N(0, s^2) (Tancik et al.).
@@ -100,6 +100,7 @@ def output_kinds(spec: NetworkSpec) -> list[str]:
         "rgb": ["sigmoid"] * 3,
         "hsv": ["raw", "sigmoid", "sigmoid"],
         "oklab": ["sigmoid", "tanh", "tanh"],
+        "evenlab": ["sigmoid", "tanh", "tanh"],
         "mono": ["raw" if spec.gradient_loop else "sigmoid"],
     }[spec.output]
     return kinds + (["sigmoid"] if spec.alpha else [])
@@ -185,7 +186,7 @@ class CPPNNet(nn.Module):
 
     def forward(self, inputs: torch.Tensor, z: torch.Tensor) -> torch.Tensor:
         """inputs (N, n_inputs), z (z_dim,) -> (N, out_channels): in (0, 1), except hue and a
-        looped gradient (any number) and OKLab's a and b (-1 to 1)."""
+        looped gradient (any number) and OKLab's or Evenlab's a and b (-1 to 1)."""
         zs = self.spec.z_scale * z
         if self.sine:
             h = torch.cat([inputs, zs.expand(inputs.shape[0], -1)], dim=1)

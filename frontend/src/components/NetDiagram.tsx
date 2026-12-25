@@ -22,9 +22,10 @@ const H = 196;
 const OUT_CHANNELS = {
   rgb: [["R", "var(--c-chan-r)"], ["G", "var(--c-chan-g)"], ["B", "var(--c-chan-b)"]],
   oklab: [["L", "var(--c-ink-dim)"], ["a", "var(--c-series-4)"], ["b", "var(--c-series-2)"]],
+  evenlab: [["L", "var(--c-ink-dim)"], ["a", "var(--c-series-4)"], ["b", "var(--c-series-2)"]],
   hsv: [["H", "var(--c-series-5)"], ["S", "var(--c-series-4)"], ["V", "var(--c-ink-dim)"]],
 } as const;
-const OUT_NAME = { rgb: "RGB", hsv: "HSV", oklab: "OKLab", mono: "Palette" } as const;
+const OUT_NAME = { rgb: "RGB", hsv: "HSV", oklab: "OKLab", evenlab: "Evenlab", mono: "Palette" } as const;
 const ALPHA_CHANNEL = ["A", "url(#net-chk)"] as const;
 
 function band(a: { top: number; h: number }, b: { top: number; h: number }, ax: number, bx: number, key: string) {

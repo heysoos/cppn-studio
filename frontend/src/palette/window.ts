@@ -3,6 +3,12 @@ import type { Doc, NetworkSpec } from "../protocol";
 
 export type Channel = { letter: string; fill: string };
 
+const LAB: Channel[] = [
+  { letter: "L", fill: "var(--c-ink-dim)" },
+  { letter: "a", fill: "var(--c-series-4)" },
+  { letter: "b", fill: "var(--c-series-2)" },
+];
+
 const COLOUR: Record<NetworkSpec["output"], Channel[]> = {
   rgb: [
     { letter: "R", fill: "var(--c-chan-r)" },
@@ -14,11 +20,8 @@ const COLOUR: Record<NetworkSpec["output"], Channel[]> = {
     { letter: "S", fill: "var(--c-series-4)" },
     { letter: "V", fill: "var(--c-ink-dim)" },
   ],
-  oklab: [
-    { letter: "L", fill: "var(--c-ink-dim)" },
-    { letter: "a", fill: "var(--c-series-4)" },
-    { letter: "b", fill: "var(--c-series-2)" },
-  ],
+  oklab: LAB,
+  evenlab: LAB,
   mono: [{ letter: "t", fill: "var(--c-ink-faint)" }],
 };
 

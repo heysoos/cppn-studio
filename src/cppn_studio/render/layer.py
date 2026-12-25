@@ -168,7 +168,7 @@ def _gradient_stops(stops: list[tuple[float, str]], loop: bool) -> tuple[list[fl
 
 def _gradient_colours(t: torch.Tensor, stops: list[tuple[float, str]], loop: bool = False, space: str = "rgb") -> torch.Tensor:
     """Gradient colours (N, 3) at t (N,): t in 0..1 (clamped), or with `loop` any real number wrapped
-    into one turn. `space` "oklab" mixes between stops in OKLab."""
+    into one turn. `space` "oklab" or "evenlab" mixes between stops there."""
     from . import colour_space as cs
 
     pos_l, cols_l = _gradient_stops(stops, loop)
@@ -177,13 +177,14 @@ def _gradient_colours(t: torch.Tensor, stops: list[tuple[float, str]], loop: boo
     if loop:
         t = t % 1.0
         t = torch.where(t < pos[0], t + 1.0, t)
-    if space == "oklab":
-        cols = cs.srgb_to_oklab(cols)
+    into, back = cs.MIX_SPACES.get(space, (None, None))
+    if into:
+        cols = into(cols)
     i = torch.searchsorted(pos, t.contiguous(), right=True).clamp(1, len(pos) - 1)
     p0, p1 = pos[i - 1], pos[i]
     w = ((t - p0) / (p1 - p0).clamp_min(1e-12)).clamp(0.0, 1.0)
     mixed = cols[i - 1] + (cols[i] - cols[i - 1]) * w.unsqueeze(1)
-    return cs.oklab_to_srgb(mixed) if space == "oklab" else mixed
+    return back(mixed) if back else mixed
 
 
 def render_fill(layer: FillLayer, lxy: torch.Tensor, canvas_aspect: float) -> torch.Tensor:
@@ -216,6 +217,9 @@ def to_rgba(raw: torch.Tensor, spec: NetworkSpec) -> torch.Tensor:
     elif spec.output == "oklab":
         lab = torch.cat([cs.grey_lightness(raw[:, :1]), raw[:, 1:3] * cs.OKLAB_AB_RANGE], dim=1)
         rgb = cs.oklab_to_srgb(lab)
+    elif spec.output == "evenlab":
+        lab = torch.cat([cs.grey_lightness_even(raw[:, :1]), raw[:, 1:3] * cs.EVENLAB_AB_RANGE], dim=1)
+        rgb = cs.evenlab_to_srgb(lab)
     elif spec.output == "mono":
         t = raw[:, 0] * cs.LOOP_SCALE if spec.gradient_loop else raw[:, 0]
         rgb = _gradient_colours(t, spec.gradient, spec.gradient_loop, spec.gradient_space)

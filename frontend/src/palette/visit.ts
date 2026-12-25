@@ -1,6 +1,7 @@
 // One visit to the colour picker: the colour it began with, the one it is at, and the hue, saturation
-// and value on show, which say more than the colour does while that is grey or black.
+// and value on show (HSV's and Evenlab's), which say more than the colour does while that is grey or black.
 import { hsvToHex } from "./colour";
+import { followLsh, lshToHex, type LSH } from "./evenlab";
 import { followHsv, type HSV } from "./picker";
 
 type Hooks = {
@@ -15,6 +16,8 @@ type Hooks = {
 /** Colours are "#rrggbb", or "#rrggbbaa" where the control holds an alpha, which stays unless a whole new value is taken. */
 export class Visit {
   hsv: HSV = [0, 0, 0];
+  /** Evenlab's lightness, saturation and hue. */
+  lsh: LSH = [0, 0, 0];
   original: string;
   private value: string;
   private touched = false;
@@ -29,6 +32,7 @@ export class Visit {
     this.value = value;
     if (!this.touched) this.original = value;
     this.hsv = followHsv(this.hsv, value.slice(0, 7));
+    this.lsh = followLsh(this.lsh, value.slice(0, 7));
   }
 
   /** Take a colour, its alpha left as it is. */
@@ -47,6 +51,12 @@ export class Visit {
   put(h: number, s: number, v: number): void {
     this.hsv = [h, s, v];
     this.set(hsvToHex(h, s, v));
+    this.hooks.redraw();
+  }
+
+  putLsh(lsh: LSH): void {
+    this.lsh = lsh;
+    this.set(lshToHex(lsh));
     this.hooks.redraw();
   }
 

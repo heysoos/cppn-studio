@@ -1,5 +1,15 @@
 # Changes
 
+## Unreleased
+
+Projects from older versions open as before. A project that uses the Evenlab output or mixes a palette in
+Evenlab needs this version; all others still open in 0.3.3.
+
+- **Evenlab**, a colour space by @XorDev ([meetevenlab.vercel.app](https://meetevenlab.vercel.app)) in which one lightness
+  is equally bright in every hue. It is an **Output** beside OKLab (Network tab), a way to **Mix** a palette's colours
+  (softer and greyer than OKLab), and a set of **Lightness**, **Saturation** and **Hue** sliders in the colour window: turning
+  the hue there keeps the contrast.
+
 ## 0.3.3
 
 Projects from older versions open as before. A project with a goal that uses Gradient or Laplacian, or Pixels

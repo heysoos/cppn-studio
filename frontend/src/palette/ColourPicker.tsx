@@ -14,6 +14,7 @@ import { KeyText } from "../kit/keyText";
 import { useMovable } from "../kit/move";
 import { dropColour, rememberColours, useRecentColours } from "../state/recent";
 import { newGestureId, useApp, type Eyedropper } from "../state/store";
+import { lshStrip, type LSH } from "./evenlab";
 import { hsvToHex, parseHex, parseHexAlpha } from "./colour";
 import { canvasReader, colourUnder, screenDropper, showLoupe, useLoupe } from "./eyedropper";
 import { hueAt, hueStripCss, svAt, svSquareCss } from "./picker";
@@ -278,6 +279,10 @@ export function ColourPicker({ title, value: whole, onChange, restore, onClose, 
     setTyped(null);
     visit.put(hh, ss, vv);
   };
+  const putLsh = (lsh: LSH) => {
+    setTyped(null);
+    visit.putLsh(lsh);
+  };
   const type = (text: string) => {
     setTyped({ text, bad: false });
     const digits = text.trim().replace("#", "").length;
@@ -448,8 +453,22 @@ export function ColourPicker({ title, value: whole, onChange, restore, onClose, 
           <Slider label="Saturation" value={s} min={0} max={1} displayScale={100} digits={0} suffix="%" onChange={(x) => put(h, x, v)} />
           <Slider label="Value" value={v} min={0} max={1} displayScale={100} digits={0} suffix="%" onChange={(x) => put(h, s, x)} />
         </Section>
+        <Section title="Evenlab" folded help="Turning the hue here keeps the colour as bright as it was.">
+          <EvenlabSliders lsh={visit.lsh} onChange={putLsh} />
+        </Section>
       </Shell>
     </CompactMeters.Provider>
+  );
+}
+
+function EvenlabSliders({ lsh, onChange }: { lsh: LSH; onChange: (lsh: LSH) => void }) {
+  const [l, s, h] = lsh;
+  return (
+    <>
+      <Slider label="Lightness" value={l} min={0} max={1} displayScale={100} digits={0} suffix="%" strip={lshStrip(lsh, 0)} help="How bright the colour looks: the same number is as bright in every hue." onChange={(x) => onChange([x, s, h])} />
+      <Slider label="Saturation" value={s} min={0} max={1} displayScale={100} digits={0} suffix="%" strip={lshStrip(lsh, 1)} help="100% is the most colourful a screen shows at this lightness and hue." onChange={(x) => onChange([l, x, h])} />
+      <Slider label="Hue" value={h} min={0} max={360} digits={0} suffix="°" strip={lshStrip(lsh, 2)} help="The hue, its brightness kept." onChange={(x) => onChange([l, s, x])} />
+    </>
   );
 }
 
