@@ -12,8 +12,8 @@ Missing, or credited wrongly? Please [open an issue](https://github.com/heysoos/
 
 ## Colour
 
-- **Evenlab**: [@XorDev](https://x.com/XorDev), [meetevenlab.vercel.app](https://meetevenlab.vercel.app), made with
-  Claude. The Evenlab output, palette mix, and Lightness, Saturation and Hue sliders. MIT License.
+- **Evenlab**: [@XorDev](https://x.com/XorDev), [meetevenlab.vercel.app](https://meetevenlab.vercel.app).
+  The Evenlab output, palette mix, and Lightness, Saturation and Hue sliders. MIT License.
 - **OKLab**: Björn Ottosson, [A perceptual color space for image processing](https://bottosson.github.io/posts/oklab/).
   The OKLab output and palette mix.
 - **Cosine palettes**: Inigo Quilez, [Palettes](https://iquilezles.org/articles/palettes/). The formula behind the looping
@@ -84,4 +84,3 @@ Missing, or credited wrongly? Please [open an issue](https://github.com/heysoos/
   [imagecodecs](https://github.com/cgohlke/imagecodecs), [safetensors](https://github.com/huggingface/safetensors),
   [FastAPI](https://fastapi.tiangolo.com), [Uvicorn](https://github.com/encode/uvicorn) and
   [pywebview](https://pywebview.flowrl.com).
-- Written with [Claude](https://claude.com/claude-code).
