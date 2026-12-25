@@ -153,6 +153,7 @@ export function applyLocal(doc: Doc, cmd: Command): Doc {
       return insert(doc, [{ ...newLayer(cmd.id, `Pixels ${doc.layers.length + 1}`), kind: "pixels", asset: "" }], { above: cmd.above });
     }
     case "set_canvas":
+      if (cmd.offset) return doc; // the layers are placed anew with it: shown once the engine has done both
       return { ...doc, canvas: { ...doc.canvas, ...cmd.props } };
     case "set_selection":
       return { ...doc, selection: cmd.selection };

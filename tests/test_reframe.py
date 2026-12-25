@@ -246,3 +246,13 @@ def test_the_surroundings_come_over_http(session):
         assert reply.status_code == 200 and Image.open(io.BytesIO(reply.content)).size == (80, 55)
         assert client.get("/api/surroundings?x=0&y=0&w=0&h=110&width=80&height=55").status_code == 400
         assert client.get("/api/surroundings?x=0&y=0&w=10&h=10&width=80000&height=55").status_code == 400
+
+
+@pytest.mark.parametrize("frame", FRAMES)
+def test_a_mirror_comes_out_as_the_preview_showed_it(session, frame):
+    """The preview is of a far larger canvas: what is let in has its reflection there, and so it must here."""
+    session.apply({"op": "add_effect", "id": _cppn(session), "kind": "mirror", "params": {"centre": [0.0, 0.0]}})
+    wide = session.surroundings((-120, -120, 360, 320), 360, 320) / 255
+    x, y, w, h = FRAMES[frame]
+    _frame(session, x, y, w, h)
+    assert np.abs(wide[y + 120 : y + 120 + h, x + 120 : x + 120 + w] - _drawn(session)).mean() < 4e-3

@@ -2794,3 +2794,32 @@ button.swatch {
   border: 1px solid var(--c-line);
   border-radius: var(--r-1);
 }
+
+/* The canvas box (Ctrl+Alt+C) and the grid (G), over everything on the canvas. */
+.canvas-box {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.canvas-box[data-open] {
+  pointer-events: auto;
+}
+
+.canvas-box canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.canvas-box-bar .button[aria-pressed="true"] {
+  border-color: var(--c-accent);
+  color: var(--c-accent);
+}
+
+.canvas-box-size {
+  min-width: 20ch;
+  font-variant-numeric: tabular-nums;
+}

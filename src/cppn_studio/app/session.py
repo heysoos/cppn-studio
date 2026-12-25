@@ -2533,7 +2533,9 @@ class Session(TextOps, SelectionOps, MergeOps, GroupOps):
         origin = [ox * k + sx, oy * k + sy]
         doc.canvas.origin = origin if max(map(abs, origin)) > 1e-12 else None
         x0, y0, x1, y1 = doc.canvas.reach or (-a0, -1.0, a0, 1.0)
-        reach = [min(x0 * k + sx, -a1), min(y0 * k + sy, -1.0), max(x1 * k + sx, a1), max(y1 * k + sy, 1.0)]
+# as far on every side of the art's middle as the canvas now goes on the other: a Mirror reflects what was let in, too
+        hx, hy = a1 + abs(origin[0]), 1.0 + abs(origin[1])
+        reach = [min(x0 * k + sx, origin[0] - hx, -a1), min(y0 * k + sy, origin[1] - hy, -1.0), max(x1 * k + sx, origin[0] + hx, a1), max(y1 * k + sy, origin[1] + hy, 1.0)]
         doc.canvas.reach = reach if max(abs(v - edge) for v, edge in zip(reach, (-a1, -1.0, a1, 1.0))) > 1e-9 else None
 
     @staticmethod

@@ -1,4 +1,5 @@
 // File and edit actions shared by the menus and keyboard shortcuts.
+import { applyBox, boxOpen, cancelBox, openBox } from "./canvasBox/state";
 import { create } from "zustand";
 import { brushTarget } from "./layers/kinds";
 import { mergedAway, showingArtwork, toMerge } from "./layers/merge";
@@ -55,9 +56,24 @@ export function confirmKey(key: string, confirm: { enter?: boolean }): boolean |
   return undefined;
 }
 
-/** Leaving an open free transform asks first, as in Photoshop: Apply commits it, Don't Apply reverts
+/** The box round the canvas (Ctrl+Alt+C): an open free transform is left first, and Quick mask ends. */
+export function transformCanvas(): void {
+  if (boxOpen()) return;
+  afterTransform(() => {
+    if (useApp.getState().quick) leaveQuick();
+    openBox();
+  });
+}
+
+/** Leaving an open free transform, or the canvas box, asks first, as in Photoshop: Apply commits it, Don't Apply reverts
  * the layers, Cancel stays in it. True when the transform is over (or there was none). */
 export async function leaveTransform(): Promise<boolean> {
+  if (boxOpen()) {
+    const answer = await question("Apply the canvas size?", "`Enter`: apply · `Esc`: cancel", "Apply", { other: "Don't Apply" });
+    if (answer === false) return false;
+    if (answer === "other") cancelBox();
+    else applyBox();
+  }
   if (!useApp.getState().transforming) return true;
   const answer = await question("Apply the transformation?", "`Enter`: apply · `Esc`: cancel", "Apply", { other: "Don't Apply" });
   if (answer === false || !useApp.getState().transforming) return answer !== false;
@@ -68,7 +84,7 @@ export async function leaveTransform(): Promise<boolean> {
 
 /** Runs `run` now, or, during a free transform, once the transform is applied or dropped. */
 export function afterTransform(run: () => void): void {
-  if (!useApp.getState().transforming) return run();
+  if (!useApp.getState().transforming && !boxOpen()) return run();
   void leaveTransform().then((done) => done && run());
 }
 
@@ -140,6 +156,7 @@ export function openExport(): void {
 /** Undo; during a free transform it takes the transform back to where it began and stays in it,
  * as Photoshop's undo steps back inside the transform. */
 export function undo(): void {
+  if (boxOpen()) return cancelBox();
   const state = useApp.getState();
   if (!state.transforming) return state.goStep({ type: "undo" });
   const edit = state.transformEdit;
@@ -148,7 +165,7 @@ export function undo(): void {
 
 /** Redo: nothing to redo inside a free transform. */
 export function redo(): void {
-  if (useApp.getState().transforming) return;
+  if (useApp.getState().transforming || boxOpen()) return;
   noteRedo();
   useApp.getState().goStep({ type: "redo" });
 }

@@ -1,5 +1,6 @@
 // Keyboard shortcuts. Typing in a field never triggers one.
-import { chooseTool, clearInside, copySelected, cutSelected, deleteSelected, duplicateSelected, groupSelected, invertSelected, mergeSelected, mergeVisible, newProject, nudgeSelected, openExport, openProject, redo, saveProject, saveProjectAs, stampVisible, toggleQuick, undo, ungroupSelected, useUi } from "../actions";
+import { applyBox, boxOpen, cancelBox, cycleGrid } from "../canvasBox/state";
+import { chooseTool, transformCanvas, clearInside, copySelected, cutSelected, deleteSelected, duplicateSelected, groupSelected, invertSelected, mergeSelected, mergeVisible, newProject, nudgeSelected, openExport, openProject, redo, saveProject, saveProjectAs, stampVisible, toggleQuick, undo, ungroupSelected, useUi } from "../actions";
 import { pasteSoon } from "./clipboard";
 import { brushTarget } from "../layers/kinds";
 import { brushKey, colourKey, type Brush } from "../state/brush";
@@ -10,7 +11,7 @@ import { canvasRect } from "../render/scheduler";
 import { newGestureId, paints, selectedLayer, useApp, type AppState, type Tool } from "../state/store";
 import { describe, isTextEntry, keepsArrowKeys } from "./keys";
 
-const TOOLS: Record<string, Tool> = { v: "move", h: "hand", b: "brush", e: "eraser", m: "marquee", g: "fill", i: "eyedropper", t: "text" };
+const TOOLS: Record<string, Tool> = { v: "move", h: "hand", b: "brush", e: "eraser", m: "marquee", i: "eyedropper", t: "text" };
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 const NUDGE_GROUP_MS = 600;
 
@@ -48,6 +49,19 @@ function ctrlAltShift(event: KeyboardEvent): string | null {
   return /^[ -~]$/.test(event.key) ? event.key.toLowerCase() : (event.code ?? "").replace(/^Key/, "").toLowerCase();
 }
 
+/** Ctrl+Alt+C, by the key's place where Ctrl+Alt is AltGr (as in ctrlAltShift). */
+const ctrlAltC = (event: KeyboardEvent): boolean => !event.shiftKey && (((event.ctrlKey || event.metaKey) && event.altKey) || !!event.getModifierState?.("AltGraph")) && (event.key.toLowerCase() === "c" || event.code === "KeyC");
+
+/** While the canvas box is open the keys are its own: true for one that does nothing else then. The rest leave it first. */
+function boxKey(key: string, mod: boolean): boolean {
+  if (["Control", "Shift", "Alt", "Meta", "AltGraph"].includes(key)) return false; // (the box itself hears them)
+  if (!mod && key === "Enter") applyBox();
+  else if (!mod && key === "Escape") cancelBox();
+  else if (mod && key === "t") chooseTool(useApp.getState().tool, () => useApp.getState().setTransforming(true));
+  else return !((!mod && (key === "g" || TOOLS[key])) || (mod && ["z", "y", "s", "o", "n", "0"].includes(key)));
+  return true;
+}
+
 /** `waited`: the key was held back until the selection was known. */
 export function onShortcut(event: KeyboardEvent, waited = false): void {
   const ui = useUi.getState();
@@ -63,13 +77,16 @@ export function onShortcut(event: KeyboardEvent, waited = false): void {
     if (!mod || !"cx".includes(key)) event.preventDefault(); // (the browser's clipboard event is to follow)
     return whenSelected(() => onShortcut(event, true));
   }
+  if (boxOpen() && boxKey(key, mod)) return event.preventDefault();
   let handled = true;
   let native = false; // copy, cut and paste let the browser's clipboard event follow (input/clipboard.ts)
   let change: Partial<Brush> | null = null;
 
   const chord = ctrlAltShift(event);
+  const canvasBox = ctrlAltC(event);
 
-  if (chord === "s") openExport();
+  if (canvasBox) transformCanvas();
+  else if (chord === "s") openExport();
   else if (chord === "e") {
     if (!event.repeat) stampVisible();
   } else if (mod && key === "e" && !event.altKey) {
@@ -118,7 +135,10 @@ export function onShortcut(event: KeyboardEvent, waited = false): void {
   else if (!mod && (key === "Delete" || key === "Backspace")) deleteSelected();
   else if (!mod && state.quick && (key === "x" || key === "d")) setQuickErase(key === "x" && !quickErases(state));
   else if (!mod && (change = colourKey(state.brush, key, colourOnMask(state)))) state.setBrush(change);
-  else if (!mod && TOOLS[key]) chooseTool(TOOLS[key]);
+  else if (!mod && key === "g") {
+    if (event.shiftKey) chooseTool("fill");
+    else if (!event.repeat) cycleGrid();
+  } else if (!mod && TOOLS[key]) chooseTool(TOOLS[key]);
   else if (!mod && paints(state.tool) && (change = brushKey(state.brush, key, event.shiftKey, onMask(state), state.tool))) state.setBrush(change);
   else if (ARROWS[key] && ((event.defaultPrevented && !waited) || focused?.role === "combobox")) handled = false; // the control in focus had it
   else if (!mod && ARROWS[key] && (state.tool === "marquee" || state.quick)) {

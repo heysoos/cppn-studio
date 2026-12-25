@@ -1,7 +1,9 @@
 // Project name, File and View menus (the theme is under View), undo/redo and export.
+import { GRID_CHOICES } from "../canvasBox/CanvasBoxBar";
+import { gridMode, setGrid, useCanvasBox } from "../canvasBox/state";
 import { useEffect, useRef, useState } from "react";
 import { helpAttrs } from "../kit/help";
-import { afterTransform, newProject, openExport, openProject, openRecent, redo, saveProject, saveProjectAs, undo, useUi } from "../actions";
+import { afterTransform, transformCanvas, newProject, openExport, openProject, openRecent, redo, saveProject, saveProjectAs, undo, useUi } from "../actions";
 import { useApp } from "../state/store";
 import { applyTheme, THEMES } from "../themes";
 import { IconButton } from "./controls";
@@ -94,6 +96,7 @@ export function TopBar() {
   const theme = useApp((s) => s.theme);
   const setTheme = useApp((s) => s.setTheme);
   const requestFit = useApp((s) => s.requestFit);
+  const grid = useCanvasBox(gridMode);
   const openDialog = useUi((s) => s.open);
   const recent = useApp((s) => s.recent);
 
@@ -113,15 +116,17 @@ export function TopBar() {
           },
           { label: "Save", keys: "Ctrl+S", run: () => void saveProject() },
           { label: "Save as…", keys: "Ctrl+Shift+S", run: () => void saveProjectAs() },
+          { label: "Transform canvas", keys: "Ctrl+Alt+C", run: transformCanvas },
           { label: "Canvas size…", keys: "", run: () => afterTransform(() => openDialog("canvas")) },
           { label: "Export…", keys: "Ctrl+Alt+Shift+S", run: openExport },
         ]}
       />
       <Menu
         label="View"
-        help="Fit the canvas to the window; the colour theme."
+        help="Fit the canvas to the window; the grid; the colour theme."
         items={[
           { label: "Fit to window", keys: "Ctrl+0", run: requestFit },
+          { label: "Grid", keys: "G", items: GRID_CHOICES.map((g) => ({ label: g.label, checked: grid === g.value, run: () => setGrid(g.value) })) },
           ...THEMES.map((t) => ({
             label: `${t.label} theme`,
             checked: theme === t.id,

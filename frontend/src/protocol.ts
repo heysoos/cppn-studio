@@ -494,7 +494,7 @@ export type Command =
   | { op: "set_effect"; id: string; effect: string; props: { enabled?: boolean; params?: Effect["params"] } }
   | { op: "move_effect"; id: string; effect: string; to: number }
   | { op: "remove_effect"; id: string; effect: string }
-  | { op: "set_canvas"; props: Partial<Canvas>; layers?: "fit" | "keep" }
+  | { op: "set_canvas"; props: Partial<Canvas>; layers?: "fit" | "keep"; offset?: [number, number] }
   | { op: "set_selection"; selection: Selection | null; label?: string }
   /** Ctrl-click on a layer's picture: selects what it shows, or its mask. */
   | { op: "select_pixels"; id: string; on: "layer" | "mask"; mode: "new" | "add" | "subtract" | "intersect" };

@@ -211,7 +211,8 @@ def test_training_on_a_portrait_canvas_measures_sizes_against_its_short_side(tmp
     real = T.effected
     monkeypatch.setattr(T, "effected", lambda rgba, l, fx, space, **k: spaces.append(space) or real(rgba, l, fx, space, **k))
     _run(s, layer)
-    assert spaces and all(sp.short == pytest.approx(1.0) for sp in spaces)
+    kept = s.doc.layers[0].effect_scale  # the blur was there before the canvas changed: it goes on being as large beside the art
+    assert spaces and all(sp.short == pytest.approx(1.0 * kept) for sp in spaces)
 
 
 def test_new_run_from_step_zero_clears_old_marks(tmp_path):

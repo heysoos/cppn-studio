@@ -2,6 +2,8 @@
 import { useEffect } from "react";
 import { afterTransform, chooseTool, useUi } from "../actions";
 import { onCopy, onPaste } from "../input/clipboard";
+import { CanvasBoxBar } from "../canvasBox/CanvasBoxBar";
+import { useCanvasBox } from "../canvasBox/state";
 import { dropPointerFocus } from "../input/focus";
 import { onShortcut } from "../input/shortcuts";
 import { uploadAsset } from "../net/socket";
@@ -287,6 +289,7 @@ export function App() {
     };
   }, []);
 
+  const canvasBox = useCanvasBox((s) => !!s.rect);
   if (!ready) return <div className="app-loading">Starting the engine…</div>;
   return (
     <div className="app">
@@ -297,11 +300,17 @@ export function App() {
           <CanvasView />
         </Guard>
         <CompactMeters.Provider value={true}>
-          <BrushBar />
-          <MarqueeBar />
-          <FillBar />
-          <QuickMaskBar />
-          <CharacterBar />
+          {canvasBox ? (
+            <CanvasBoxBar />
+          ) : (
+            <>
+              <BrushBar />
+              <MarqueeBar />
+              <FillBar />
+              <QuickMaskBar />
+              <CharacterBar />
+            </>
+          )}
         </CompactMeters.Provider>
         <Toast />
       </main>

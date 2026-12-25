@@ -4,7 +4,7 @@ import { isSoloing, soloDoc, beforeEffect } from "../solo";
 import { shownDoc } from "../targetView";
 import { useEffect, useRef } from "react";
 import { Compositor, parseHex, type Chrome, type Mark } from "../gl/compositor";
-import { describe as describeTarget, isTextEntry, noSpaces } from "../input/keys";
+import { describe as describeTarget, isTextEntry, noSpaces, space } from "../input/keys";
 import { onFrame, onMessage, send } from "../net/socket";
 import type { Command, Doc, Frame, Layer, Region } from "../protocol";
 import { fitView, paddedRegion, passServes, plan, RequestLedger, wantedRegion, type View } from "../render/scheduler";
@@ -37,6 +37,7 @@ import { brushTarget, isRaster, strokeWhere } from "../layers/kinds";
 import { attachPreview, holdFrame } from "../text/preview";
 import { typeOwns } from "../text/keys";
 import { TextOverlay, textBox } from "../text/TextOverlay";
+import { CanvasBox } from "../canvasBox/CanvasBox";
 
 /** How near (screen pixels) a Move-tool click must come to a pixel or image layer's pixels to pick it. */
 const PICK_REACH = 4;
@@ -1217,7 +1218,7 @@ export function CanvasView() {
 
     const holdSpace = (held: boolean) => {
       if (held === spaceHeld) return; // a held key repeats
-      spaceHeld = held;
+      spaceHeld = space.held = held;
       if (!drag) showToolCursor();
     };
     const onKey = (event: KeyboardEvent) => {
@@ -1265,7 +1266,7 @@ export function CanvasView() {
       else if (event.key !== "Escape") stop(); // every other key waits for the drag to end
     };
     const onBlur = () => {
-      spaceHeld = false;
+      spaceHeld = space.held = false;
       altDown = false;
       if (!drag) showToolCursor();
     };
@@ -1361,6 +1362,7 @@ export function CanvasView() {
       <canvas ref={overlayRef} className="canvas-overlay" />
       <canvas ref={antsRef} className="canvas-overlay" />
       <TextOverlay />
+      <CanvasBox />
       <LoupeChip />
     </div>
   );

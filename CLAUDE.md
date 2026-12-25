@@ -36,6 +36,7 @@ frontend/src/
   palette/          the palette window and palette maths
   layers/           groups in the page (tree.ts is document/groups.py's twin), dragging rows, merging
   history/          the History list and window
+  canvasBox/        the box that reframes the canvas (Ctrl+Alt+C), its good sizes, and the grid (G)
   input/            shortcuts; gate.ts holds keys and presses while a selection or an undo lands
   text/             the text tool, Character bar and text layout
   render/           what to ask the engine to draw; strokes waiting for the engine

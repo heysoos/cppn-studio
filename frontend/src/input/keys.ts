@@ -15,6 +15,9 @@ export function noSpaces(el: Focused): boolean {
   return isTextEntry(el) && (el.inputMode === "decimal" || el.inputMode === "numeric");
 }
 
+/** Space held over the canvas: a drag pans, whatever the tool (set by components/CanvasView.tsx). */
+export const space = { held: false };
+
 /** Arrow keys step this control, so they must not also nudge the layer. */
 export function keepsArrowKeys(el: Focused): boolean {
   return isTextEntry(el) || el.tag === "SELECT" || el.role === "slider" || (el.tag === "INPUT" && (el.type === "range" || el.type === "radio"));

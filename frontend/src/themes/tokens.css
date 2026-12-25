@@ -25,6 +25,12 @@
   --cursor-fill: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 16 16'><g fill='none' stroke-linecap='round' stroke-linejoin='round'><path d='M7.5 2 2.5 7l4.5 4.5 5-5ZM2.5 7h10M13.5 9.5c-.8 1.2-1.2 2-1.2 2.6a1.2 1.2 0 0 0 2.4 0c0-.6-.4-1.4-1.2-2.6Z' stroke='white' stroke-width='3.2'/><path d='M7.5 2 2.5 7l4.5 4.5 5-5ZM2.5 7h10M13.5 9.5c-.8 1.2-1.2 2-1.2 2.6a1.2 1.2 0 0 0 2.4 0c0-.6-.4-1.4-1.2-2.6Z' stroke='black' stroke-width='1.2'/></g></svg>") 20 19, crosshair;
   --cursor-select: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 16 16'><g fill='none' stroke-linejoin='round'><path d='M2 1.5v8.6l2.1-2 1.4 3.1 1.2-.5-1.4-3h2.9Z' fill='black' stroke='white' stroke-width='1'/><path d='M8 10h6.5v4.5H8Z' stroke='white' stroke-width='2.4'/><path d='M8 10h6.5v4.5H8Z' stroke='black' stroke-width='1' stroke-dasharray='1.3 1'/></g></svg>") 3 2, default;
 
+  /* The grid over the canvas: its lines, their other side (it reads on light art and dark) and the good sizes. The
+     art is under it in every theme, so it is the same in all. */
+  --c-grid: #e6e6e6;
+  --c-grid-edge: #000000;
+  --c-grid-size: #f0a63a;
+
   /* What each kind of training goal compares; the colour of its line, dot and card. */
   --c-cat-pixels: var(--c-series-2);
   --c-cat-texture: var(--c-series-4);

@@ -41,8 +41,8 @@ class Canvas:
     # where effects laid on the canvas (Grain, Pixelate, Halftone, Dither) start their pattern, in document
     # coordinates, once reframing has moved it with the art; None: the middle of the canvas
     origin: list[float] | None = None
-    # [x0, y0, x1, y1] in document coordinates: how far past the canvas effects may read, once art was cropped
-    # away there (a Mirror still reflects it); None: to the canvas's edge
+    # [x0, y0, x1, y1] in document coordinates: how far past the canvas effects may read, once it was
+    # reframed (a Mirror still reflects the art cropped away); None: to the canvas's edge
     reach: list[float] | None = None
 
     @property
