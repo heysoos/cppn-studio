@@ -34,12 +34,12 @@ describe("the fx marker", () => {
 describe("the switch for all of a layer's effects in the Effects tab", () => {
   const layer = (effects_on: boolean) => ({ id: "a", effects_on, effects: [{ id: "1", kind: "blur", enabled: true, params: {} }, { id: "2", kind: "blur", enabled: false, params: {} }] }) as unknown as Layer;
 
-  it("says how many steps are on, or that all are off", () => {
+  it("says whether they are on", () => {
     const on = renderToStaticMarkup(<AllEffectsSwitch layer={layer(true)} />);
-    expect(on).toContain("1 of 2 on");
+    expect(on).toContain("Effects on");
     expect(on).toContain('aria-pressed="true"');
     const off = renderToStaticMarkup(<AllEffectsSwitch layer={layer(false)} />);
-    expect(off).toContain("All off");
+    expect(off).toContain("Effects off");
     expect(off).toContain('aria-pressed="false"');
   });
 

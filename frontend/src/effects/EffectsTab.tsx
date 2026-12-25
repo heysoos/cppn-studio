@@ -244,6 +244,7 @@ export function EffectsTab({ layer }: { layer: Layer }) {
   return (
     <div className="fx-tab">
       <div className="fx-head">
+        <AllEffectsSwitch layer={layer} />
         {layer.kind === "cppn" && <ThroughSwitch layer={layer} />}
         <ApplyButton layer={layer} />
         <button type="button" className="button button-primary fx-add" aria-expanded={picking} onClick={() => setPicking(!picking)} {...helpAttrs("+ Effect", "Adds an effect after the last step.")}>
@@ -401,12 +402,11 @@ function Picker({ layer, raw, onClose }: { layer: Layer; raw: RawPicture | null;
 /** Turns all of the layer's effects off and on, each step keeping its own eye: the fx mark of the Layers list, where the steps are. */
 export function AllEffectsSwitch({ layer }: { layer: Layer }) {
   const sendCmd = useApp((s) => s.sendCmd);
-  const n = layer.effects.length;
-  if (!n) return null;
+  if (!layer.effects.length) return null;
   return (
-    <button type="button" className="fx-all-switch" aria-label="All of this layer's effects" aria-pressed={layer.effects_on} {...fxMarkerProps(layer, sendCmd)}>
+    <button type="button" className="fx-through" aria-pressed={layer.effects_on} {...fxMarkerProps(layer, sendCmd)}>
       <Icon name={layer.effects_on ? "eye" : "eyeoff"} />
-      {layer.effects_on ? `${layer.effects.filter((e) => e.enabled).length} of ${n} on` : "All off"}
+      {layer.effects_on ? "Effects on" : "Effects off"}
     </button>
   );
 }
@@ -488,7 +488,9 @@ function Chain({ layer, raw, sel, onAdd }: { layer: Layer; raw: RawPicture | nul
       <div className="kit-label fx-label" {...helpAttrs("Order applied", "Steps apply in number order, left to right and row by row; the last is the result.")}>
         <Icon name="fx" size={12} />
         Order applied
-        <AllEffectsSwitch layer={layer} />
+        <span>
+          {effects.filter((e) => e.enabled).length} of {n} on
+        </span>
       </div>
       <div className="fx-chain" style={{ "--fx-cols": perRow } as React.CSSProperties} data-scrolls={chainRows(cells, perRow).length > 3 || undefined}>
         {chainRows(cells, perRow).map((row) => (

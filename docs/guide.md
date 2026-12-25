@@ -51,7 +51,7 @@ ending the run deletes them.
 - Colours and gradients are laid down with the **Fill** tool (G) on a pixel layer. A project from an earlier version opens with its fill layers turned into pixel layers that look the same, and its paint layers are pixel layers.
 - Shift- or Ctrl-click selects several; moving, scaling, rotating and layer settings apply to all of them.
 - Drag down the eye or target column to switch many layers at once.
-- Right-click a layer for its menu: **Add mask** (or, once it has one, **Paint mask**, **Show mask** / **Hide mask**, **Apply mask** and **Delete mask**), **Clip** / **Release**, **Select pixels**, **Rasterize** (live layers), **Convert** between point and paragraph text (text layers), **Group** (and, on a group, **Ungroup**), **Merge**, **Merge visible**, **Stamp visible**, and **Delete layer** (Delete), which deletes every selected layer. A clipped layer shows only where the layer below it does. Esc closes the menu. Deleting a layer selects the one below it.
+- Right-click a layer for its menu: **Add mask** (or, once it has one, **Paint mask**, **Show mask** / **Hide mask**, **Apply mask** and **Delete mask**), **Clip** / **Release**, **Turn off effects** / **Turn on effects** (layers with effects), **Select pixels**, **Rasterize** (live layers), **Convert** between point and paragraph text (text layers), **Group** (and, on a group, **Ungroup**), **Merge**, **Merge visible**, **Stamp visible**, and **Delete layer** (Delete), which deletes every selected layer. A clipped layer shows only where the layer below it does. Esc closes the menu. Deleting a layer selects the one below it.
 - **Groups** hold layers, and other groups, up to 10 deep. **Ctrl+G**, or the folder button, puts the selected layers in a new one; with none selected it is empty. **Ctrl+Shift+G** takes them out again and drops the group's own blend, opacity, mask and effects; a note says so if that changed the picture.
   - The arrow beside the folder folds the group (Alt-click: the groups in it too). Drag rows onto a group to put them in, or between rows: the line's indent and the lit folder show which group they land in. Under a group's last layer, pull left to come out of it. Several selected layers drag together, and Esc drops nothing.
   - A selected group moves, turns, scales, copies, merges and deletes with all it holds. With the Move tool, press a layer in it to drag the whole group; its transform box goes round what its layers show.
@@ -202,8 +202,9 @@ any time.
   canvas's short side (shown as %), so an effect looks the same at any zoom or export size. Angles
   are in degrees; a centre is a pad (drag it, right-click resets). Twirl's centre and
   Mirror's line are handles on the canvas; they move with the layer.
-- The eye at the top right of the steps (*3 of 5 on*) turns all of the layer's effects off and on; each
-  step keeps its own eye. The **fx** mark on the layer's row in the Layers list does the same.
+- **Effects on** / **Effects off**, at the top left of the tab, turns all of the layer's effects off and on; each
+  step keeps its own eye. The **fx** mark on the layer's row in the Layers list does the same, and so does
+  **Turn off effects** in the layer's right-click menu, for every selected layer.
 - **Train through** (the dumbbell with a small fx tag) makes training compare the layer as the
   canvas shows it, after its effects, with its goals. It is on by default;
   switch it off to train the plain layer. An effect training does not see exactly is marked: **≈**

@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { cppn, T0 } from "../testDocs";
 import type { Layer } from "../protocol";
-import { RowMenu } from "./LayersPanel";
+import { effectsCommands, RowMenu } from "./LayersPanel";
 
 const menu = (layer: Layer) => renderToStaticMarkup(<RowMenu layer={layer} at={{ x: 0, y: 0 }} onClose={() => {}} />);
 const masked = cppn("a", { mask: { asset: "m", transform: T0, invert: false, linked: true, channel: "alpha" } });
@@ -23,6 +23,21 @@ describe("the layer row menu", () => {
   it("has Ungroup for a group, and nothing that needs pixels of its own", () => {
     const { net: _n, z: _z, train: _t, trained_steps: _s, ...base } = masked;
     expect(items(menu({ ...base, kind: "group", folded: false }))).toEqual(["Paint mask", "Show mask", "Delete mask", "Clip", "Select pixels", "—", "Group", "Ungroup", "—", "Merge", "Merge visible", "Stamp visible", "—", "Delete group"]);
+  });
+
+  it("turns the layer's effects off and on, when it has any", () => {
+    const effects = [{ id: "e", kind: "blur", enabled: true, params: {} }];
+    expect(items(menu(cppn("a", { effects })))).toEqual(["Add mask", "Clip", "Turn off effects", "Select pixels", "Rasterize", "—", "Group", "—", "Merge", "Merge visible", "Stamp visible", "—", "Delete layer"]);
+    expect(items(menu(cppn("a", { effects, effects_on: false })))).toContain("Turn on effects");
+  });
+
+  it("turns the effects of every selected layer that has some the way of the one clicked", () => {
+    const effects = [{ id: "e", kind: "blur", enabled: true, params: {} }];
+    const layers = [cppn("a", { effects }), cppn("b", { effects, effects_on: false }), cppn("c"), cppn("d", { effects })];
+    expect(effectsCommands(layers, ["a", "b", "c"], layers[0])).toEqual([{ op: "set_layer", id: "a", props: { effects_on: false } }]);
+    expect(effectsCommands(layers, ["a", "b", "d"], layers[1])).toEqual([{ op: "set_layer", id: "b", props: { effects_on: true } }]);
+    expect(effectsCommands(layers, ["a", "d"], layers[0]).map((c) => (c as { id: string }).id)).toEqual(["a", "d"]);
+    expect(effectsCommands(layers, ["b"], layers[3]).map((c) => (c as { id: string }).id)).toEqual(["d"]); // not one of the selected: itself alone
   });
 
   it("names the clip it releases", () => {

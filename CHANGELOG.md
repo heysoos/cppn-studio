@@ -20,8 +20,9 @@ constraint, or a Repeat in one direction or with tiles that are not square; all 
 - **Repeat goes one way or both** (Effects tab): **Direction** is Both, Horizontal or Vertical, so a line of
   text can be stacked down the canvas whole. Tiles have a **Width** and a **Height** of their own instead of one
   Size. Older projects look the same.
-- **All of a layer's effects switch off and on at once** from the Effects tab too: the eye at the top right of
-  the steps. Before, only the fx mark in the Layers list did it.
+- **All of a layer's effects switch off and on at once** from **Effects on** at the top left of the Effects
+  tab, and from a layer's right-click menu, which does it for every selected layer. Before, only the fx mark in the
+  Layers list did it.
 - **Removing a network layer after training no longer blanks the window** when ∇ Gradients is open under
   the canvas. The same went for undoing with the mouse over a neuron that the undo took away.
 - **A part of the window that crashes no longer takes the rest with it**: a note with **Try again** takes

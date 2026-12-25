@@ -47,6 +47,13 @@ export function fxMarkerProps(layer: Pick<Layer, "id" | "effects_on">, sendCmd: 
   };
 }
 
+/** What turns the effects of the clicked layer, and of the others selected with it, off or on: the way the clicked one goes. */
+export function effectsCommands(layers: Layer[], selected: string[], layer: Layer): Command[] {
+  const on = !layer.effects_on;
+  const ids = selected.includes(layer.id) ? selected : [layer.id];
+  return layers.filter((l) => ids.includes(l.id) && l.effects.length && l.effects_on !== on).map((l) => ({ op: "set_layer", id: l.id, props: { effects_on: on } }));
+}
+
 /** The blend mode's help and reset: right-click resets it to Normal, a group's to Pass through. `one`: the group
  *  has to be one picture whatever its mode. */
 export function blendProps(layer: Pick<Layer, "id" | "blend" | "kind">, sendCmd: (cmd: Command) => void, one = false): HTMLAttributes<HTMLElement> {
@@ -230,6 +237,11 @@ export function RowMenu({ layer, at, onClose }: { layer: Layer; at: { x: number;
         item(<MaskIcon />, "Add mask", paintMask)
       )}
       {item(<ClipIcon />, layer.clip ? "Release" : "Clip", () => sendCmd({ op: "set_layer", id: layer.id, props: { clip: !layer.clip } }), { disabled: isLowest(layers, layer) && !layer.clip, keys: "Alt+click" })}
+      {layer.effects.length > 0 &&
+        item(<Icon name="fx" size={16} />, layer.effects_on ? "Turn off effects" : "Turn on effects", () => {
+          const gesture = newGestureId(); // one undo step, however many layers are selected
+          for (const cmd of effectsCommands(layers, selected, layer)) sendCmd(cmd, gesture);
+        })}
       {item(<MarqueeIcon />, "Select pixels", () => selectPixels(layer.id, "layer"), { keys: "Ctrl+click" })}
       {!group && !hasPixels(layer) && item(<PixelsIcon />, "Rasterize", () => rasterize(layer.id))}
       {isText(layer) && item(<TypeIcon />, convertLabel(layer), () => convertText(layer))}
