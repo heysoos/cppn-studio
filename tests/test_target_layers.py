@@ -218,16 +218,19 @@ def test_a_layer_clipped_onto_a_target_changes_what_is_trained_toward_when_it_ch
     top = session.apply({"op": "add_image", "asset": session.import_asset(_png((40, 40, 220)), "top.png")["id"]})
     session.apply({"op": "set_layer", "id": top, "props": {"clip": True}})
     layer_id = session.doc.layers[0].id
-    session.apply({"op": "set_train", "id": layer_id, "props": {"resolution": 64, "max_steps": 300, "lr": 3e-3, "objectives": [{"id": "t", "kind": "image", "source": "layers"}]}})
+    # a learning rate of next to nothing: only the target can change the loss from one step to the next
+    session.apply({"op": "set_train", "id": layer_id, "props": {"resolution": 64, "warmup": 0, "lr": 1e-9, "objectives": [{"id": "t", "kind": "image", "source": "layers"}]}})
     session.train_start(layer_id)
-    changed = False
-    while session.train_run(0.2) is not None:
-        if not changed and session.trainer.step >= 60:
-            session.apply({"op": "set_layer", "id": top, "props": {"adjust": {"invert": True}}})  # blue becomes yellow
-            changed = True
-    assert changed
-    red, green, blue = composite_region(session.doc, canvas_region(session.doc.canvas, 48, 32), session.ctx)[16, 24, :3].tolist()
-    assert red > 0.6 and green > 0.6 and blue < 0.4
+
+    def loss(inverted):
+        session.apply({"op": "set_layer", "id": top, "props": {"adjust": {"invert": inverted}}})
+        session.train_run(60.0, until_step=session.trainer.step + 1)
+        return session.trainer.last["objectives"]["t"]
+
+    blue, yellow, blue_again = loss(False), loss(True), loss(False)
+    session.train_stop()
+    assert yellow != pytest.approx(blue, rel=0.05)
+    assert blue_again == pytest.approx(blue, rel=1e-3)
 
 
 def test_the_original_picture_shows_the_layers_colour_settings(session):
