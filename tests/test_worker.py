@@ -4,8 +4,9 @@ from cppn_studio.app.worker import BACKGROUND, FAST, Worker
 
 
 def test_waiting_jobs_run_by_priority_then_in_order():
-    worker, gate, order = Worker(), threading.Event(), []
-    worker.submit(gate.wait)
+    worker, held, gate, order = Worker(), threading.Event(), threading.Event(), []
+    worker.submit(lambda: held.set() or gate.wait(5))
+    assert held.wait(5)  # the worker is busy before anything else is queued
     worker.submit(lambda: order.append("background"), priority=BACKGROUND)
     worker.submit(lambda: order.append("render 1"))
     worker.submit(lambda: order.append("fast"), priority=FAST)
