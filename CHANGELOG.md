@@ -1,10 +1,14 @@
 # Changes
 
-## Unreleased
+## 0.3.4
 
 Projects from older versions open as before. A project that uses the Evenlab output, mixes a palette in
-Evenlab, has a regulariser goal, or whose canvas was reframed needs this version; all others still open in 0.3.3.
+Evenlab, has a regulariser goal, or whose canvas was reframed needs 0.3.4; all others still open in 0.3.3.
 
+- **Regularisers** (Train tab, **+ Goal**): six goals that shape how the network makes its picture, not what it shows. **Range** keeps
+  neurons off the flat ends of their activation, where they stop learning; **Smooth** makes each neuron change gently;
+  **L1** and **L2** shrink the weights; **Whole neurons** quiets weak neurons; **Wiring** favours short connections. Each has its own
+  strength and loss, and they can be combined.
 - **Reframe the canvas by hand**: File → Transform canvas (`Ctrl+Alt+C`, or `Ctrl`-click the size in the status bar) puts a box round it to crop, let in more or slide over the
   art, which shows dimmed past the edges. `Ctrl` snaps to print and screen sizes and common proportions, `Shift` keeps the
   proportions, `Alt` works about the centre.
@@ -16,10 +20,6 @@ Evenlab, has a regulariser goal, or whose canvas was reframed needs this version
   is equally bright in every hue. It is an **Output** beside OKLab (Network tab), a way to **Mix** a palette's colours
   (softer and greyer than OKLab), and a set of **Lightness**, **Saturation** and **Hue** sliders in the colour window: turning
   the hue there keeps the contrast.
-- **Regularisers** (Train tab, **+ Goal**): six goals that shape how the network makes its picture, not what it shows. **Range** keeps
-  neurons off the flat ends of their activation, where they stop learning; **Smooth** makes each neuron change gently;
-  **L1** and **L2** shrink the weights; **Whole neurons** quiets weak neurons; **Wiring** favours short connections. Each has its own
-  strength and loss, and they can be combined.
 - **[Credits](https://github.com/heysoos/cppn-studio/blob/main/CREDITS.md)** for the people whose ideas and code the app uses, and the full licences of the font, libraries
   and colours it includes, which earlier versions left out.
 
